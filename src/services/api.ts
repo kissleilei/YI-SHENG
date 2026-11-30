@@ -1,0 +1,1868 @@
+/**
+ * @license
+ * 翼声 (Yisheng) - RESTful API 客户端适配层
+ * 模拟 /api/v1/* 规范，支持按登录账号 (userId) 隔离的状态持久化与跨账号互动联动
+ */
+import {
+  INITIAL_USER,
+  INITIAL_GROWTH,
+  INITIAL_POINT,
+  INITIAL_POINT_FLOWS,
+  INITIAL_BANNERS,
+  INITIAL_TASKS,
+  INITIAL_POSTS,
+  INITIAL_PRAISE_CARDS,
+  INITIAL_ACTIVITIES,
+  INITIAL_MALL_ITEMS,
+  INITIAL_ORDERS,
+  INITIAL_COUPONS,
+  INITIAL_GROWTH_RECORDS,
+  INITIAL_NOTICES,
+  LEVEL_PRIVILEGES
+} from '@/mock/data';
+import { ORG_MEMBERS } from '@/data/iamCatalog';
+import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
+import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
+import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
+import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.jpg';
+import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import type {
+  User,
+  GrowthAccount,
+  GrowthRecord,
+  PointAccount,
+  PointFlow,
+  Post,
+  Comment,
+  PraiseCard,
+  Task,
+  Activity,
+  Banner,
+  MallItem,
+  MallOrder,
+  Coupon,
+  NoticeMessage,
+  OrgMember
+} from '@/types';
+
+const memoryStorageFallback = new Map<string, string>();
+
+export function safeGetRaw(key: string): string | null {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(key);
+    }
+  } catch {
+    // Fallback to memory storage
+  }
+  return memoryStorageFallback.get(key) ?? null;
+}
+
+export function safeSetRaw(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, value);
+      return;
+    }
+  } catch (e) {
+    console.error('Storage quota or error', e);
+  }
+  memoryStorageFallback.set(key, value);
+}
+
+export function getStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = safeGetRaw(key);
+    if (!raw) return cloneData(fallback);
+    return JSON.parse(raw) as T;
+  } catch {
+    return cloneData(fallback);
+  }
+}
+
+export function setStored<T>(key: string, data: T): void {
+  try {
+    safeSetRaw(key, JSON.stringify(data));
+  } catch (e) {
+    console.error('Storage serialization error', e);
+  }
+}
+
+function cloneData<T>(val: T): T {
+  return JSON.parse(JSON.stringify(val));
+}
+
+const SHARED_KEYS = {
+  POSTS: 'yisheng_posts_v1',
+  COMMENTS: 'yisheng_comments_v1',
+  PRAISES: 'yisheng_praises_v1',
+  ACTIVITIES: 'yisheng_activities_v2',
+  MALL: 'yisheng_mall_v2'
+};
+
+function userKey(prefix: string, uid: string): string {
+  return `yisheng_${prefix}_v2:${uid}`;
+}
+
+interface UserProfileStats {
+  id: string;
+  name: string;
+  department: string;
+  jobTitle: string;
+  bio: string;
+  skills: string[];
+  praiseCount: number;
+  praiseSentCount: number;
+  equippedBadge: string;
+  preferences: {
+    notifyEmail: boolean;
+    notifyPraise: boolean;
+    publicProfile: boolean;
+  };
+}
+
+interface UserActivityState {
+  isEnrolled: boolean;
+  enrollmentStatus?: Activity['enrollmentStatus'];
+  customAnswers?: Record<string, string>;
+}
+
+let activeUserId = 'usr_001';
+
+const LOCAL_SCENE_FALLBACKS = [
+  sceneHackathonImg,
+  sceneCultureCollabImg,
+  sceneVolunteerReadingImg,
+  sceneNightRunImg
+];
+
+function sanitizeSceneUrl(url: string | undefined, idx = 0): string {
+  if (!url) return '';
+  if (url.includes('unsplash.com')) {
+    return LOCAL_SCENE_FALLBACKS[idx % LOCAL_SCENE_FALLBACKS.length];
+  }
+  return url;
+}
+
+export function recalculateLevel(growth: GrowthAccount): GrowthAccount {
+  let matched = LEVEL_PRIVILEGES[0];
+  for (const lvl of LEVEL_PRIVILEGES) {
+    if (growth.currentExp >= lvl.requiredExp) {
+      matched = lvl;
+    }
+  }
+  const nextLvl = LEVEL_PRIVILEGES.find(l => l.level === matched.level + 1);
+  growth.level = matched.level;
+  growth.levelTitle = `${matched.title} (Level ${matched.level})`;
+  growth.nextLevelExp = nextLvl ? nextLvl.requiredExp : matched.requiredExp;
+  return growth;
+}
+
+export function getLevelDiscountRate(level: number): {
+  rate: number;
+  label: string;
+  nextTierLevel: number | null;
+  nextTierLabel: string | null;
+} {
+  if (level >= 5) {
+    return { rate: 0.9, label: '9 折专属特权', nextTierLevel: null, nextTierLabel: null };
+  }
+  if (level >= 3) {
+    return { rate: 0.95, label: '95 折会员特权', nextTierLevel: 5, nextTierLabel: '9 折专属特权' };
+  }
+  return { rate: 1, label: '标准原价', nextTierLevel: 3, nextTierLabel: '95 折会员特权' };
+}
+
+function findMember(uid: string): OrgMember | undefined {
+  return ORG_MEMBERS.find(m => m.id === uid);
+}
+
+interface AccountSeedBundle {
+  profile: UserProfileStats;
+  growth: GrowthAccount;
+  point: PointAccount;
+  flows: PointFlow[];
+  tasks: Task[];
+  orders: MallOrder[];
+  coupons: Coupon[];
+  wishlist: string;
+  growthRecords: GrowthRecord[];
+  userActivities: Record<string, UserActivityState>;
+  notices: NoticeMessage[];
+}
+
+function getSeedForUser(uid: string): AccountSeedBundle {
+  const member = findMember(uid);
+
+  if (uid === 'usr_001' || !member) {
+    return {
+      profile: {
+        id: INITIAL_USER.id,
+        name: INITIAL_USER.name,
+        department: INITIAL_USER.department,
+        jobTitle: INITIAL_USER.jobTitle,
+        bio: INITIAL_USER.bio,
+        skills: [...INITIAL_USER.skills],
+        praiseCount: INITIAL_USER.praiseCount,
+        praiseSentCount: INITIAL_USER.praiseSentCount,
+        equippedBadge: '极致创新践行者',
+        preferences: { notifyEmail: true, notifyPraise: true, publicProfile: true }
+      },
+      growth: cloneData(INITIAL_GROWTH),
+      point: cloneData(INITIAL_POINT),
+      flows: cloneData(INITIAL_POINT_FLOWS),
+      tasks: cloneData(INITIAL_TASKS),
+      orders: cloneData(INITIAL_ORDERS),
+      coupons: cloneData(INITIAL_COUPONS),
+      wishlist: 'item_03',
+      growthRecords: cloneData(INITIAL_GROWTH_RECORDS),
+      userActivities: {
+        act_001: { isEnrolled: true, enrollmentStatus: 'CONFIRMED' }
+      },
+      notices: cloneData(INITIAL_NOTICES)
+    };
+  }
+
+  // 按组织目录账号精准初始化各自成长、积分、任务与个人档案
+  const presets: Record<
+    string,
+    {
+      exp: number;
+      badgesCount: number;
+      streak: number;
+      balance: number;
+      totalEarned: number;
+      totalSpent: number;
+      praiseCount: number;
+      praiseSentCount: number;
+      equippedBadge: string;
+      bio: string;
+      skills: string[];
+      enrolledAct001?: boolean;
+    }
+  > = {
+    usr_002: {
+      exp: 5420,
+      badgesCount: 11,
+      streak: 21,
+      balance: 1450,
+      totalEarned: 3820,
+      totalSpent: 2370,
+      praiseCount: 38,
+      praiseSentCount: 44,
+      equippedBadge: '极致创新践行者',
+      bio: '深耕高可用基础架构与云原生网关，带领团队打造零故障工程文化。',
+      skills: ['云原生架构', '分布式系统', 'Go', '高可用治理', '技术管理'],
+      enrolledAct001: true
+    },
+    usr_003: {
+      exp: 3650,
+      badgesCount: 8,
+      streak: 18,
+      balance: 1120,
+      totalEarned: 2960,
+      totalSpent: 1840,
+      praiseCount: 46,
+      praiseSentCount: 52,
+      equippedBadge: '同侪致谢达人',
+      bio: '用温度连接人与组织，让每一次坦诚赞美成为团队向心力。',
+      skills: ['组织文化', '员工体验', '活动策划', '敏捷教练'],
+      enrolledAct001: false
+    },
+    usr_004: {
+      exp: 3310,
+      badgesCount: 7,
+      streak: 12,
+      balance: 920,
+      totalEarned: 2450,
+      totalSpent: 1530,
+      praiseCount: 31,
+      praiseSentCount: 29,
+      equippedBadge: '价值观布道使者',
+      bio: '关注设计系统美学与社区内容生态，推动体验与工程同频共振。',
+      skills: ['设计系统', 'Design Token', '体验策略', '社区运营'],
+      enrolledAct001: false
+    },
+    usr_005: {
+      exp: 8600,
+      badgesCount: 14,
+      streak: 35,
+      balance: 2680,
+      totalEarned: 5800,
+      totalSpent: 3120,
+      praiseCount: 64,
+      praiseSentCount: 71,
+      equippedBadge: '极致创新践行者',
+      bio: '用科技传递组织温度，持续打造透明、敏捷、有爱的技术共同体。',
+      skills: ['战略架构', '组织协同', 'AI 工程化', '工程文化'],
+      enrolledAct001: true
+    },
+    usr_006: {
+      exp: 160,
+      badgesCount: 0,
+      streak: 3,
+      balance: 180,
+      totalEarned: 220,
+      totalSpent: 40,
+      praiseCount: 4,
+      praiseSentCount: 2,
+      equippedBadge: '',
+      bio: '保持好奇与热情，快速融入团队前端工程化与开源协同实践。',
+      skills: ['Vue 3', 'TypeScript', 'Tailwind CSS'],
+      enrolledAct001: false
+    }
+  };
+
+  const preset = presets[uid] || {
+    exp: 500,
+    badgesCount: 1,
+    streak: 1,
+    balance: 200,
+    totalEarned: 200,
+    totalSpent: 0,
+    praiseCount: 3,
+    praiseSentCount: 2,
+    equippedBadge: '',
+    bio: `所属 ${member.deptPath}，践行第一性原理与同侪文化。`,
+    skills: [member.jobTitle, '团队协同']
+  };
+
+  const growth: GrowthAccount = recalculateLevel({
+    userId: uid,
+    level: 1,
+    levelTitle: '文化新星 (Level 1)',
+    currentExp: preset.exp,
+    nextLevelExp: 800,
+    badgesCount: preset.badgesCount,
+    continuousCheckInDays: preset.streak,
+    isCheckedInToday: false
+  });
+
+  const tasks: Task[] = [
+    {
+      id: 'tsk_01',
+      title: '阅读今日企业文化早报',
+      description: '了解公司最新战略动向与各业务线价值观标杆案例',
+      type: 'DAILY',
+      expReward: 20,
+      pointReward: 10,
+      progress: 0,
+      target: 1,
+      status: 'TODO',
+      icon: 'BookOpen'
+    },
+    {
+      id: 'tsk_02',
+      title: '在夸夸墙向1位同事致谢',
+      description: '发现身边伙伴的闪光点，传递企业温度与同侪认可',
+      type: 'DAILY',
+      expReward: 50,
+      pointReward: 25,
+      progress: 0,
+      target: 1,
+      status: 'TODO',
+      icon: 'HeartHandshake'
+    },
+    {
+      id: 'tsk_03',
+      title: '在动态广场发表工作心得',
+      description: '在动态广场发表工作心得，并用 #极致创新 添加标签',
+      type: 'DAILY',
+      expReward: 30,
+      pointReward: 15,
+      progress: 0,
+      target: 1,
+      status: 'TODO',
+      icon: 'MessageSquarePlus'
+    },
+    {
+      id: 'tsk_04',
+      title: '本周报名参与任意1项文化活动',
+      description: '走出会位与跨部门伙伴面对面交流，激发跨界灵感',
+      type: 'WEEKLY',
+      expReward: 100,
+      pointReward: 50,
+      progress: preset.enrolledAct001 ? 1 : 0,
+      target: 1,
+      status: preset.enrolledAct001 ? 'DONE' : 'TODO',
+      icon: 'CalendarCheck'
+    },
+    {
+      id: 'tsk_05',
+      title: '累计获得同事赞誉感谢达 50 次',
+      description: '践行客户第一与坦诚合作，赢得同侪深度信赖',
+      type: 'ACHIEVEMENT',
+      expReward: 300,
+      pointReward: 150,
+      progress: Math.min(50, preset.praiseCount),
+      target: 50,
+      status: preset.praiseCount >= 50 ? 'CLAIMABLE' : 'DOING',
+      icon: 'Award'
+    }
+  ];
+
+  const userActivities: Record<string, UserActivityState> = {};
+  if (preset.enrolledAct001) {
+    userActivities.act_001 = { isEnrolled: true, enrollmentStatus: 'CONFIRMED' };
+  }
+
+  return {
+    profile: {
+      id: uid,
+      name: member.name,
+      department: member.department,
+      jobTitle: member.jobTitle,
+      bio: preset.bio,
+      skills: preset.skills,
+      praiseCount: preset.praiseCount,
+      praiseSentCount: preset.praiseSentCount,
+      equippedBadge: preset.equippedBadge,
+      preferences: { notifyEmail: true, notifyPraise: true, publicProfile: true }
+    },
+    growth,
+    point: {
+      userId: uid,
+      balance: preset.balance,
+      frozen: 0,
+      totalEarned: preset.totalEarned,
+      totalSpent: preset.totalSpent
+    },
+    flows: [
+      {
+        id: `flow_seed_${uid}`,
+        userId: uid,
+        type: 'EARN',
+        amount: preset.balance,
+        reason: uid === 'usr_006' ? '新员工文化启航礼包入账' : '企业文化季度贡献与活跃激励结算',
+        source: 'MANUAL_GRANT',
+        createdAt: '3天前'
+      }
+    ],
+    tasks,
+    orders: [],
+    coupons: [],
+    wishlist: uid === 'usr_006' ? 'item_08' : 'item_03',
+    growthRecords: [
+      {
+        id: `rec_seed_${uid}`,
+        title: `当前成长等级：${growth.levelTitle}`,
+        desc: `累计成长经验 ${growth.currentExp} EXP，连续文化签到 ${growth.continuousCheckInDays} 天`,
+        date: member.joinedAt,
+        type: 'LEVEL_UP',
+        expChange: growth.currentExp
+      }
+    ],
+    userActivities,
+    notices: [
+      {
+        id: `ntc_welcome_${uid}`,
+        type: 'SYSTEM',
+        title: `欢迎来到翼声企业文化平台，${member.name}`,
+        content:
+          uid === 'usr_006'
+            ? '你是业务架构部的新星力量！前往「文化中心 → 新员工专区」解锁你的入职文化锦囊。'
+            : '2026 全员企业文化季已启动，可在工作台每日签到或在夸夸墙向跨部门伙伴发送致谢卡。',
+        targetUrl: uid === 'usr_006' ? '/culture' : '/community?tab=praise',
+        isRead: false,
+        createdAt: '1小时前'
+      }
+    ]
+  };
+}
+
+function getProfileFor(uid: string): UserProfileStats {
+  const seed = getSeedForUser(uid);
+  const stored = getStored<UserProfileStats>(userKey('profile', uid), seed.profile);
+  return {
+    ...seed.profile,
+    ...stored,
+    skills: Array.isArray(stored.skills) && stored.skills.length ? stored.skills : seed.profile.skills,
+    preferences: {
+      ...seed.profile.preferences,
+      ...(stored.preferences || {})
+    }
+  };
+}
+
+function getGrowthFor(uid: string): GrowthAccount {
+  const seed = getSeedForUser(uid);
+  const g = getStored<GrowthAccount>(userKey('growth', uid), seed.growth);
+  return recalculateLevel(g);
+}
+
+function getPointFor(uid: string): PointAccount {
+  const seed = getSeedForUser(uid);
+  return getStored<PointAccount>(userKey('point', uid), seed.point);
+}
+
+function getFlowsFor(uid: string): PointFlow[] {
+  const seed = getSeedForUser(uid);
+  return getStored<PointFlow[]>(userKey('flows', uid), seed.flows);
+}
+
+function getTasksFor(uid: string): Task[] {
+  const seed = getSeedForUser(uid);
+  return getStored<Task[]>(userKey('tasks', uid), seed.tasks);
+}
+
+function getGrowthRecordsFor(uid: string): GrowthRecord[] {
+  const seed = getSeedForUser(uid);
+  return getStored<GrowthRecord[]>(userKey('growth_records', uid), seed.growthRecords);
+}
+
+function getOrdersFor(uid: string): MallOrder[] {
+  const seed = getSeedForUser(uid);
+  return getStored<MallOrder[]>(userKey('orders', uid), seed.orders);
+}
+
+function getCouponsFor(uid: string): Coupon[] {
+  const seed = getSeedForUser(uid);
+  return getStored<Coupon[]>(userKey('coupons', uid), seed.coupons);
+}
+
+function getNoticesFor(uid: string): NoticeMessage[] {
+  const seed = getSeedForUser(uid);
+  return getStored<NoticeMessage[]>(userKey('notices', uid), seed.notices);
+}
+
+function pushNoticeFor(uid: string, notice: Omit<NoticeMessage, 'id' | 'isRead' | 'createdAt'>): NoticeMessage[] {
+  const list = getNoticesFor(uid);
+  list.unshift({
+    ...notice,
+    id: `ntc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    isRead: false,
+    createdAt: '刚刚'
+  });
+  setStored(userKey('notices', uid), list);
+  return list;
+}
+
+function getSharedActivitiesTemplate(): Activity[] {
+  const raw = getStored<Activity[]>(SHARED_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+  let dirty = false;
+  const mapped = raw.map((act, idx) => {
+    const cleanCover = sanitizeSceneUrl(act.cover, idx === 1 ? 2 : idx === 2 ? 3 : 0);
+    if (cleanCover !== act.cover) dirty = true;
+    return {
+      ...act,
+      cover: cleanCover,
+      isEnrolled: false,
+      enrollmentStatus: undefined
+    };
+  });
+  if (dirty) {
+    setStored(SHARED_KEYS.ACTIVITIES, mapped);
+  }
+  return mapped;
+}
+
+export const cultureApi = {
+  setActiveUser(member?: { id: string } | null) {
+    activeUserId = member?.id || 'usr_001';
+  },
+
+  getActiveUserId(): string {
+    return activeUserId;
+  },
+
+  // 1. 用户与权限
+  async getUser(uid = activeUserId): Promise<User> {
+    const member = findMember(uid);
+    const profile = getProfileFor(uid);
+    const notices = getNoticesFor(uid);
+    const unread = notices.filter(n => !n.isRead).length;
+
+    if (!member) {
+      return {
+        ...INITIAL_USER,
+        avatar: sanitizeAvatarUrl(INITIAL_USER.avatar, INITIAL_USER.name),
+        bio: profile.bio,
+        skills: profile.skills,
+        praiseCount: profile.praiseCount,
+        praiseSentCount: profile.praiseSentCount,
+        equippedBadge: profile.equippedBadge,
+        preferences: profile.preferences,
+        unreadNoticeCount: unread
+      };
+    }
+
+    return {
+      id: member.id,
+      empNo: member.empNo,
+      name: member.name,
+      avatar: sanitizeAvatarUrl(member.avatar, member.name),
+      jobTitle: member.jobTitle,
+      department: member.department,
+      deptId: member.deptId,
+      deptPath: member.deptPath,
+      role: member.primaryRole,
+      roles: [...member.roles],
+      securityLevel: member.securityLevel,
+      employmentType: member.employmentType,
+      workLocation: member.workLocation,
+      email: member.email,
+      joinedAt: member.joinedAt,
+      bio: profile.bio,
+      skills: profile.skills,
+      praiseCount: profile.praiseCount,
+      praiseSentCount: profile.praiseSentCount,
+      equippedBadge: profile.equippedBadge,
+      preferences: profile.preferences,
+      unreadNoticeCount: unread
+    };
+  },
+
+  async updateUserProfile(payload: { bio: string; skills: string[] }): Promise<User> {
+    const profile = getProfileFor(activeUserId);
+    profile.bio = payload.bio.trim() || profile.bio;
+    profile.skills = [...payload.skills];
+    setStored(userKey('profile', activeUserId), profile);
+    return this.getUser(activeUserId);
+  },
+
+  async updateEquippedBadge(badgeName: string): Promise<string> {
+    const profile = getProfileFor(activeUserId);
+    profile.equippedBadge = badgeName;
+    setStored(userKey('profile', activeUserId), profile);
+    return badgeName;
+  },
+
+  async updateUserPreferences(preferences: NonNullable<User['preferences']>): Promise<NonNullable<User['preferences']>> {
+    const profile = getProfileFor(activeUserId);
+    profile.preferences = { ...preferences };
+    setStored(userKey('profile', activeUserId), profile);
+    return profile.preferences;
+  },
+
+  // 2. 成长账户、轨迹与每日签到
+  async getGrowthAccount(uid = activeUserId): Promise<GrowthAccount> {
+    return getGrowthFor(uid);
+  },
+
+  async getGrowthRecords(uid = activeUserId): Promise<GrowthRecord[]> {
+    return getGrowthRecordsFor(uid);
+  },
+
+  async checkIn(uid = activeUserId): Promise<{
+    growth: GrowthAccount;
+    point: PointAccount;
+    gainedExp: number;
+    gainedPoints: number;
+    records: GrowthRecord[];
+  }> {
+    const growth = getGrowthFor(uid);
+    const point = getPointFor(uid);
+    const flows = getFlowsFor(uid);
+    const records = getGrowthRecordsFor(uid);
+
+    if (growth.isCheckedInToday) {
+      return { growth, point, gainedExp: 0, gainedPoints: 0, records };
+    }
+
+    const prevLevel = growth.level;
+    const gainedExp = 30;
+    const gainedPoints = 15;
+
+    growth.isCheckedInToday = true;
+    growth.continuousCheckInDays += 1;
+    growth.currentExp += gainedExp;
+    recalculateLevel(growth);
+
+    point.balance += gainedPoints;
+    point.totalEarned += gainedPoints;
+
+    flows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: uid,
+      type: 'EARN',
+      amount: gainedPoints,
+      reason: `每日签到成功（连续${growth.continuousCheckInDays}天）`,
+      source: 'DAILY_TASK',
+      createdAt: '刚刚'
+    });
+
+    records.unshift({
+      id: `rec_${Date.now()}`,
+      title: `完成每日文化签到（连续第 ${growth.continuousCheckInDays} 天）`,
+      desc: `获得 +${gainedExp} EXP 与 +${gainedPoints} 心意积分`,
+      date: '刚刚',
+      type: 'TASK',
+      expChange: gainedExp
+    });
+
+    if (growth.level > prevLevel) {
+      records.unshift({
+        id: `rec_lvl_${Date.now()}`,
+        title: `晋级至 ${growth.levelTitle}`,
+        desc: `累计成长经验达到 ${growth.currentExp} EXP，解锁新一阶专属文化特权`,
+        date: '刚刚',
+        type: 'LEVEL_UP',
+        expChange: 0
+      });
+    }
+
+    setStored(userKey('growth', uid), growth);
+    setStored(userKey('point', uid), point);
+    setStored(userKey('flows', uid), flows);
+    setStored(userKey('growth_records', uid), records);
+
+    return { growth, point, gainedExp, gainedPoints, records };
+  },
+
+  // 3. 积分账户与流水
+  async getPointAccount(uid = activeUserId): Promise<PointAccount> {
+    return getPointFor(uid);
+  },
+
+  async getPointFlows(uid = activeUserId): Promise<PointFlow[]> {
+    return getFlowsFor(uid);
+  },
+
+  // 4. 社区动态 Feed
+  async getPosts(topic?: string): Promise<Post[]> {
+    const rawPosts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const legacyTopicTags = ['极致创新', '敏捷协同'];
+    let dirty = false;
+    const posts = rawPosts.map((p, postIdx) => {
+      const nextAvatar = sanitizeAvatarUrl(p.author?.avatar, p.author?.name || '');
+      const nextImages = (p.images || []).map((img, imgIdx) => {
+        const clean = sanitizeSceneUrl(img, postIdx + imgIdx);
+        if (clean !== img) dirty = true;
+        return clean;
+      });
+      if (nextAvatar !== p.author?.avatar) dirty = true;
+
+      let nextTopic = p.topic || '综合广场';
+      let nextTags = Array.isArray(p.tags) ? [...p.tags] : [];
+      if (legacyTopicTags.includes(nextTopic)) {
+        if (!nextTags.includes(nextTopic)) {
+          nextTags = [nextTopic, ...nextTags];
+        }
+        nextTopic = '综合广场';
+        dirty = true;
+      }
+
+      return {
+        ...p,
+        topic: nextTopic,
+        tags: nextTags,
+        author: {
+          ...p.author,
+          avatar: nextAvatar
+        },
+        images: nextImages
+      };
+    });
+    if (dirty) {
+      setStored(SHARED_KEYS.POSTS, posts);
+    }
+    if (!topic || topic === '全部') {
+      return posts;
+    }
+    return posts.filter(p => p.topic === topic || p.tags.includes(topic));
+  },
+
+  async createPost(payload: {
+    content: string;
+    topic: string;
+    tags: string[];
+    images?: string[];
+    author?: Post['author'];
+  }): Promise<{
+    post: Post;
+    growth: GrowthAccount;
+    point: PointAccount;
+    tasks: Task[];
+    flows: PointFlow[];
+    records: GrowthRecord[];
+  }> {
+    const uid = payload.author?.id || activeUserId;
+    const currentUser = await this.getUser(uid);
+    const growth = getGrowthFor(uid);
+    const point = getPointFor(uid);
+    const tasks = getTasksFor(uid);
+    const flows = getFlowsFor(uid);
+    const records = getGrowthRecordsFor(uid);
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+
+    const resolvedAuthor: Post['author'] = payload.author
+      ? {
+          ...payload.author,
+          avatar: sanitizeAvatarUrl(payload.author.avatar, payload.author.name)
+        }
+      : {
+          id: currentUser.id,
+          name: currentUser.name,
+          avatar: sanitizeAvatarUrl(currentUser.avatar, currentUser.name),
+          department: currentUser.department,
+          jobTitle: currentUser.jobTitle,
+          level: growth.level
+        };
+
+    const newPost: Post = {
+      id: `post_${Date.now()}`,
+      author: resolvedAuthor,
+      content: payload.content,
+      images: payload.images || [],
+      topic: payload.topic || '综合广场',
+      tags: payload.tags,
+      likesCount: 0,
+      commentsCount: 0,
+      collectCount: 0,
+      isLiked: false,
+      isCollected: false,
+      createdAt: '刚刚'
+    };
+
+    posts.unshift(newPost);
+    setStored(SHARED_KEYS.POSTS, posts);
+
+    const prevLevel = growth.level;
+    const gainedExp = 30;
+    const gainedPoints = 15;
+    growth.currentExp += gainedExp;
+    recalculateLevel(growth);
+    point.balance += gainedPoints;
+    point.totalEarned += gainedPoints;
+
+    const postTask = tasks.find(t => t.id === 'tsk_03');
+    if (postTask && postTask.status !== 'DONE') {
+      postTask.progress = postTask.target;
+      postTask.status = 'CLAIMABLE';
+    }
+
+    flows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: uid,
+      type: 'EARN',
+      amount: gainedPoints,
+      reason: `在「${newPost.topic}」频道发布社区动态`,
+      source: 'DAILY_TASK',
+      createdAt: '刚刚'
+    });
+
+    records.unshift({
+      id: `rec_${Date.now()}`,
+      title: `在「${newPost.topic}」频道分享心得`,
+      desc: `发布动态激励 +${gainedExp} EXP · +${gainedPoints} 积分`,
+      date: '刚刚',
+      type: 'TASK',
+      expChange: gainedExp
+    });
+
+    if (growth.level > prevLevel) {
+      records.unshift({
+        id: `rec_lvl_${Date.now()}`,
+        title: `晋级至 ${growth.levelTitle}`,
+        desc: `累计成长经验达到 ${growth.currentExp} EXP`,
+        date: '刚刚',
+        type: 'LEVEL_UP',
+        expChange: 0
+      });
+    }
+
+    setStored(userKey('growth', uid), growth);
+    setStored(userKey('point', uid), point);
+    setStored(userKey('tasks', uid), tasks);
+    setStored(userKey('flows', uid), flows);
+    setStored(userKey('growth_records', uid), records);
+
+    return { post: newPost, growth, point, tasks, flows, records };
+  },
+
+  async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number }> {
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const post = posts.find(p => p.id === postId);
+    if (!post) throw new Error('Post not found');
+
+    post.isLiked = !post.isLiked;
+    post.likesCount = Math.max(0, post.likesCount + (post.isLiked ? 1 : -1));
+    setStored(SHARED_KEYS.POSTS, posts);
+
+    return { isLiked: post.isLiked, likesCount: post.likesCount };
+  },
+
+  async toggleCollectPost(postId: string): Promise<{ isCollected: boolean }> {
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const post = posts.find(p => p.id === postId);
+    if (!post) throw new Error('Post not found');
+
+    post.isCollected = !post.isCollected;
+    post.collectCount = Math.max(0, post.collectCount + (post.isCollected ? 1 : -1));
+    setStored(SHARED_KEYS.POSTS, posts);
+
+    return { isCollected: post.isCollected };
+  },
+
+  async toggleTopPost(postId: string): Promise<{ isTop: boolean }> {
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const post = posts.find(p => p.id === postId);
+    if (!post) throw new Error('Post not found');
+
+    post.isTop = !post.isTop;
+    setStored(SHARED_KEYS.POSTS, posts);
+    return { isTop: post.isTop };
+  },
+
+  async deletePost(postId: string): Promise<void> {
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const nextPosts = posts.filter(p => p.id !== postId);
+    setStored(SHARED_KEYS.POSTS, nextPosts);
+
+    const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
+    if (commentsMap[postId]) {
+      delete commentsMap[postId];
+      setStored(SHARED_KEYS.COMMENTS, commentsMap);
+    }
+  },
+
+  async getComments(postId: string): Promise<Comment[]> {
+    const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
+    if (commentsMap[postId]) {
+      return commentsMap[postId].map(c => ({
+        ...c,
+        author: {
+          ...c.author,
+          avatar: sanitizeAvatarUrl(c.author?.avatar, c.author?.name || '')
+        }
+      }));
+    }
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const targetPost = posts.find(p => p.id === postId);
+    if (!targetPost || targetPost.commentsCount === 0) {
+      return [];
+    }
+    const seeded: Comment[] = [
+      {
+        id: `cmt_seed_${postId}`,
+        postId,
+        author: {
+          id: 'usr_003',
+          name: '苏曼宁',
+          avatar: getAvatarForName('苏曼宁'),
+          department: 'HR与文化部'
+        },
+        content: '为团队的坚守点赞！践行极致创新，这就是榜样的力量！',
+        createdAt: '1小时前',
+        likesCount: 5
+      }
+    ];
+    return seeded;
+  },
+
+  async addComment(payload: {
+    postId: string;
+    content: string;
+    author?: Comment['author'];
+  }): Promise<{ comment: Comment; comments: Comment[]; commentsCount: number }> {
+    const currentUser = await this.getUser(activeUserId);
+    const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
+    const existing = commentsMap[payload.postId] || (await this.getComments(payload.postId));
+
+    const newComment: Comment = {
+      id: `cmt_${Date.now()}`,
+      postId: payload.postId,
+      author: payload.author
+        ? {
+            ...payload.author,
+            avatar: sanitizeAvatarUrl(payload.author.avatar, payload.author.name)
+          }
+        : {
+            id: currentUser.id,
+            name: currentUser.name,
+            avatar: sanitizeAvatarUrl(currentUser.avatar, currentUser.name),
+            department: currentUser.department
+          },
+      content: payload.content.trim(),
+      createdAt: '刚刚',
+      likesCount: 0
+    };
+
+    const nextList = [newComment, ...existing];
+    commentsMap[payload.postId] = nextList;
+    setStored(SHARED_KEYS.COMMENTS, commentsMap);
+
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const targetPost = posts.find(p => p.id === payload.postId);
+    let nextCount = nextList.length;
+    if (targetPost) {
+      targetPost.commentsCount += 1;
+      nextCount = targetPost.commentsCount;
+      setStored(SHARED_KEYS.POSTS, posts);
+    }
+
+    return { comment: newComment, comments: nextList, commentsCount: nextCount };
+  },
+
+  // 5. 夸夸墙与文化感谢卡
+  async getPraiseCards(): Promise<PraiseCard[]> {
+    const raw = getStored<PraiseCard[]>(SHARED_KEYS.PRAISES, INITIAL_PRAISE_CARDS);
+    let dirty = false;
+    const cards = raw.map(c => {
+      const senderAvatar = sanitizeAvatarUrl(c.sender?.avatar, c.sender?.name || '');
+      const recipientAvatar = sanitizeAvatarUrl(c.recipient?.avatar, c.recipient?.name || '');
+      if (senderAvatar !== c.sender?.avatar || recipientAvatar !== c.recipient?.avatar) {
+        dirty = true;
+      }
+      return {
+        ...c,
+        sender: { ...c.sender, avatar: senderAvatar },
+        recipient: { ...c.recipient, avatar: recipientAvatar }
+      };
+    });
+    if (dirty) {
+      setStored(SHARED_KEYS.PRAISES, cards);
+    }
+    return cards;
+  },
+
+  async markPraiseCardOpened(cardId: string): Promise<PraiseCard[]> {
+    const praises = await this.getPraiseCards();
+    const card = praises.find(c => c.id === cardId);
+    if (card && !card.isOpened) {
+      card.isOpened = true;
+      setStored(SHARED_KEYS.PRAISES, praises);
+    }
+    return praises;
+  },
+
+  async sendPraiseCard(payload: {
+    recipientName: string;
+    recipientDept: string;
+    valueTag: PraiseCard['valueTag'];
+    message: string;
+    pointGift: number;
+    cardTheme: PraiseCard['cardTheme'];
+    sender?: PraiseCard['sender'];
+  }): Promise<{ card: PraiseCard; point: PointAccount; tasks: Task[]; praiseSentCount: number }> {
+    const senderId = payload.sender?.id || activeUserId;
+    const senderUser = await this.getUser(senderId);
+    const senderProfile = getProfileFor(senderId);
+    const praises = await this.getPraiseCards();
+    const senderPoint = getPointFor(senderId);
+    const senderFlows = getFlowsFor(senderId);
+    const senderTasks = getTasksFor(senderId);
+
+    const matchedRecipient = ORG_MEMBERS.find(
+      m => m.name === payload.recipientName.trim() || m.id === payload.recipientName.trim()
+    );
+    if (matchedRecipient && matchedRecipient.id === senderId) {
+      throw new Error('不能给自己发送感谢卡哦，快去赞美身边的同行伙伴吧！');
+    }
+
+    if (senderPoint.balance < payload.pointGift) {
+      throw new Error(`积分余额不足（当前可用 ${senderPoint.balance} 分）`);
+    }
+
+    senderPoint.balance -= payload.pointGift;
+    senderPoint.totalSpent += payload.pointGift;
+    senderProfile.praiseSentCount += 1;
+
+    const resolvedSender: PraiseCard['sender'] = payload.sender
+      ? {
+          ...payload.sender,
+          avatar: sanitizeAvatarUrl(payload.sender.avatar, payload.sender.name)
+        }
+      : {
+          id: senderUser.id,
+          name: senderUser.name,
+          avatar: sanitizeAvatarUrl(senderUser.avatar, senderUser.name),
+          department: senderUser.department
+        };
+
+    const newCard: PraiseCard = {
+      id: `prz_${Date.now()}`,
+      sender: resolvedSender,
+      recipient: {
+        id: matchedRecipient?.id || `rec_${Date.now()}`,
+        name: matchedRecipient?.name || payload.recipientName.trim(),
+        avatar: matchedRecipient?.avatar || getAvatarForName(payload.recipientName.trim()),
+        department: matchedRecipient?.department || payload.recipientDept
+      },
+      valueTag: payload.valueTag,
+      message: payload.message,
+      pointGift: payload.pointGift,
+      cardTheme: payload.cardTheme,
+      likesCount: 0,
+      isLiked: false,
+      isOpened: false,
+      createdAt: '刚刚'
+    };
+
+    praises.unshift(newCard);
+
+    senderFlows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: senderId,
+      type: 'SPEND',
+      amount: payload.pointGift,
+      reason: `向同事「${newCard.recipient.name}」发送【${payload.valueTag}】文化感谢卡`,
+      source: 'MALL_EXCHANGE',
+      createdAt: '刚刚'
+    });
+
+    const praiseTask = senderTasks.find(t => t.id === 'tsk_02');
+    if (praiseTask && praiseTask.status !== 'DONE') {
+      praiseTask.progress = praiseTask.target;
+      praiseTask.status = 'CLAIMABLE';
+    }
+
+    setStored(SHARED_KEYS.PRAISES, praises);
+    setStored(userKey('profile', senderId), senderProfile);
+    setStored(userKey('point', senderId), senderPoint);
+    setStored(userKey('flows', senderId), senderFlows);
+    setStored(userKey('tasks', senderId), senderTasks);
+
+    // 若接收人在组织目录中，跨账号同步为其入账积分、获赞数与站内通知
+    if (matchedRecipient) {
+      const recId = matchedRecipient.id;
+      const recProfile = getProfileFor(recId);
+      const recPoint = getPointFor(recId);
+      const recFlows = getFlowsFor(recId);
+      const recTasks = getTasksFor(recId);
+
+      recProfile.praiseCount += 1;
+      recPoint.balance += payload.pointGift;
+      recPoint.totalEarned += payload.pointGift;
+      recFlows.unshift({
+        id: `flow_rec_${Date.now()}`,
+        userId: recId,
+        type: 'EARN',
+        amount: payload.pointGift,
+        reason: `收到来自「${resolvedSender.name}」的【${payload.valueTag}】感谢卡赠礼`,
+        source: 'PRAISE_RECEIVED',
+        createdAt: '刚刚'
+      });
+
+      const recAchieveTask = recTasks.find(t => t.id === 'tsk_05');
+      if (recAchieveTask && recAchieveTask.status !== 'DONE') {
+        recAchieveTask.progress = Math.min(recAchieveTask.target, recProfile.praiseCount);
+        if (recAchieveTask.progress >= recAchieveTask.target) {
+          recAchieveTask.status = 'CLAIMABLE';
+        }
+      }
+
+      setStored(userKey('profile', recId), recProfile);
+      setStored(userKey('point', recId), recPoint);
+      setStored(userKey('flows', recId), recFlows);
+      setStored(userKey('tasks', recId), recTasks);
+
+      pushNoticeFor(recId, {
+        type: 'INTERACT',
+        title: '收到新的文化感谢卡',
+        content: `同事「${resolvedSender.name}」向你发送了一张【${payload.valueTag}】感谢卡，并附赠 ${payload.pointGift} 积分！`,
+        targetUrl: '/community?tab=praise'
+      });
+    }
+
+    return {
+      card: newCard,
+      point: senderPoint,
+      tasks: senderTasks,
+      praiseSentCount: senderProfile.praiseSentCount
+    };
+  },
+
+  async likePraiseCard(cardId: string): Promise<{ isLiked: boolean; likesCount: number }> {
+    const praises = await this.getPraiseCards();
+    const card = praises.find(c => c.id === cardId);
+    if (!card) throw new Error('Card not found');
+
+    card.isLiked = !card.isLiked;
+    card.likesCount = Math.max(0, card.likesCount + (card.isLiked ? 1 : -1));
+    setStored(SHARED_KEYS.PRAISES, praises);
+    return { isLiked: card.isLiked, likesCount: card.likesCount };
+  },
+
+  // 6. 每日任务
+  async getTasks(uid = activeUserId): Promise<Task[]> {
+    return getTasksFor(uid);
+  },
+
+  async claimTask(
+    taskId: string,
+    uid = activeUserId
+  ): Promise<{ growth: GrowthAccount; point: PointAccount; records: GrowthRecord[]; alreadyClaimed?: boolean }> {
+    const tasks = getTasksFor(uid);
+    const task = tasks.find(t => t.id === taskId);
+    if (!task) throw new Error('Task not found');
+
+    const growth = getGrowthFor(uid);
+    const point = getPointFor(uid);
+    const flows = getFlowsFor(uid);
+    const records = getGrowthRecordsFor(uid);
+
+    if (task.status === 'DONE') {
+      return { growth, point, records, alreadyClaimed: true };
+    }
+
+    const prevLevel = growth.level;
+    task.status = 'DONE';
+    task.progress = task.target;
+    setStored(userKey('tasks', uid), tasks);
+
+    growth.currentExp += task.expReward;
+    recalculateLevel(growth);
+    point.balance += task.pointReward;
+    point.totalEarned += task.pointReward;
+
+    flows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: uid,
+      type: 'EARN',
+      amount: task.pointReward,
+      reason: `达成任务奖励：${task.title}`,
+      source: 'DAILY_TASK',
+      createdAt: '刚刚'
+    });
+
+    records.unshift({
+      id: `rec_${Date.now()}`,
+      title: `达成任务：${task.title}`,
+      desc: `领取奖励 +${task.expReward} EXP · +${task.pointReward} 积分`,
+      date: '刚刚',
+      type: 'TASK',
+      expChange: task.expReward
+    });
+
+    if (growth.level > prevLevel) {
+      records.unshift({
+        id: `rec_lvl_${Date.now()}`,
+        title: `晋级至 ${growth.levelTitle}`,
+        desc: `累计成长经验达到 ${growth.currentExp} EXP，解锁高阶权益`,
+        date: '刚刚',
+        type: 'LEVEL_UP',
+        expChange: 0
+      });
+    }
+
+    setStored(userKey('growth', uid), growth);
+    setStored(userKey('point', uid), point);
+    setStored(userKey('flows', uid), flows);
+    setStored(userKey('growth_records', uid), records);
+
+    return { growth, point, records };
+  },
+
+  async markTaskClaimable(taskId: string, uid = activeUserId): Promise<Task[]> {
+    const tasks = getTasksFor(uid);
+    const task = tasks.find(t => t.id === taskId);
+    if (task && task.status !== 'DONE') {
+      task.progress = task.target;
+      task.status = 'CLAIMABLE';
+      setStored(userKey('tasks', uid), tasks);
+    }
+    return tasks;
+  },
+
+  // 7. 运营 Banner
+  async getBanners(): Promise<Banner[]> {
+    return INITIAL_BANNERS;
+  },
+
+  // 8. 活动与报名（活动主体全局共享，个人报名/候补/签到状态按 userId 隔离持久化）
+  async getActivities(uid = activeUserId): Promise<Activity[]> {
+    const baseList = getSharedActivitiesTemplate();
+    const seed = getSeedForUser(uid);
+    const userStateMap = getStored<Record<string, UserActivityState>>(
+      userKey('user_activities', uid),
+      seed.userActivities
+    );
+
+    return baseList.map(act => {
+      const state = userStateMap[act.id];
+      return {
+        ...act,
+        isEnrolled: state?.isEnrolled ?? false,
+        enrollmentStatus: state?.enrollmentStatus
+      };
+    });
+  },
+
+  async enrollActivity(
+    activityId: string,
+    customAnswers?: Record<string, string>,
+    uid = activeUserId
+  ): Promise<{
+    activity: Activity;
+    activities: Activity[];
+    tasks: Task[];
+    waitlisted: boolean;
+  }> {
+    const baseList = getSharedActivitiesTemplate();
+    const act = baseList.find(a => a.id === activityId);
+    if (!act) throw new Error('活动不存在');
+    if (act.status === 'ENDED') throw new Error('该活动已结束，无法报名');
+
+    const seed = getSeedForUser(uid);
+    const userStateMap = getStored<Record<string, UserActivityState>>(
+      userKey('user_activities', uid),
+      seed.userActivities
+    );
+
+    const existingState = userStateMap[activityId];
+    if (existingState?.isEnrolled) {
+      const list = await this.getActivities(uid);
+      const current = list.find(a => a.id === activityId)!;
+      return {
+        activity: current,
+        activities: list,
+        tasks: getTasksFor(uid),
+        waitlisted: current.enrollmentStatus === 'WAITLIST'
+      };
+    }
+
+    const isFull = act.enrolledCount >= act.maxCount;
+    const enrollmentStatus: Activity['enrollmentStatus'] = isFull ? 'WAITLIST' : 'CONFIRMED';
+
+    if (!isFull) {
+      act.enrolledCount += 1;
+      setStored(SHARED_KEYS.ACTIVITIES, baseList);
+    }
+
+    userStateMap[activityId] = {
+      isEnrolled: true,
+      enrollmentStatus,
+      customAnswers: customAnswers ? { ...customAnswers } : undefined
+    };
+    setStored(userKey('user_activities', uid), userStateMap);
+
+    const tasks = getTasksFor(uid);
+    const actTask = tasks.find(t => t.id === 'tsk_04');
+    if (!isFull && actTask && actTask.status !== 'DONE') {
+      actTask.progress = actTask.target;
+      actTask.status = 'CLAIMABLE';
+      setStored(userKey('tasks', uid), tasks);
+    }
+
+    pushNoticeFor(uid, {
+      type: 'ACTIVITY',
+      title: isFull ? '已加入活动候补队列' : '活动报名确认通知',
+      content: isFull
+        ? `你申请候补的「${act.title}」已登记，有名额空出时将第一时间通知。`
+        : `你报名的「${act.title}」席位已锁定，现场签到可获 +${act.expReward} EXP 与 +${act.pointReward} 积分。`,
+      targetUrl: '/activities'
+    });
+
+    const activities = await this.getActivities(uid);
+    return {
+      activity: activities.find(a => a.id === activityId)!,
+      activities,
+      tasks,
+      waitlisted: isFull
+    };
+  },
+
+  async cancelEnrollActivity(
+    activityId: string,
+    uid = activeUserId
+  ): Promise<{ activity: Activity; activities: Activity[] }> {
+    const baseList = getSharedActivitiesTemplate();
+    const act = baseList.find(a => a.id === activityId);
+    if (!act) throw new Error('活动不存在');
+
+    const seed = getSeedForUser(uid);
+    const userStateMap = getStored<Record<string, UserActivityState>>(
+      userKey('user_activities', uid),
+      seed.userActivities
+    );
+    const prevState = userStateMap[activityId];
+    if (prevState?.isEnrolled) {
+      if (prevState.enrollmentStatus === 'CONFIRMED') {
+        act.enrolledCount = Math.max(0, act.enrolledCount - 1);
+        setStored(SHARED_KEYS.ACTIVITIES, baseList);
+      }
+      delete userStateMap[activityId];
+      setStored(userKey('user_activities', uid), userStateMap);
+    }
+
+    const activities = await this.getActivities(uid);
+    return {
+      activity: activities.find(a => a.id === activityId)!,
+      activities
+    };
+  },
+
+  async checkInActivity(
+    activityId: string,
+    uid = activeUserId
+  ): Promise<{
+    activity: Activity;
+    activities: Activity[];
+    growth: GrowthAccount;
+    point: PointAccount;
+    flows: PointFlow[];
+    tasks: Task[];
+    records: GrowthRecord[];
+  }> {
+    const baseList = getSharedActivitiesTemplate();
+    const act = baseList.find(a => a.id === activityId);
+    if (!act) throw new Error('活动不存在');
+
+    const seed = getSeedForUser(uid);
+    const userStateMap = getStored<Record<string, UserActivityState>>(
+      userKey('user_activities', uid),
+      seed.userActivities
+    );
+    const state = userStateMap[activityId];
+    if (!state?.isEnrolled) {
+      throw new Error('请先报名该活动后再进行现场签到');
+    }
+    if (state.enrollmentStatus === 'CHECKED_IN') {
+      throw new Error('你已完成本次活动签到，奖励已入账，请勿重复签到');
+    }
+    if (state.enrollmentStatus === 'WAITLIST') {
+      throw new Error('候补席位暂不支持直接签到，请等待名额确认通知');
+    }
+
+    state.enrollmentStatus = 'CHECKED_IN';
+    userStateMap[activityId] = state;
+    setStored(userKey('user_activities', uid), userStateMap);
+
+    const growth = getGrowthFor(uid);
+    const point = getPointFor(uid);
+    const flows = getFlowsFor(uid);
+    const tasks = getTasksFor(uid);
+    const records = getGrowthRecordsFor(uid);
+
+    const prevLevel = growth.level;
+    growth.currentExp += act.expReward;
+    recalculateLevel(growth);
+
+    point.balance += act.pointReward;
+    point.totalEarned += act.pointReward;
+
+    flows.unshift({
+      id: `flow_act_${Date.now()}`,
+      userId: uid,
+      type: 'EARN',
+      amount: act.pointReward,
+      reason: `参加文化活动并完成现场签到：${act.title}`,
+      source: 'ACTIVITY_ATTEND',
+      createdAt: '刚刚'
+    });
+
+    records.unshift({
+      id: `rec_act_${Date.now()}`,
+      title: `完赛活动签到：${act.title}`,
+      desc: `获得活动奖励 +${act.expReward} EXP · +${act.pointReward} 积分`,
+      date: '刚刚',
+      type: 'TASK',
+      expChange: act.expReward
+    });
+
+    if (growth.level > prevLevel) {
+      records.unshift({
+        id: `rec_lvl_${Date.now()}`,
+        title: `晋级至 ${growth.levelTitle}`,
+        desc: `累计成长经验突破 ${growth.currentExp} EXP`,
+        date: '刚刚',
+        type: 'LEVEL_UP',
+        expChange: 0
+      });
+    }
+
+    const actTask = tasks.find(t => t.id === 'tsk_04');
+    if (actTask && actTask.status !== 'DONE') {
+      actTask.progress = actTask.target;
+      actTask.status = 'CLAIMABLE';
+    }
+
+    setStored(userKey('growth', uid), growth);
+    setStored(userKey('point', uid), point);
+    setStored(userKey('flows', uid), flows);
+    setStored(userKey('tasks', uid), tasks);
+    setStored(userKey('growth_records', uid), records);
+
+    pushNoticeFor(uid, {
+      type: 'ACTIVITY',
+      title: '活动签到奖励已入账',
+      content: `你已完成「${act.title}」签到，+${act.expReward} EXP 与 +${act.pointReward} 积分已存入账户。`,
+      targetUrl: '/growth'
+    });
+
+    const activities = await this.getActivities(uid);
+    return {
+      activity: activities.find(a => a.id === activityId)!,
+      activities,
+      growth,
+      point,
+      flows,
+      tasks,
+      records
+    };
+  },
+
+  async toggleEnrollActivity(activityId: string, uid = activeUserId): Promise<{ isEnrolled: boolean; enrolledCount: number }> {
+    const list = await this.getActivities(uid);
+    const current = list.find(a => a.id === activityId);
+    if (!current) throw new Error('Activity not found');
+    if (current.isEnrolled) {
+      const res = await this.cancelEnrollActivity(activityId, uid);
+      return { isEnrolled: false, enrolledCount: res.activity.enrolledCount };
+    }
+    const res = await this.enrollActivity(activityId, undefined, uid);
+    return { isEnrolled: true, enrolledCount: res.activity.enrolledCount };
+  },
+
+  async createActivity(payload: {
+    title: string;
+    category: Activity['category'];
+    startTime: string;
+    location: string;
+    maxCount: number;
+    expReward: number;
+    pointReward: number;
+    description: string;
+  }): Promise<Activity[]> {
+    const baseList = getSharedActivitiesTemplate();
+    const coverByCategory =
+      payload.category === 'VOLUNTEER'
+        ? sceneVolunteerReadingImg
+        : payload.category === 'SPORTS'
+          ? sceneNightRunImg
+          : sceneHackathonImg;
+    baseList.unshift({
+      id: `act_${Date.now()}`,
+      title: payload.title,
+      cover: coverByCategory,
+      category: payload.category,
+      status: 'REGISTRATION',
+      startTime: payload.startTime,
+      location: payload.location,
+      enrolledCount: 0,
+      maxCount: payload.maxCount,
+      isEnrolled: false,
+      expReward: payload.expReward,
+      pointReward: payload.pointReward,
+      description: payload.description || '企业文化官方活动，欢迎全员报名参与。'
+    });
+    setStored(SHARED_KEYS.ACTIVITIES, baseList);
+    return this.getActivities(activeUserId);
+  },
+
+  async updateActivityStatus(activityId: string, status: Activity['status']): Promise<Activity[]> {
+    const baseList = getSharedActivitiesTemplate();
+    const target = baseList.find(a => a.id === activityId);
+    if (target) {
+      target.status = status;
+      setStored(SHARED_KEYS.ACTIVITIES, baseList);
+    }
+    return this.getActivities(activeUserId);
+  },
+
+  // 9. 积分商城与企业内部福利兑换体系
+  async getMallItems(): Promise<MallItem[]> {
+    return getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+  },
+
+  async getMallOrders(uid = activeUserId): Promise<MallOrder[]> {
+    return getOrdersFor(uid);
+  },
+
+  async getAllMallOrders(): Promise<MallOrder[]> {
+    const knownUids = Array.from(new Set(['usr_001', ...ORG_MEMBERS.map(m => m.id)]));
+    const merged: MallOrder[] = [];
+    for (const uid of knownUids) {
+      const list = getOrdersFor(uid);
+      const memberName = findMember(uid)?.name || '林语澄';
+      for (const ord of list) {
+        merged.push({
+          ...ord,
+          userId: ord.userId || uid,
+          userName: ord.userName || memberName
+        });
+      }
+    }
+    return merged;
+  },
+
+  async getCoupons(uid = activeUserId): Promise<Coupon[]> {
+    return getCouponsFor(uid);
+  },
+
+  async getWishlistItemId(uid = activeUserId): Promise<string> {
+    const seed = getSeedForUser(uid);
+    return getStored<string>(userKey('wishlist', uid), seed.wishlist);
+  },
+
+  async setWishlistItemId(itemId: string, uid = activeUserId): Promise<string> {
+    setStored(userKey('wishlist', uid), itemId);
+    return itemId;
+  },
+
+  async exchangeMallItem(
+    itemId: string,
+    remark?: string,
+    uid = activeUserId
+  ): Promise<{
+    point: PointAccount;
+    order: MallOrder;
+    coupon?: Coupon;
+    actualPoints: number;
+    savedPoints: number;
+    success: boolean;
+  }> {
+    const mall = getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+    const item = mall.find(i => i.id === itemId);
+    if (!item) throw new Error('福利项目不存在');
+    if (item.stock <= 0) throw new Error('该福利本期库存已兑罄');
+
+    const currentUser = await this.getUser(uid);
+    const growth = getGrowthFor(uid);
+    const point = getPointFor(uid);
+    const { rate, label } = getLevelDiscountRate(growth.level);
+    const actualPoints = Math.round(item.points * rate);
+    const savedPoints = Math.max(0, item.points - actualPoints);
+
+    if (point.balance < actualPoints) {
+      throw new Error(`可用积分不足，还差 ${actualPoints - point.balance} 分，完成成长任务即可快速赚取！`);
+    }
+
+    point.balance -= actualPoints;
+    point.totalSpent += actualPoints;
+    item.stock -= 1;
+    item.salesCount += 1;
+
+    const deliveryType = item.deliveryType || (item.category === 'COUPON' ? 'INSTANT_COUPON' : 'PICKUP');
+    const pickupLocation =
+      deliveryType === 'HR_APPROVAL'
+        ? 'HRBP 线上直通审批（自动同步考勤系统）'
+        : deliveryType === 'INSTANT_COUPON'
+          ? '我的福利卡包（即时电子核销）'
+          : 'A座前台文化驿站自提柜';
+
+    const order: MallOrder = {
+      id: `ord_${Date.now()}`,
+      userId: uid,
+      userName: currentUser.name,
+      itemId: item.id,
+      itemTitle: item.title,
+      itemImage: item.image,
+      pointsSpent: actualPoints,
+      status: deliveryType === 'INSTANT_COUPON' ? 'COMPLETED' : 'PENDING_DELIVERY',
+      exchangeTime: '刚刚',
+      pickupLocation,
+      deliveryType,
+      remark
+    };
+
+    const orders = getOrdersFor(uid);
+    orders.unshift(order);
+
+    let issuedCoupon: Coupon | undefined;
+    if (deliveryType === 'INSTANT_COUPON') {
+      const coupons = getCouponsFor(uid);
+      const couponCat: Coupon['category'] = item.title.includes('停车')
+        ? 'PARKING'
+        : item.title.includes('咖啡')
+          ? 'COFFEE'
+          : item.title.includes('下班') || item.title.includes('假')
+            ? 'LEAVE'
+            : 'DINING';
+      issuedCoupon = {
+        id: `cpn_${Date.now()}`,
+        title: item.title,
+        category: couponCat,
+        discountText: item.highlight || '权益凭证',
+        expiresAt: '2026-12-31',
+        isUsed: false
+      };
+      coupons.unshift(issuedCoupon);
+      setStored(userKey('coupons', uid), coupons);
+    }
+
+    const flows = getFlowsFor(uid);
+    flows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: uid,
+      type: 'SPEND',
+      amount: actualPoints,
+      reason:
+        savedPoints > 0
+          ? `兑换内部福利：${item.title}（享 Lv.${growth.level} ${label}，省 ${savedPoints} 分）`
+          : `兑换内部福利：${item.title}`,
+      source: 'MALL_EXCHANGE',
+      createdAt: '刚刚'
+    });
+
+    setStored(SHARED_KEYS.MALL, mall);
+    setStored(userKey('orders', uid), orders);
+    setStored(userKey('point', uid), point);
+    setStored(userKey('flows', uid), flows);
+
+    if (deliveryType === 'HR_APPROVAL') {
+      pushNoticeFor(uid, {
+        type: 'AUDIT',
+        title: '福利特权已提交 HR 审批',
+        content: `你兑换的「${item.title}」已扣减 ${actualPoints} 积分，正在等待 HRBP 后台确认生效。`,
+        targetUrl: '/mall'
+      });
+    }
+
+    return {
+      point,
+      order,
+      coupon: issuedCoupon,
+      actualPoints,
+      savedPoints,
+      success: true
+    };
+  },
+
+  async verifyMallOrder(
+    orderId: string,
+    actorRole: 'EMPLOYEE' | 'ADMIN' = 'EMPLOYEE'
+  ): Promise<MallOrder[]> {
+    const searchUids =
+      actorRole === 'ADMIN'
+        ? Array.from(new Set([activeUserId, 'usr_001', ...ORG_MEMBERS.map(m => m.id)]))
+        : [activeUserId];
+
+    for (const uid of searchUids) {
+      const orders = getOrdersFor(uid);
+      const target = orders.find(o => o.id === orderId);
+      if (!target) continue;
+
+      if (target.deliveryType === 'HR_APPROVAL' && actorRole !== 'ADMIN') {
+        throw new Error('该福利属于 HR 审批确认类权益，禁止员工自助扫码核销，请等待 HRBP 后台审批通过');
+      }
+
+      if (target.status !== 'COMPLETED') {
+        target.status = 'COMPLETED';
+        setStored(userKey('orders', uid), orders);
+
+        if (actorRole === 'ADMIN') {
+          pushNoticeFor(uid, {
+            type: 'AUDIT',
+            title: '福利兑换订单已核销通过',
+            content: `你兑换的「${target.itemTitle}」已由运营管理员确认核销生效，请按指引使用或领取。`,
+            targetUrl: '/mall'
+          });
+        }
+      }
+
+      return actorRole === 'ADMIN' ? this.getAllMallOrders() : orders;
+    }
+
+    throw new Error('未找到对应的福利兑换订单');
+  },
+
+  async useCoupon(couponId: string, uid = activeUserId): Promise<Coupon[]> {
+    const coupons = getCouponsFor(uid);
+    const target = coupons.find(c => c.id === couponId);
+    if (target) {
+      target.isUsed = true;
+      setStored(userKey('coupons', uid), coupons);
+    }
+    return coupons;
+  },
+
+  async createMallItem(payload: {
+    title: string;
+    points: number;
+    stock: number;
+    category: MallItem['category'];
+    deliveryType: NonNullable<MallItem['deliveryType']>;
+    highlight?: string;
+    desc?: string;
+  }): Promise<MallItem[]> {
+    const mall = getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+    mall.unshift({
+      id: `item_${Date.now()}`,
+      title: payload.title,
+      points: payload.points,
+      stock: payload.stock,
+      category: payload.category,
+      deliveryType: payload.deliveryType,
+      highlight: payload.highlight || '新上架福利',
+      desc: payload.desc || '企业内部专属员工积分兑换福利',
+      image: '',
+      salesCount: 0
+    });
+    setStored(SHARED_KEYS.MALL, mall);
+    return mall;
+  },
+
+  async adjustMallItemStock(itemId: string, delta: number): Promise<MallItem[]> {
+    const mall = getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+    const target = mall.find(i => i.id === itemId);
+    if (target) {
+      target.stock = Math.max(0, target.stock + delta);
+      setStored(SHARED_KEYS.MALL, mall);
+    }
+    return mall;
+  },
+
+  async grantBonusPoints(
+    amount: number,
+    reason: string,
+    targetUserId = activeUserId
+  ): Promise<PointAccount> {
+    const point = getPointFor(targetUserId);
+    const flows = getFlowsFor(targetUserId);
+    point.balance += amount;
+    point.totalEarned += amount;
+    flows.unshift({
+      id: `flow_${Date.now()}`,
+      userId: targetUserId,
+      type: 'EARN',
+      amount,
+      reason: reason || '企业文化专项激励发放',
+      source: 'MANUAL_GRANT',
+      createdAt: '刚刚'
+    });
+    setStored(userKey('point', targetUserId), point);
+    setStored(userKey('flows', targetUserId), flows);
+
+    pushNoticeFor(targetUserId, {
+      type: 'POINT',
+      title: `获得专项积分激励 +${amount} 分`,
+      content: `管理员向你发放了 +${amount} 文化积分（事由：${reason || '企业文化专项激励'}），已实时入账。`,
+      targetUrl: '/mall'
+    });
+
+    return point;
+  },
+
+  // 10. 消息通知中心（按 userId 持久化隔离）
+  async getNotices(uid = activeUserId): Promise<NoticeMessage[]> {
+    return getNoticesFor(uid);
+  },
+
+  async markNoticeRead(noticeId: string, uid = activeUserId): Promise<NoticeMessage[]> {
+    const list = getNoticesFor(uid);
+    const item = list.find(n => n.id === noticeId);
+    if (item && !item.isRead) {
+      item.isRead = true;
+      setStored(userKey('notices', uid), list);
+    }
+    return list;
+  },
+
+  async toggleNoticeRead(noticeId: string, uid = activeUserId): Promise<NoticeMessage[]> {
+    const list = getNoticesFor(uid);
+    const item = list.find(n => n.id === noticeId);
+    if (item) {
+      item.isRead = !item.isRead;
+      setStored(userKey('notices', uid), list);
+    }
+    return list;
+  },
+
+  async markAllNoticesRead(uid = activeUserId): Promise<NoticeMessage[]> {
+    const list = getNoticesFor(uid);
+    list.forEach(n => {
+      n.isRead = true;
+    });
+    setStored(userKey('notices', uid), list);
+    return list;
+  },
+
+  async addNotice(
+    notice: Omit<NoticeMessage, 'id' | 'isRead' | 'createdAt'>,
+    uid = activeUserId
+  ): Promise<NoticeMessage[]> {
+    return pushNoticeFor(uid, notice);
+  }
+};

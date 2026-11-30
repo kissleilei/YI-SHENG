@@ -1,0 +1,8 @@
+{
+  "name": "翼声 - 企业文化社区平台",
+  "description": "企业内部文化运营平台（Culture Operating System），把企业文化从制度要求变成员工主动参与。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

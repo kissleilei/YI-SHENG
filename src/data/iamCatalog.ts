@@ -1,0 +1,320 @@
+import type {
+  AbacPolicyRule,
+  OrgDepartment,
+  OrgMember,
+  PermissionCode,
+  UserRole
+} from '../types';
+import { PERSON_AVATARS } from '../utils/avatars';
+
+export const ORG_DEPARTMENTS: OrgDepartment[] = [
+  {
+    id: 'dept_root',
+    name: '翼声科技集团',
+    code: 'ORG-ROOT',
+    parentId: null,
+    leaderName: '张敬远',
+    costCenter: 'CC-000',
+    headcount: 6
+  },
+  {
+    id: 'dept_rnd',
+    name: '平台研发中心',
+    code: 'ORG-RND',
+    parentId: 'dept_root',
+    leaderName: '陈峻峰',
+    costCenter: 'CC-100',
+    headcount: 3
+  },
+  {
+    id: 'dept_arch',
+    name: '业务架构部',
+    code: 'ORG-RND-ARCH',
+    parentId: 'dept_rnd',
+    leaderName: '林语澄',
+    costCenter: 'CC-101',
+    headcount: 2
+  },
+  {
+    id: 'dept_infra',
+    name: '基础架构部',
+    code: 'ORG-RND-INFRA',
+    parentId: 'dept_rnd',
+    leaderName: '陈峻峰',
+    costCenter: 'CC-102',
+    headcount: 1
+  },
+  {
+    id: 'dept_ux',
+    name: '用户体验与设计中心',
+    code: 'ORG-UXD',
+    parentId: 'dept_root',
+    leaderName: '韩筱婷',
+    costCenter: 'CC-200',
+    headcount: 1
+  },
+  {
+    id: 'dept_hr',
+    name: '人力资源与文化部',
+    code: 'ORG-HRC',
+    parentId: 'dept_root',
+    leaderName: '苏曼宁',
+    costCenter: 'CC-300',
+    headcount: 1
+  },
+  {
+    id: 'dept_exec',
+    name: '集团管理层',
+    code: 'ORG-EXEC',
+    parentId: 'dept_root',
+    leaderName: '张敬远',
+    costCenter: 'CC-001',
+    headcount: 1
+  }
+];
+
+export const ORG_MEMBERS: OrgMember[] = [
+  {
+    id: 'usr_001',
+    empNo: 'YS-1001',
+    name: '林语澄',
+    email: 'yucheng.lin@yisheng-corp.com',
+    avatar: PERSON_AVATARS.linYucheng,
+    jobTitle: '资深全栈架构师',
+    deptId: 'dept_arch',
+    deptPath: '翼声科技集团 / 平台研发中心 / 业务架构部',
+    department: '平台研发中心 · 业务架构部',
+    roles: ['EMPLOYEE'],
+    primaryRole: 'EMPLOYEE',
+    securityLevel: 'L2',
+    employmentType: 'REGULAR',
+    workLocation: '上海总部园区 A座',
+    joinedAt: '2023-04-12',
+    status: 'ACTIVE',
+    mfaEnforced: false
+  },
+  {
+    id: 'usr_002',
+    empNo: 'YS-1002',
+    name: '陈峻峰',
+    email: 'junfeng.chen@yisheng-corp.com',
+    avatar: PERSON_AVATARS.chenJunfeng,
+    jobTitle: '基础架构部总监',
+    deptId: 'dept_infra',
+    deptPath: '翼声科技集团 / 平台研发中心 / 基础架构部',
+    department: '平台研发中心 · 基础架构部',
+    roles: ['DEPT_LEADER', 'EMPLOYEE'],
+    primaryRole: 'DEPT_LEADER',
+    securityLevel: 'L3',
+    employmentType: 'REGULAR',
+    workLocation: '上海总部园区 A座',
+    joinedAt: '2021-08-19',
+    status: 'ACTIVE',
+    mfaEnforced: true
+  },
+  {
+    id: 'usr_003',
+    empNo: 'YS-1003',
+    name: '苏曼宁',
+    email: 'manning.su@yisheng-corp.com',
+    avatar: PERSON_AVATARS.suManning,
+    jobTitle: '高级企业文化运营专家',
+    deptId: 'dept_hr',
+    deptPath: '翼声科技集团 / 人力资源与文化部',
+    department: '人力资源与文化部',
+    roles: ['HR_OPERATOR', 'EMPLOYEE'],
+    primaryRole: 'HR_OPERATOR',
+    securityLevel: 'L3',
+    employmentType: 'REGULAR',
+    workLocation: '上海总部园区 B座',
+    joinedAt: '2022-03-01',
+    status: 'ACTIVE',
+    mfaEnforced: true
+  },
+  {
+    id: 'usr_004',
+    empNo: 'YS-1004',
+    name: '韩筱婷',
+    email: 'xiaoting.han@yisheng-corp.com',
+    avatar: PERSON_AVATARS.hanXiaoting,
+    jobTitle: '文化社区主编 & 体验负责人',
+    deptId: 'dept_ux',
+    deptPath: '翼声科技集团 / 用户体验与设计中心',
+    department: '用户体验与设计中心',
+    roles: ['CULTURE_ADMIN', 'EMPLOYEE'],
+    primaryRole: 'CULTURE_ADMIN',
+    securityLevel: 'L3',
+    employmentType: 'REGULAR',
+    workLocation: '北京研发分部',
+    joinedAt: '2022-11-15',
+    status: 'ACTIVE',
+    mfaEnforced: true
+  },
+  {
+    id: 'usr_005',
+    empNo: 'YS-1005',
+    name: '张敬远',
+    email: 'jingyuan.zhang@yisheng-corp.com',
+    avatar: PERSON_AVATARS.zhangJingyuan,
+    jobTitle: '联合创始人 / CTO',
+    deptId: 'dept_exec',
+    deptPath: '翼声科技集团 / 集团管理层',
+    department: '集团管理层',
+    roles: ['SUPER_ADMIN', 'DEPT_LEADER', 'EMPLOYEE'],
+    primaryRole: 'SUPER_ADMIN',
+    securityLevel: 'L4',
+    employmentType: 'REGULAR',
+    workLocation: '上海总部园区 A座',
+    joinedAt: '2018-01-10',
+    status: 'ACTIVE',
+    mfaEnforced: true
+  },
+  {
+    id: 'usr_006',
+    empNo: 'YS-1098',
+    name: '周子昂',
+    email: 'ziang.zhou@yisheng-corp.com',
+    avatar: PERSON_AVATARS.zhouZiang,
+    jobTitle: '前端开发实习生',
+    deptId: 'dept_arch',
+    deptPath: '翼声科技集团 / 平台研发中心 / 业务架构部',
+    department: '平台研发中心 · 业务架构部',
+    roles: ['EMPLOYEE'],
+    primaryRole: 'EMPLOYEE',
+    securityLevel: 'L1',
+    employmentType: 'INTERN',
+    workLocation: '上海总部园区 A座',
+    joinedAt: '2026-07-01',
+    status: 'ACTIVE',
+    mfaEnforced: false
+  }
+];
+
+export const PERMISSION_DEFINITIONS: {
+  code: PermissionCode;
+  label: string;
+  module: string;
+  sensitivity: 'LOW' | 'MEDIUM' | 'HIGH';
+}[] = [
+  { code: 'portal:access', label: '员工文化前台访问', module: '工作台', sensitivity: 'LOW' },
+  { code: 'admin:console:enter', label: '进入运营控制台后台', module: '控制台', sensitivity: 'MEDIUM' },
+  { code: 'community:moderate', label: '社区动态置顶与下架', module: '内容审核', sensitivity: 'MEDIUM' },
+  { code: 'banner:manage', label: '首页 Banner 配置管理', module: '运营配置', sensitivity: 'MEDIUM' },
+  { code: 'activity:publish', label: '文化活动发布与状态管理', module: '活动管理', sensitivity: 'MEDIUM' },
+  { code: 'mall:inventory', label: '商城福利上架与库存调拨', module: '积分商城', sensitivity: 'MEDIUM' },
+  { code: 'mall:verify', label: '订单核销与专项积分发放', module: '积分商城', sensitivity: 'HIGH' },
+  { code: 'honor:grant', label: '荣誉证书颁发与名人堂管理', module: '组织荣誉', sensitivity: 'HIGH' },
+  { code: 'iam:org:manage', label: '统一组织架构与成员管理', module: '权限中心', sensitivity: 'HIGH' },
+  { code: 'iam:policy:manage', label: 'RBAC/ABAC 策略引擎配置', module: '权限中心', sensitivity: 'HIGH' },
+  { code: 'system:config', label: '前台模块显隐与皮肤配置', module: '系统设置', sensitivity: 'HIGH' },
+  { code: 'audit:read', label: '后台操作审计日志查阅', module: '安全审计', sensitivity: 'HIGH' }
+];
+
+export const RBAC_ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
+  EMPLOYEE: ['portal:access'],
+  DEPT_LEADER: ['portal:access', 'activity:publish'],
+  HR_OPERATOR: [
+    'portal:access',
+    'admin:console:enter',
+    'activity:publish',
+    'mall:inventory',
+    'mall:verify',
+    'honor:grant',
+    'audit:read'
+  ],
+  CULTURE_ADMIN: [
+    'portal:access',
+    'admin:console:enter',
+    'community:moderate',
+    'banner:manage',
+    'activity:publish',
+    'honor:grant',
+    'system:config',
+    'audit:read'
+  ],
+  SUPER_ADMIN: [
+    'portal:access',
+    'admin:console:enter',
+    'community:moderate',
+    'banner:manage',
+    'activity:publish',
+    'mall:inventory',
+    'mall:verify',
+    'honor:grant',
+    'iam:org:manage',
+    'iam:policy:manage',
+    'system:config',
+    'audit:read'
+  ]
+};
+
+export const INITIAL_ABAC_POLICIES: AbacPolicyRule[] = [
+  {
+    id: 'abac_admin_regular',
+    name: '运营后台正式编制与职级准入',
+    description: '限制实习生与外包人员访问运营控制台，且要求 L2 及以上安全密级。',
+    targetAction: 'admin:console:enter',
+    effect: 'ALLOW',
+    conditionSummary: 'employmentType == REGULAR AND securityLevel >= L2',
+    minSecurityLevel: 'L2',
+    requireRegularEmployment: true,
+    enabled: true
+  },
+  {
+    id: 'abac_mfa_high_sensitivity',
+    name: '高敏权限强 MFA 二次认证约束',
+    description: '涉及荣誉授予、组织权限变更或系统全局配置时，当前 SSO 会话必须完成 MFA 核验且密级 >= L3。',
+    targetAction: 'honor:grant',
+    effect: 'ALLOW',
+    conditionSummary: 'mfaVerified == true AND securityLevel >= L3',
+    minSecurityLevel: 'L3',
+    requireMfa: true,
+    enabled: true
+  },
+  {
+    id: 'abac_iam_org_strict_mfa',
+    name: '统一组织架构与角色变更零信任保护',
+    description: '调整成员主角色或安全密级必须由 L4 高密级账号在内网或安全 VPN 下通过 MFA 二次核验操作。',
+    targetAction: 'iam:org:manage',
+    effect: 'ALLOW',
+    conditionSummary: 'mfaVerified == true AND securityLevel >= L4 AND networkZone IN [INTRANET, VPN]',
+    minSecurityLevel: 'L4',
+    requireMfa: true,
+    allowedNetworkZones: ['INTRANET', 'VPN'],
+    enabled: true
+  },
+  {
+    id: 'abac_iam_strict_mfa',
+    name: '统一权限与策略修改零信任保护',
+    description: '调整 RBAC 角色授权或 ABAC 策略规则必须处于内网/VPN 及 MFA 已验证状态。',
+    targetAction: 'iam:policy:manage',
+    effect: 'ALLOW',
+    conditionSummary: 'mfaVerified == true AND securityLevel >= L4 AND networkZone IN [INTRANET, VPN]',
+    minSecurityLevel: 'L4',
+    requireMfa: true,
+    allowedNetworkZones: ['INTRANET', 'VPN'],
+    enabled: true
+  },
+  {
+    id: 'abac_system_config_mfa',
+    name: '前台全局模块与主题配置 MFA 约束',
+    description: '变更首页工作台模块开关与全站主题皮肤时，要求 L3 及以上密级并完成 MFA 核验。',
+    targetAction: 'system:config',
+    effect: 'ALLOW',
+    conditionSummary: 'mfaVerified == true AND securityLevel >= L3',
+    minSecurityLevel: 'L3',
+    requireMfa: true,
+    enabled: true
+  },
+  {
+    id: 'abac_intranet_audit',
+    name: '安全审计日志内网环境隔离',
+    description: '查阅安全审计台账需处于集团内网 (INTRANET) 或安全 VPN 环境下，禁止公网未加密环境查阅。',
+    targetAction: 'audit:read',
+    effect: 'ALLOW',
+    conditionSummary: 'networkZone IN [INTRANET, VPN] AND securityLevel >= L3',
+    minSecurityLevel: 'L3',
+    allowedNetworkZones: ['INTRANET', 'VPN'],
+    enabled: true
+  }
+];

@@ -1,0 +1,948 @@
+<script setup lang="ts">
+import { ref, onMounted, computed, nextTick } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
+import {
+  NProgress,
+  NButton,
+  NAvatar,
+  NModal,
+  useMessage
+} from 'naive-ui';
+import { useGrowthStore } from '@/stores/growth';
+import { useUserStore } from '@/stores/user';
+import { useFeedStore } from '@/stores/feed';
+import { useHonorStore } from '@/stores/honor';
+import { useMessageStore } from '@/stores/message';
+import { LEVEL_PRIVILEGES } from '@/mock/data';
+import type { Task } from '@/types';
+import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
+import {
+  Award,
+  Sparkles,
+  CheckCircle2,
+  Clock,
+  Check,
+  Lock,
+  ChevronRight,
+  BookOpen,
+  HeartHandshake,
+  MessageSquarePlus,
+  CalendarCheck,
+  Shield,
+  Crown,
+  Compass,
+  Flame,
+  Gift,
+  Eye
+} from 'lucide-vue-next';
+
+interface CultureBadgeItem {
+  id: string;
+  name: string;
+  rarity: '普通' | '稀有' | '史诗' | '传说';
+  category: string;
+  desc: string;
+  lore: string;
+  holdersRate: string;
+  unlocked: boolean;
+  unlockedAt?: string;
+  progress: number;
+  target: number;
+  unit: string;
+  actionType: 'PRAISE' | 'FEED' | 'ACTIVITY' | 'HONOR' | 'CULTURE';
+  actionLabel: string;
+  iconComponent: 'Sparkles' | 'HeartHandshake' | 'Flame' | 'Shield' | 'Crown' | 'Compass';
+}
+
+const router = useRouter();
+const route = useRoute();
+const message = useMessage();
+const growthStore = useGrowthStore();
+const userStore = useUserStore();
+const feedStore = useFeedStore();
+const honorStore = useHonorStore();
+const messageStore = useMessageStore();
+
+const activeTaskTab = ref<'ALL' | 'DAILY' | 'WEEKLY' | 'ACHIEVEMENT'>('ALL');
+const activeBadgeFilter = ref<'ALL' | 'UNLOCKED' | 'LOCKED' | 'RARE'>('ALL');
+const selectedLevelNum = ref<number>(4);
+const isPraiseModalOpen = ref(false);
+const activeInspectBadge = ref<CultureBadgeItem | null>(null);
+const isBadgeModalOpen = ref(false);
+
+onMounted(async () => {
+  await Promise.all([
+    growthStore.loadGrowthData(),
+    feedStore.posts.length === 0 ? feedStore.loadPosts('全部') : Promise.resolve()
+  ]);
+  if (growthStore.growth?.level) {
+    selectedLevelNum.value = Math.min(8, growthStore.growth.level + 1);
+  }
+  if (route.query.section === 'tasks') {
+    await nextTick();
+    document.getElementById('task-center')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
+
+// 下一等级数据
+const nextLevelInfo = computed(() => {
+  const cur = growthStore.growth?.level || 4;
+  return LEVEL_PRIVILEGES.find(l => l.level === cur + 1) || LEVEL_PRIVILEGES[LEVEL_PRIVILEGES.length - 1];
+});
+
+const remainingExpToNext = computed(() => {
+  if (!growthStore.growth) return 0;
+  return Math.max(0, growthStore.growth.nextLevelExp - growthStore.growth.currentExp);
+});
+
+const selectedLevelInfo = computed(() => {
+  return LEVEL_PRIVILEGES.find(l => l.level === selectedLevelNum.value) || LEVEL_PRIVILEGES[0];
+});
+
+// 任务筛选与今日进度统计
+const filteredTasks = computed(() => {
+  if (activeTaskTab.value === 'ALL') {
+    // 优先展示可领取和待完成任务，已达成排在最后
+    const order: Record<string, number> = { CLAIMABLE: 0, TODO: 1, DOING: 2, DONE: 3 };
+    return [...growthStore.tasks].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+  }
+  return growthStore.tasks.filter(t => t.type === activeTaskTab.value);
+});
+
+const dailyTasksStats = computed(() => {
+  const daily = growthStore.tasks.filter(t => t.type === 'DAILY');
+  const done = daily.filter(t => t.status === 'DONE').length;
+  const pct = daily.length ? Math.round((done / daily.length) * 100) : 0;
+  return { total: daily.length, done, pct };
+});
+
+// 文化勋章收藏馆（依据当前登录员工真实档案与交互行为动态计算）
+const badgesList = computed<CultureBadgeItem[]>(() => {
+  const uid = userStore.user?.id || 'usr_001';
+  const uname = userStore.user?.name || '';
+  const praiseGot = userStore.user?.praiseCount ?? 0;
+  const praiseSent = userStore.user?.praiseSentCount ?? 0;
+  const level = growthStore.growth?.level ?? 1;
+  const myPostsCount = feedStore.posts.filter(
+    p => p.author.id === uid || (uname && p.author.name === uname)
+  ).length;
+  const myHonorsCount = honorStore.honors.filter(h => h.recipientName === uname).length;
+
+  const icebreakerUnlocked = level >= 2 || praiseSent >= 3;
+  const praiseExpertUnlocked = praiseSent >= 20;
+  const innovatorUnlocked = level >= 4;
+  const evangelistUnlocked = myPostsCount >= 5 || level >= 4;
+  const guardianUnlocked = praiseGot >= 50;
+  const legendUnlocked = myHonorsCount >= 2 || level >= 7;
+
+  return [
+    {
+      id: 'bdg_01',
+      name: '破冰新星',
+      rarity: '普通',
+      category: '文化启蒙',
+      desc: '入职初期送出 3 张文化感谢卡，完成组织文化破冰',
+      lore: '每一个宏大故事的开端，都始于一次真诚的问候。这枚徽章铭记你融入翼声大家庭的最初微光。',
+      holdersRate: '全司 91.2% 伙伴拥有',
+      unlocked: icebreakerUnlocked,
+      unlockedAt: icebreakerUnlocked ? userStore.user?.joinedAt || '2026-11-01' : undefined,
+      progress: icebreakerUnlocked ? 3 : Math.min(3, praiseSent),
+      target: 3,
+      unit: '张',
+      actionType: 'PRAISE',
+      actionLabel: '送出感谢卡',
+      iconComponent: 'Sparkles'
+    },
+    {
+      id: 'bdg_02',
+      name: '同侪致谢达人',
+      rarity: '稀有',
+      category: '同侪认可',
+      desc: '累计向 20 位以上伙伴传递正向文化认可',
+      lore: '善于发现他人闪光点的人，往往自身也自带光芒。你用赞美连接了跨部门之间的协作信任。',
+      holdersRate: '全司 28.5% 伙伴拥有',
+      unlocked: praiseExpertUnlocked,
+      unlockedAt: praiseExpertUnlocked ? '2025-11-06' : undefined,
+      progress: praiseSent,
+      target: 20,
+      unit: '次',
+      actionType: 'PRAISE',
+      actionLabel: '继续传递致谢',
+      iconComponent: 'HeartHandshake'
+    },
+    {
+      id: 'bdg_03',
+      name: '极致创新践行者',
+      rarity: '史诗',
+      category: '技术创新',
+      desc: '成长等级达到 Lv.4 文化领航员，在核心实践中贡献关键突破',
+      lore: '对平庸说不，用工程美学打磨每一行代码。佩戴此勋章，将在全站个人头像亮起专属荣誉光环。',
+      holdersRate: '全司 8.4% 伙伴拥有',
+      unlocked: innovatorUnlocked,
+      unlockedAt: innovatorUnlocked ? '2026-10-20' : undefined,
+      progress: Math.min(4, level),
+      target: 4,
+      unit: '级',
+      actionType: 'ACTIVITY',
+      actionLabel: '参与创新活动',
+      iconComponent: 'Flame'
+    },
+    {
+      id: 'bdg_04',
+      name: '价值观布道使者',
+      rarity: '稀有',
+      category: '内容共创',
+      desc: '系统研读企业文化准则并在社区发表 5 篇深度思考（或 Lv.4 解锁）',
+      lore: '文化不仅在于铭记，更在于用真实的故事与洞见去影响身边的同行者。',
+      holdersRate: '全司 19.6% 伙伴拥有',
+      unlocked: evangelistUnlocked,
+      unlockedAt: evangelistUnlocked ? '2026-08-14' : undefined,
+      progress: evangelistUnlocked ? 5 : Math.min(5, myPostsCount),
+      target: 5,
+      unit: '篇',
+      actionType: 'FEED',
+      actionLabel: '去动态广场分享',
+      iconComponent: 'Compass'
+    },
+    {
+      id: 'bdg_05',
+      name: '客户第一守护神',
+      rarity: '史诗',
+      category: '卓越担当',
+      desc: '累计获得同事及客户一线赞誉感谢达 50 次',
+      lore: '关键时刻站得出来、顶得上去，以客户价值为最终检验标准，是组织最信赖的压舱石。',
+      holdersRate: '全司 6.1% 伙伴拥有',
+      unlocked: guardianUnlocked,
+      unlockedAt: guardianUnlocked ? '2026-11-12' : undefined,
+      progress: praiseGot,
+      target: 50,
+      unit: '次获赞',
+      actionType: 'PRAISE',
+      actionLabel: '去夸夸墙互动',
+      iconComponent: 'Shield'
+    },
+    {
+      id: 'bdg_06',
+      name: '卓越文化领航人',
+      rarity: '传说',
+      category: '至高荣誉',
+      desc: '累计获颁 2 项以上公司年度荣誉表彰或晋升至 Lv.7',
+      lore: '殿堂级传奇印记。不仅代表个人持续的卓越贡献，更象征着引领组织向上向善的精神标杆。',
+      holdersRate: '全司仅 1.2% 伙伴拥有',
+      unlocked: legendUnlocked,
+      unlockedAt: legendUnlocked ? '2026-11-18' : undefined,
+      progress: myHonorsCount,
+      target: 2,
+      unit: '项荣誉',
+      actionType: 'HONOR',
+      actionLabel: '查看荣誉殿堂',
+      iconComponent: 'Crown'
+    }
+  ];
+});
+
+const filteredBadges = computed(() => {
+  return badgesList.value.filter(b => {
+    if (activeBadgeFilter.value === 'UNLOCKED') return b.unlocked;
+    if (activeBadgeFilter.value === 'LOCKED') return !b.unlocked;
+    if (activeBadgeFilter.value === 'RARE') return b.rarity === '史诗' || b.rarity === '传说';
+    return true;
+  });
+});
+
+const unlockedBadgesCount = computed(() => {
+  return badgesList.value.filter(b => b.unlocked).length;
+});
+
+function getTaskIcon(iconName?: string) {
+  switch (iconName) {
+    case 'BookOpen': return BookOpen;
+    case 'HeartHandshake': return HeartHandshake;
+    case 'MessageSquarePlus': return MessageSquarePlus;
+    case 'CalendarCheck': return CalendarCheck;
+    default: return Award;
+  }
+}
+
+function getBadgeIcon(name: CultureBadgeItem['iconComponent']) {
+  switch (name) {
+    case 'Sparkles': return Sparkles;
+    case 'HeartHandshake': return HeartHandshake;
+    case 'Flame': return Flame;
+    case 'Shield': return Shield;
+    case 'Crown': return Crown;
+    default: return Compass;
+  }
+}
+
+function getRarityStyles(rarity: CultureBadgeItem['rarity'], unlocked: boolean) {
+  if (!unlocked) {
+    return {
+      card: 'bg-slate-50/80 border-slate-200 hover:border-slate-300',
+      crest: 'bg-slate-200 text-slate-500 border-slate-300',
+      label: 'text-slate-500'
+    };
+  }
+  switch (rarity) {
+    case '传说':
+      return {
+        card: 'bg-gradient-to-br from-amber-50/90 via-white to-orange-50/50 border-amber-300 hover:border-amber-400',
+        crest: 'bg-gradient-to-br from-amber-500 to-orange-600 text-white border-amber-300 shadow-sm',
+        label: 'text-amber-700 font-semibold'
+      };
+    case '史诗':
+      return {
+        card: 'bg-gradient-to-br from-indigo-50/70 via-white to-blue-50/40 border-indigo-200 hover:border-indigo-300',
+        crest: 'bg-gradient-to-br from-indigo-600 to-blue-700 text-white border-indigo-400 shadow-sm',
+        label: 'text-indigo-700 font-semibold'
+      };
+    case '稀有':
+      return {
+        card: 'bg-gradient-to-br from-sky-50/70 via-white to-slate-50 border-sky-200 hover:border-sky-300',
+        crest: 'bg-gradient-to-br from-blue-600 to-sky-600 text-white border-blue-400',
+        label: 'text-blue-700 font-medium'
+      };
+    default:
+      return {
+        card: 'bg-white border-slate-200 hover:border-slate-300',
+        crest: 'bg-slate-700 text-white border-slate-500',
+        label: 'text-slate-600 font-medium'
+      };
+  }
+}
+
+async function handleCheckIn() {
+  if (growthStore.growth?.isCheckedInToday) return;
+  const res = await growthStore.performCheckIn();
+  message.success(`签到成功！EXP +${res.gainedExp} · 积分 +${res.gainedPoints}`);
+}
+
+async function handleClaim(task: Task) {
+  try {
+    await growthStore.claimTaskReward(task.id);
+    message.success(`已领取「${task.title}」奖励：+${task.expReward} EXP · +${task.pointReward} 积分！`);
+  } catch (err: any) {
+    message.error(err.message || '领取失败');
+  }
+}
+
+async function handleClaimAll() {
+  const res = await growthStore.claimAllTasks();
+  if (res.count === 0) return;
+  message.success(`太棒了！共领取 ${res.count} 项奖励：+${res.totalExp} EXP · +${res.totalPoints} 积分`);
+}
+
+function handleGoTask(task: Task) {
+  if (task.title.includes('致谢') || task.title.includes('夸夸')) {
+    isPraiseModalOpen.value = true;
+  } else if (task.title.includes('心得') || task.title.includes('动态')) {
+    router.push({ path: '/community', query: { tab: 'feed', channel: '综合广场', tag: '极致创新', autoFocus: 'true' } });
+  } else if (task.title.includes('早报') || task.title.includes('价值观')) {
+    router.push('/culture');
+  } else if (task.title.includes('活动')) {
+    router.push('/activities');
+  } else {
+    router.push('/community');
+  }
+}
+
+async function onPraiseSuccess() {
+  await Promise.all([
+    feedStore.loadPraiseCards(),
+    growthStore.markTaskClaimable('tsk_02'),
+    messageStore.loadNotices()
+  ]);
+  message.success('已致谢同事！任务「在夸夸墙向1位同事致谢」已可领取奖励');
+}
+
+async function toggleEquipBadge(badge: CultureBadgeItem) {
+  if (!badge.unlocked) return;
+  const next = await userStore.equipBadge(badge.name);
+  if (next === badge.name) {
+    message.success(`已佩戴「${badge.name}」，头像专属成就光环已在全站生效`);
+  } else {
+    message.info(`已卸下「${badge.name}」勋章`);
+  }
+}
+
+function openBadgeInspect(badge: CultureBadgeItem) {
+  activeInspectBadge.value = badge;
+  isBadgeModalOpen.value = true;
+}
+
+function handleLockedBadgeAction(badge: CultureBadgeItem) {
+  isBadgeModalOpen.value = false;
+  if (badge.actionType === 'PRAISE') {
+    isPraiseModalOpen.value = true;
+  } else if (badge.actionType === 'FEED') {
+    router.push('/community');
+  } else if (badge.actionType === 'ACTIVITY') {
+    router.push('/activities');
+  } else if (badge.actionType === 'HONOR') {
+    router.push('/honor');
+  } else {
+    router.push('/culture');
+  }
+}
+</script>
+
+<template>
+  <div class="space-y-6">
+
+    <!-- 0. 紧凑双轨成长总览与下一里程碑指引 -->
+    <section class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <!-- 左侧：头像光环 + 等级定位 + 下一级目标 -->
+        <div class="flex items-start sm:items-center gap-4 min-w-0">
+          <NAvatar
+            round
+            :size="60"
+            :src="userStore.user?.avatar"
+            class="shrink-0 transition-all"
+            :class="userStore.equippedBadge ? 'ring-3 ring-amber-400 ring-offset-2 ring-offset-slate-900' : 'border-2 border-white/20'"
+          />
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <h2 class="text-xl font-bold tracking-tight">{{ userStore.user?.name }}</h2>
+              <span class="text-xs font-semibold text-amber-300">{{ growthStore.growth?.levelTitle }}</span>
+              <span v-if="userStore.equippedBadge" class="text-xs text-slate-300">
+                · 佩戴：{{ userStore.equippedBadge }}
+              </span>
+            </div>
+            <p class="text-xs text-slate-300">
+              距离晋级 <strong class="text-white">Lv.{{ nextLevelInfo.level }} {{ nextLevelInfo.title }}</strong>
+              还需 <strong class="text-amber-300 tabular-nums">{{ remainingExpToNext }} EXP</strong>
+              <span class="hidden sm:inline text-slate-400">（解锁：{{ nextLevelInfo.privileges[0] }}）</span>
+            </p>
+            <div class="max-w-md pt-0.5 flex items-center gap-3">
+              <div class="flex-1">
+                <NProgress
+                  type="line"
+                  :percentage="growthStore.expProgressPercentage"
+                  :show-indicator="false"
+                  color="#f59e0b"
+                  rail-color="rgba(255,255,255,0.16)"
+                />
+              </div>
+              <span class="text-xs font-bold tabular-nums text-amber-300 shrink-0">
+                {{ growthStore.expProgressPercentage }}%
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：EXP / 积分双轨账户与每日签到激励 -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-4 lg:border-l lg:border-white/10 lg:pl-6 shrink-0">
+          <div>
+            <span class="text-[11px] text-blue-200 block">累计经验 (EXP)</span>
+            <span class="text-xl font-bold tabular-nums text-white">{{ growthStore.growth?.currentExp }}</span>
+          </div>
+          <div class="w-px h-8 bg-white/15" />
+          <div>
+            <span class="text-[11px] text-amber-200 block">可用积分 (Point)</span>
+            <span class="text-xl font-bold tabular-nums text-amber-400">{{ growthStore.point?.balance }}</span>
+          </div>
+          <div class="w-px h-8 bg-white/15 hidden sm:block" />
+          <button
+            @click="handleCheckIn"
+            :disabled="growthStore.growth?.isCheckedInToday"
+            class="px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            :class="growthStore.growth?.isCheckedInToday
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 cursor-default'
+              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-xs cursor-pointer'"
+          >
+            <CheckCircle2 v-if="growthStore.growth?.isCheckedInToday" class="w-3.5 h-3.5" />
+            <Sparkles v-else class="w-3.5 h-3.5" />
+            <span>
+              {{ growthStore.growth?.isCheckedInToday
+                ? `已连签 ${growthStore.growth?.continuousCheckInDays} 天`
+                : '每日签到 +30 EXP' }}
+            </span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. 第一顺位核心行动区：任务中心 (8/12) + 晋升激励预告与成长时间轴 (4/12) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 1.1 任务中心 (核心动力引擎，置于页面最上方优先触达) -->
+      <section id="task-center" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden scroll-mt-20">
+        <div class="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-bold text-slate-900">任务中心</h3>
+              <span
+                v-if="growthStore.claimableTasksCount > 0"
+                class="text-xs font-semibold text-amber-700 tabular-nums"
+              >
+                · {{ growthStore.claimableTasksCount }} 项奖励待领取
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              今日日常进度 {{ dailyTasksStats.done }} / {{ dailyTasksStats.total }} 项 · 完成即实时增加 EXP 与商城积分
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <NButton
+              v-if="growthStore.claimableTasksCount > 0"
+              type="warning"
+              size="small"
+              @click="handleClaimAll"
+            >
+              <template #icon><Gift class="w-3.5 h-3.5" /></template>
+              一键领取 ({{ growthStore.claimableTasksCount }})
+            </NButton>
+
+            <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs">
+              <button
+                v-for="tab in [
+                  { key: 'ALL', label: '全部任务' },
+                  { key: 'DAILY', label: '每日任务' },
+                  { key: 'WEEKLY', label: '每周挑战' },
+                  { key: 'ACHIEVEMENT', label: '成就里程碑' }
+                ]"
+                :key="tab.key"
+                @click="activeTaskTab = tab.key as any"
+                class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
+                :class="activeTaskTab === tab.key ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 今日激励进度条 -->
+        <div class="px-6 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center gap-4 text-xs">
+          <span class="text-slate-600 font-medium whitespace-nowrap">今日日常达成率</span>
+          <div class="flex-1">
+            <NProgress
+              type="line"
+              :percentage="dailyTasksStats.pct"
+              :show-indicator="false"
+              color="#10b981"
+              rail-color="#e2e8f0"
+            />
+          </div>
+          <span class="font-bold text-emerald-700 tabular-nums whitespace-nowrap">{{ dailyTasksStats.pct }}%</span>
+        </div>
+
+        <!-- 任务积分 -> 福利兑换目标联动驱动条 -->
+        <div
+          v-if="growthStore.wishlistItem"
+          class="px-6 py-2.5 bg-amber-50/45 border-b border-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+        >
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-700">
+            <span class="font-semibold text-amber-800">心愿福利：{{ growthStore.wishlistItem.title }}</span>
+            <span class="text-slate-300" aria-hidden="true">·</span>
+            <span class="tabular-nums">
+              可用 <strong class="text-slate-900">{{ growthStore.point?.balance ?? 0 }}</strong> / {{ growthStore.getDiscountedPrice(growthStore.wishlistItem.points) }} 积分
+            </span>
+            <span class="text-slate-300" aria-hidden="true">·</span>
+            <span class="text-slate-500">
+              {{ (growthStore.point?.balance ?? 0) >= growthStore.getDiscountedPrice(growthStore.wishlistItem.points)
+                ? '积分已充足，可立刻兑换'
+                : `再赚 ${growthStore.getDiscountedPrice(growthStore.wishlistItem.points) - (growthStore.point?.balance ?? 0)} 分即可兑换` }}
+            </span>
+          </div>
+          <router-link
+            to="/mall"
+            class="text-blue-700 font-semibold hover:underline inline-flex items-center gap-0.5 whitespace-nowrap shrink-0"
+          >
+            <span>前往福利商城</span>
+            <ChevronRight class="w-3.5 h-3.5" />
+          </router-link>
+        </div>
+
+        <!-- 任务列表 -->
+        <div class="divide-y divide-slate-100">
+          <div
+            v-for="task in filteredTasks"
+            :key="task.id"
+            class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+            :class="task.status === 'CLAIMABLE' ? 'bg-amber-50/40' : 'hover:bg-slate-50/70'"
+          >
+            <div class="flex items-start gap-3.5 min-w-0 flex-1">
+              <div
+                class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+                :class="task.status === 'DONE'
+                  ? 'bg-emerald-50 text-emerald-600'
+                  : task.status === 'CLAIMABLE'
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-blue-50 text-blue-700'"
+              >
+                <component :is="getTaskIcon(task.icon)" class="w-5 h-5" />
+              </div>
+
+              <div class="space-y-1.5 min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span class="text-sm font-bold text-slate-900">{{ task.title }}</span>
+                  <span class="text-slate-300" aria-hidden="true">·</span>
+                  <span class="text-xs font-semibold text-amber-700 tabular-nums">
+                    +{{ task.expReward }} EXP / +{{ task.pointReward }} 积分
+                  </span>
+                </div>
+
+                <p class="text-xs text-slate-600 leading-relaxed">{{ task.description }}</p>
+
+                <div class="flex items-center gap-3 max-w-xs pt-0.5">
+                  <div class="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-300"
+                      :class="task.status === 'DONE' ? 'bg-emerald-500' : task.status === 'CLAIMABLE' ? 'bg-amber-500' : 'bg-blue-600'"
+                      :style="{ width: `${Math.min(100, Math.round((task.progress / task.target) * 100))}%` }"
+                    />
+                  </div>
+                  <span class="text-[11px] text-slate-500 tabular-nums shrink-0">
+                    {{ task.progress }} / {{ task.target }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="shrink-0 self-end sm:self-center">
+              <NButton
+                v-if="task.status === 'CLAIMABLE'"
+                type="warning"
+                size="small"
+                @click="handleClaim(task)"
+              >
+                领取奖励
+              </NButton>
+              <span
+                v-else-if="task.status === 'DONE'"
+                class="inline-flex items-center gap-1.5 text-xs text-emerald-700 font-semibold px-3 py-1.5 bg-emerald-50 rounded-lg"
+              >
+                <CheckCircle2 class="w-3.5 h-3.5" />
+                <span>已达成</span>
+              </span>
+              <button
+                v-else
+                @click="handleGoTask(task)"
+                class="px-3.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>去完成</span>
+                <ChevronRight class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1.2 右侧：下一级权益预告 + 近期成长轨迹 -->
+      <aside class="lg:col-span-4 space-y-6">
+
+        <!-- 晋升目标奖励预告 -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900">下级晋升解锁预告</h3>
+            <span class="text-xs font-semibold text-blue-700">Lv.{{ nextLevelInfo.level }}</span>
+          </div>
+
+          <div class="space-y-1">
+            <div class="text-base font-bold text-slate-900">{{ nextLevelInfo.title }}</div>
+            <p class="text-xs text-slate-500 tabular-nums">
+              目标门槛 {{ nextLevelInfo.requiredExp }} EXP · 当前还差 {{ remainingExpToNext }} EXP
+            </p>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 space-y-2">
+            <div class="text-xs font-semibold text-slate-700">晋升后可立即解锁权益：</div>
+            <div
+              v-for="priv in nextLevelInfo.privileges"
+              :key="priv"
+              class="flex items-start gap-2 text-xs text-slate-600"
+            >
+              <Check class="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+              <span>{{ priv }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 成长记录时间轴 -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <Clock class="w-4 h-4 text-blue-700" />
+              <span>近期成长足迹</span>
+            </h3>
+            <router-link to="/mall" class="text-xs text-blue-700 hover:underline">
+              积分流水
+            </router-link>
+          </div>
+
+          <div class="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-1.5 before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
+            <div
+              v-for="rec in growthStore.growthRecords.slice(0, 6)"
+              :key="rec.id"
+              class="relative space-y-0.5"
+            >
+              <span class="absolute -left-[18px] top-1.5 w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-white" />
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>{{ rec.date }}</span>
+                <span v-if="rec.expChange > 0" class="text-amber-700 font-semibold tabular-nums">+{{ rec.expChange }} EXP</span>
+              </div>
+              <h4 class="text-xs font-bold text-slate-900">{{ rec.title }}</h4>
+              <p class="text-[11px] text-slate-500 leading-relaxed">{{ rec.desc }}</p>
+            </div>
+          </div>
+        </section>
+
+      </aside>
+
+    </div>
+
+    <!-- 2. 升级版文化勋章陈列馆 (金属/宝石稀有度分级 + 解锁进度条 + 点击鉴赏与佩戴) -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">文化勋章陈列馆</h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            已点亮 <strong class="text-slate-900 tabular-nums">{{ unlockedBadgesCount }} / {{ badgesList.length }}</strong> 枚荣誉印记 · 点击勋章查看典藏故事，佩戴即可激活全站头像成就光环
+          </p>
+        </div>
+
+        <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs self-start sm:self-auto">
+          <button
+            v-for="f in [
+              { key: 'ALL', label: `全部 (${badgesList.length})` },
+              { key: 'UNLOCKED', label: `已点亮 (${unlockedBadgesCount})` },
+              { key: 'LOCKED', label: `待冲击 (${badgesList.length - unlockedBadgesCount})` },
+              { key: 'RARE', label: '史诗与传说' }
+            ]"
+            :key="f.key"
+            @click="activeBadgeFilter = f.key as any"
+            class="px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
+            :class="activeBadgeFilter === f.key ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
+          >
+            {{ f.label }}
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div
+          v-for="b in filteredBadges"
+          :key="b.id"
+          @click="openBadgeInspect(b)"
+          class="rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-4 group"
+          :class="[
+            getRarityStyles(b.rarity, b.unlocked).card,
+            userStore.equippedBadge === b.name ? 'ring-2 ring-amber-400 ring-offset-2' : ''
+          ]"
+        >
+          <div class="flex items-start gap-3.5">
+            <!-- 精铸金属徽章盾牌（替换原普通 Emoji） -->
+            <div
+              class="w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+              :class="getRarityStyles(b.rarity, b.unlocked).crest"
+            >
+              <component
+                :is="b.unlocked ? getBadgeIcon(b.iconComponent) : Lock"
+                class="w-6 h-6"
+              />
+            </div>
+
+            <div class="space-y-1 min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-slate-900 truncate">{{ b.name }}</span>
+                <span class="text-[11px] shrink-0" :class="getRarityStyles(b.rarity, b.unlocked).label">
+                  {{ b.rarity }}
+                </span>
+              </div>
+              <div class="text-[11px] text-slate-500">
+                {{ b.category }} · {{ b.holdersRate }}
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed pt-0.5 line-clamp-2">
+                {{ b.desc }}
+              </p>
+            </div>
+          </div>
+
+          <!-- 底部：解锁状态 / 佩戴交互 / 待解锁冲刺进度条 -->
+          <div class="pt-3 border-t border-slate-200/70 flex items-center justify-between gap-3">
+            <template v-if="b.unlocked">
+              <span class="text-[11px] text-slate-500 flex items-center gap-1">
+                <Eye class="w-3.5 h-3.5 text-slate-400" />
+                <span>{{ userStore.equippedBadge === b.name ? '光环佩戴展示中' : `解锁于 ${b.unlockedAt}` }}</span>
+              </span>
+
+              <NButton
+                size="tiny"
+                :type="userStore.equippedBadge === b.name ? 'warning' : 'primary'"
+                :secondary="userStore.equippedBadge !== b.name"
+                @click.stop="toggleEquipBadge(b)"
+              >
+                {{ userStore.equippedBadge === b.name ? '正在佩戴' : '佩戴展示' }}
+              </NButton>
+            </template>
+
+            <template v-else>
+              <div class="flex-1 space-y-1">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-slate-500">达成进度</span>
+                  <span class="font-semibold text-slate-700 tabular-nums">{{ b.progress }} / {{ b.target }} {{ b.unit }}</span>
+                </div>
+                <div class="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    class="h-full rounded-full bg-blue-600"
+                    :style="{ width: `${Math.min(100, Math.round((b.progress / b.target) * 100))}%` }"
+                  />
+                </div>
+              </div>
+
+              <button
+                @click.stop="handleLockedBadgeAction(b)"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-blue-700 text-white transition-colors shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                去冲刺
+              </button>
+            </template>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 翼声等级成长体系路线图 (Lv.1 → Lv.8 交互式阶梯检视，置于任务与勋章之后) -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">翼声成长体系路线图</h3>
+          <p class="text-xs text-slate-500 mt-0.5">点击任意等级节点查看对应 EXP 门槛与专属文化特权</p>
+        </div>
+        <span class="text-xs font-semibold text-blue-700 tabular-nums">
+          当前等级：{{ growthStore.growth?.levelTitle }}
+        </span>
+      </div>
+
+      <!-- 横向 8 阶等级步进器 -->
+      <div class="grid grid-cols-4 lg:grid-cols-8 gap-2.5">
+        <button
+          v-for="lvl in LEVEL_PRIVILEGES"
+          :key="lvl.level"
+          @click="selectedLevelNum = lvl.level"
+          class="p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1"
+          :class="[
+            selectedLevelNum === lvl.level
+              ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+              : (growthStore.growth?.level || 0) >= lvl.level
+                ? 'bg-blue-50/70 border-blue-200 text-slate-900 hover:border-blue-400'
+                : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
+          ]"
+        >
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-bold tabular-nums">Lv.{{ lvl.level }}</span>
+            <Check
+              v-if="(growthStore.growth?.level || 0) >= lvl.level"
+              class="w-3.5 h-3.5"
+              :class="selectedLevelNum === lvl.level ? 'text-amber-300' : 'text-emerald-600'"
+            />
+            <Lock
+              v-else
+              class="w-3 h-3 opacity-60"
+            />
+          </div>
+          <div class="text-xs font-bold truncate">{{ lvl.title }}</div>
+          <div
+            class="text-[10px] tabular-nums"
+            :class="selectedLevelNum === lvl.level ? 'text-blue-100' : 'text-slate-400'"
+          >
+            {{ lvl.requiredExp }} EXP
+          </div>
+        </button>
+      </div>
+
+      <!-- 选中等级详情展示面板 -->
+      <div class="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 text-xs">
+            <span class="font-bold text-slate-900 text-sm">
+              Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
+            </span>
+            <span class="text-slate-400" aria-hidden="true">·</span>
+            <span class="tabular-nums text-slate-600">门槛 {{ selectedLevelInfo.requiredExp }} EXP</span>
+            <span class="text-slate-400" aria-hidden="true">·</span>
+            <span
+              class="font-semibold"
+              :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-emerald-700' : 'text-amber-700'"
+            >
+              {{ (growthStore.growth?.level || 0) === selectedLevelInfo.level
+                ? '当前所在等级'
+                : (growthStore.growth?.level || 0) > selectedLevelInfo.level
+                  ? '已解锁权益'
+                  : `还需 ${Math.max(0, selectedLevelInfo.requiredExp - (growthStore.growth?.currentExp || 0))} EXP 升级` }}
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1.5">
+            <div
+              v-for="priv in selectedLevelInfo.privileges"
+              :key="priv"
+              class="flex items-center gap-1.5 text-xs text-slate-700"
+            >
+              <CheckCircle2 class="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              <span>{{ priv }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 弹窗 1：勋章荣誉典藏鉴赏弹窗 -->
+    <NModal v-model:show="isBadgeModalOpen" preset="card" style="width: 440px" :bordered="false">
+      <template #header>
+        <span class="text-sm font-bold text-slate-900">文化勋章典藏详情</span>
+      </template>
+
+      <div v-if="activeInspectBadge" class="space-y-5 text-center py-2">
+        <div
+          class="w-20 h-20 rounded-2xl border mx-auto flex items-center justify-center"
+          :class="getRarityStyles(activeInspectBadge.rarity, activeInspectBadge.unlocked).crest"
+        >
+          <component
+            :is="activeInspectBadge.unlocked ? getBadgeIcon(activeInspectBadge.iconComponent) : Lock"
+            class="w-10 h-10"
+          />
+        </div>
+
+        <div class="space-y-1">
+          <h4 class="text-lg font-bold text-slate-900">{{ activeInspectBadge.name }}</h4>
+          <p class="text-xs text-slate-500">
+            {{ activeInspectBadge.rarity }}级别 · {{ activeInspectBadge.category }} · {{ activeInspectBadge.holdersRate }}
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-left space-y-2 text-xs">
+          <div class="font-semibold text-slate-800">达成条件：{{ activeInspectBadge.desc }}</div>
+          <p class="text-slate-600 leading-relaxed italic">“{{ activeInspectBadge.lore }}”</p>
+        </div>
+
+        <div class="flex items-center justify-center gap-3 pt-1">
+          <NButton
+            v-if="activeInspectBadge.unlocked"
+            :type="userStore.equippedBadge === activeInspectBadge.name ? 'warning' : 'primary'"
+            @click="toggleEquipBadge(activeInspectBadge)"
+          >
+            {{ userStore.equippedBadge === activeInspectBadge.name ? '卸下当前勋章' : '立即佩戴展示光环' }}
+          </NButton>
+          <NButton
+            v-else
+            type="primary"
+            @click="handleLockedBadgeAction(activeInspectBadge)"
+          >
+            {{ activeInspectBadge.actionLabel }}
+          </NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗 2：站内即时发送感谢卡完成任务 -->
+    <PraiseCardModal
+      v-model:show="isPraiseModalOpen"
+      @success="onPraiseSuccess"
+    />
+
+  </div>
+</template>

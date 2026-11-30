@@ -1,0 +1,493 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { 
+  NButton, 
+  NTag, 
+  NAvatar, 
+  NBadge,
+  useMessage 
+} from 'naive-ui';
+import { useUserStore } from '@/stores/user';
+import { useGrowthStore } from '@/stores/growth';
+import { useMessageStore } from '@/stores/message';
+import { useConfigStore } from '@/stores/config';
+import { 
+  Layers, 
+  HeartHandshake, 
+  Compass, 
+  Calendar, 
+  Award, 
+  ShoppingBag, 
+  Sliders, 
+  Sparkles, 
+  Coins, 
+  ShieldCheck, 
+  Check, 
+  Menu, 
+  X, 
+  ChevronDown,
+  Bell,
+  User as UserIcon,
+  Medal,
+  ExternalLink,
+  LogOut
+} from 'lucide-vue-next';
+
+const userStore = useUserStore();
+const growthStore = useGrowthStore();
+const messageStore = useMessageStore();
+const configStore = useConfigStore();
+const route = useRoute();
+const router = useRouter();
+const message = useMessage();
+
+const isMobileSidebarOpen = ref(false);
+const isAccountMenuOpen = ref(false);
+
+onMounted(async () => {
+  await Promise.all([
+    userStore.fetchUser(),
+    growthStore.loadGrowthData(),
+    messageStore.loadNotices()
+  ]);
+});
+
+// 左侧分组导航链接
+const navGroups = computed(() => [
+  {
+    title: '文化互动中心',
+    links: [
+      { name: '员工工作台', path: '/dashboard', icon: Layers, badge: '' },
+      { name: '社区与夸夸墙', path: '/community', icon: HeartHandshake, badge: 'Hot' },
+      { name: '企业文化中心', path: '/culture', icon: Compass, badge: '' },
+      { name: '文化活动中心', path: '/activities', icon: Calendar, badge: '' }
+    ]
+  },
+  {
+    title: '成长激励体系',
+    links: [
+      { name: '成长中心', path: '/growth', icon: Award, badge: '' },
+      { name: '荣誉与名人堂', path: '/honor', icon: Medal, badge: '勋章' },
+      { name: '积分商城', path: '/mall', icon: ShoppingBag, badge: '' }
+    ]
+  },
+  {
+    title: '个人与消息',
+    links: [
+      { name: '消息中心', path: '/messages', icon: Bell, badge: messageStore.unreadCount ? `${messageStore.unreadCount}` : '' },
+      { name: '个人档案', path: '/profile', icon: UserIcon, badge: '' }
+    ]
+  }
+]);
+
+// 各页面对应的文化专属标语
+const pageSlogans: Record<string, string> = {
+  '/dashboard': '聚力同行，每一份微光都在照亮组织未来',
+  '/community': '倾听真实声音，用同侪认可构筑信任基石',
+  '/culture': '坚守初心使命，让企业价值观在实践中生根',
+  '/activities': '同行致远，在精彩连接中激活团队温度',
+  '/growth': '自我迭代，每一次突破都值得被铭记',
+  '/honor': '致敬卓越，让每一位奋斗者闪耀光芒',
+  '/mall': '心意流转，用文化积分兑现美好回响',
+  '/messages': '连接你我，不错过每一次认可与重要进展',
+  '/profile': '记录成长轨迹，成就独一无二的自己'
+};
+
+// 当前页面标语
+const currentPageSlogan = computed(() => {
+  return pageSlogans[route.path] || '以客户为中心，用同侪认可点亮组织微光';
+});
+
+// 当前页面标题计算
+const currentPageTitle = computed(() => {
+  for (const group of navGroups.value) {
+    const found = group.links.find(l => l.path === route.path);
+    if (found) return found.name;
+  }
+  return '企业文化平台';
+});
+
+async function handleCheckIn() {
+  if (growthStore.growth?.isCheckedInToday) return;
+  const res = await growthStore.performCheckIn();
+  message.success(`签到成功！EXP +${res.gainedExp} · 积分 +${res.gainedPoints}`);
+}
+
+async function handleLogout() {
+  isAccountMenuOpen.value = false;
+  await userStore.logout();
+  message.success('已安全注销当前 SSO 统一身份会话');
+  router.push('/login');
+}
+</script>
+
+<template>
+  <div 
+    class="min-h-screen bg-slate-50 flex font-sans"
+    :class="[
+      configStore.moduleConfig.activeFestiveTheme === 'TECH_ANNIVERSARY' ? 'bg-slate-900/5' :
+      configStore.moduleConfig.activeFestiveTheme === 'SPRING_FESTIVAL' ? 'bg-rose-50/20' : ''
+    ]"
+  >
+
+    <!-- 1. 移动端遮罩背景 -->
+    <div
+      v-if="isMobileSidebarOpen"
+      @click="isMobileSidebarOpen = false"
+      class="fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs lg:hidden"
+    />
+
+    <!-- 2. 左侧固定侧边栏 (Sidebar Navigation, 260px) -->
+    <aside
+      class="fixed top-0 bottom-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0"
+      :class="isMobileSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'"
+    >
+      <!-- 2.1 顶部品牌区 -->
+      <div class="h-16 flex items-center justify-between px-5 border-b border-slate-100 shrink-0">
+        <router-link to="/dashboard" class="flex items-center gap-3 group" @click="isMobileSidebarOpen = false">
+          <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold shadow-sm shadow-blue-500/20 group-hover:bg-blue-700 transition-colors">
+            <span class="text-base tracking-wider">翼</span>
+          </div>
+          <div class="flex flex-col">
+            <div class="flex items-center gap-1.5">
+              <span class="text-base font-bold text-slate-900 tracking-tight">翼声</span>
+              <span class="text-xs font-semibold text-blue-600">Yisheng</span>
+            </div>
+            <span class="text-[10px] text-slate-600 tracking-wide font-medium">企业文化社区操作系统</span>
+          </div>
+        </router-link>
+
+        <button 
+          @click="isMobileSidebarOpen = false"
+          class="lg:hidden p-1 rounded-md text-slate-600 hover:text-slate-700 hover:bg-slate-100"
+        >
+          <X class="w-5 h-5" />
+        </button>
+      </div>
+
+      <!-- 节日皮肤提示条 -->
+      <div 
+        v-if="configStore.moduleConfig.activeFestiveTheme !== 'DEFAULT'"
+        class="mx-3 mt-2 px-2.5 py-1 rounded bg-amber-500 text-white text-[10px] font-bold flex items-center justify-between"
+      >
+        <span>当前节日主题已激活</span>
+        <span>✨</span>
+      </div>
+
+      <!-- 2.2 签到状态条快捷卡 -->
+      <div class="p-3 mx-3 my-2 rounded-xl bg-gradient-to-r from-blue-50 via-indigo-50 to-amber-50/40 border border-blue-100/80">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 text-xs">
+            <Sparkles class="w-3.5 h-3.5 text-amber-500" />
+            <span class="font-bold text-slate-800">
+              {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到打卡' }}
+            </span>
+          </div>
+          <span class="text-[10px] text-slate-600">
+            连签 {{ growthStore.growth?.continuousCheckInDays }} 天
+          </span>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-[11px]">
+          <span class="text-slate-600">当前等级: <strong>{{ growthStore.growth?.levelTitle }}</strong></span>
+          <NButton
+            size="tiny"
+            :type="growthStore.growth?.isCheckedInToday ? 'default' : 'warning'"
+            :disabled="growthStore.growth?.isCheckedInToday"
+            @click="handleCheckIn"
+          >
+            {{ growthStore.growth?.isCheckedInToday ? '已签到' : '签到 +15' }}
+          </NButton>
+        </div>
+      </div>
+
+      <!-- 2.3 核心纵向导航菜单 (分组排列，带激活高亮) -->
+      <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+        <div v-for="group in navGroups" :key="group.title" class="space-y-1">
+          <div class="px-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+            {{ group.title }}
+          </div>
+          <router-link
+            v-for="link in group.links"
+            :key="link.path"
+            :to="link.path"
+            @click="isMobileSidebarOpen = false"
+            class="flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group"
+            :class="[
+              route.path === link.path
+                ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+            ]"
+          >
+            <div class="flex items-center gap-2.5">
+              <component
+                :is="link.icon"
+                class="w-4 h-4 transition-colors"
+                :class="route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
+              />
+              <span>{{ link.name }}</span>
+            </div>
+
+            <span
+              v-if="link.badge"
+              class="text-[10px] px-1.5 py-0.2 rounded font-bold"
+              :class="[
+                route.path === link.path 
+                  ? 'bg-white/20 text-white' 
+                  : link.badge === 'Hot' 
+                  ? 'bg-amber-100 text-amber-800' 
+                  : 'bg-indigo-100 text-indigo-800'
+              ]"
+            >
+              {{ link.badge }}
+            </span>
+          </router-link>
+        </div>
+      </nav>
+
+      <!-- 2.4 侧边栏底部：当前用户档案与 RBAC 快速切换 -->
+      <div class="p-3 border-t border-slate-100 bg-slate-50/50 space-y-2 shrink-0">
+        <!-- 积分小卡片 -->
+        <router-link
+          to="/mall"
+          class="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-200 text-xs hover:border-amber-300 transition-colors"
+        >
+          <div class="flex items-center gap-1.5">
+            <Coins class="w-4 h-4 text-amber-500" />
+            <span class="text-slate-600 font-medium">可用积分</span>
+          </div>
+          <span class="font-bold text-amber-600 tabular-nums">
+            {{ growthStore.point?.balance ?? '--' }} 分
+          </span>
+        </router-link>
+
+        <!-- 仅对拥有后台准入权限的账号显示运营后台入口 -->
+        <button
+          v-if="userStore.canEnterAdminConsole"
+          type="button"
+          @click="router.push('/admin/overview')"
+          class="w-full flex items-center justify-between p-2 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer group"
+        >
+          <div class="flex items-center gap-1.5">
+            <Sliders class="w-3.5 h-3.5 text-blue-300 group-hover:text-white transition-colors" />
+            <span>进入运营后台</span>
+          </div>
+          <ExternalLink class="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 transition-transform" />
+        </button>
+
+        <!-- 当前已认证 SSO 账号卡与会话操作 -->
+        <div class="relative">
+          <button
+            type="button"
+            @click="isAccountMenuOpen = !isAccountMenuOpen"
+            class="w-full flex items-center justify-between p-2 rounded-lg hover:bg-slate-200/50 transition-colors text-left cursor-pointer"
+          >
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="relative shrink-0">
+                <NAvatar
+                  round
+                  size="small"
+                  :src="userStore.user?.avatar"
+                  class="transition-all"
+                  :class="userStore.equippedBadge ? 'ring-2 ring-amber-400 ring-offset-1 border-2 border-amber-300' : 'border border-slate-200'"
+                />
+                <span 
+                  v-if="userStore.equippedBadge" 
+                  class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-amber-500 rounded-full border border-white"
+                  title="已激活成就光环" 
+                />
+              </div>
+              <div class="min-w-0 truncate">
+                <div class="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
+                  <span>{{ userStore.user?.name }}</span>
+                  <span v-if="userStore.user?.securityLevel" class="text-[9px] bg-slate-100 text-slate-700 font-bold px-1 rounded">
+                    {{ userStore.user.securityLevel }}
+                  </span>
+                </div>
+                <div class="text-[10px] text-slate-600 truncate">
+                  {{ userStore.currentRoleInfo.name }} · {{ userStore.user?.empNo || 'YS-1001' }}
+                </div>
+              </div>
+            </div>
+            <ChevronDown class="w-3.5 h-3.5 text-slate-600 shrink-0" />
+          </button>
+
+          <div
+            v-if="isAccountMenuOpen"
+            class="absolute bottom-full left-0 right-0 mb-1.5 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 text-xs"
+          >
+            <div class="px-3 py-2 border-b border-slate-100 space-y-0.5">
+              <div class="font-bold text-slate-900 truncate">
+                {{ userStore.user?.name }} · {{ userStore.currentRoleInfo.name }}
+              </div>
+              <div class="text-[10px] text-slate-500 truncate">
+                {{ userStore.user?.deptPath || userStore.user?.department }}
+              </div>
+              <div class="text-[10px] text-slate-500 font-mono">
+                {{ userStore.user?.securityLevel || 'L2' }} · {{ userStore.sessionContext?.mfaVerified ? 'MFA已核验' : '未验证MFA' }}
+              </div>
+            </div>
+            <div class="p-1 space-y-0.5">
+              <button
+                type="button"
+                @click="isAccountMenuOpen = false; router.push('/profile')"
+                class="w-full text-left px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-50 font-medium flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <UserIcon class="w-3.5 h-3.5 text-slate-500" />
+                <span>个人身份与权限档案</span>
+              </button>
+              <button
+                type="button"
+                @click="handleLogout"
+                class="w-full text-left px-2.5 py-2 rounded-lg text-rose-600 hover:bg-rose-50 font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut class="w-3.5 h-3.5" />
+                <span>切换 SSO 账号 / 退出</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3. 主内容区域 (偏移左侧栏 260px) -->
+    <div class="flex-1 flex flex-col min-w-0 lg:ml-64">
+
+      <!-- 3.1 顶部工作台上下文 Header -->
+      <header class="sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        
+        <!-- 左侧：汉堡按钮 + 当前视图名称与企业格言 -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button
+            @click="isMobileSidebarOpen = true"
+            class="lg:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+          >
+            <Menu class="w-5 h-5" />
+          </button>
+
+          <div class="flex items-center gap-2.5 min-w-0">
+            <h1 class="text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">{{ currentPageTitle }}</h1>
+            <div class="hidden md:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50/80 border border-blue-100 text-[11px] text-blue-700 font-medium truncate max-w-lg shadow-2xs">
+              <Sparkles class="w-3 h-3 text-amber-500 shrink-0" />
+              <span class="truncate">“{{ currentPageSlogan }}”</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：全局快捷入口与状态指标 -->
+        <div class="flex items-center gap-3 shrink-0">
+          
+          <!-- 签到快捷胶囊 -->
+          <NButton
+            size="small"
+            :type="growthStore.growth?.isCheckedInToday ? 'default' : 'warning'"
+            :disabled="growthStore.growth?.isCheckedInToday"
+            @click="handleCheckIn"
+            class="hidden sm:inline-flex"
+          >
+            <template #icon>
+              <Check v-if="growthStore.growth?.isCheckedInToday" class="w-3.5 h-3.5 text-emerald-600" />
+              <Sparkles v-else class="w-3.5 h-3.5 text-amber-200" />
+            </template>
+            {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到 +15' }}
+          </NButton>
+
+          <!-- 跳转运营后台入口 (仅授权管理员可见) -->
+          <button
+            v-if="userStore.canEnterAdminConsole"
+            type="button"
+            @click="router.push('/admin/overview')"
+            class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-blue-300 hover:text-blue-700 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+          >
+            <Sliders class="w-3.5 h-3.5" />
+            <span>运营后台</span>
+            <ExternalLink class="w-3 h-3 text-slate-400" />
+          </button>
+
+          <!-- 当前账号权限与密级徽章 -->
+          <NTag
+            size="small"
+            round
+            :bordered="true"
+            type="info"
+            class="hidden sm:inline-flex"
+          >
+            <template #icon>
+              <ShieldCheck class="w-3 h-3" />
+            </template>
+            {{ userStore.currentRoleInfo.name }} · {{ userStore.user?.securityLevel || 'L2' }}
+          </NTag>
+
+          <!-- 消息提醒入口 (带动态未读红点) -->
+          <router-link
+            to="/messages"
+            class="p-2 rounded-lg text-slate-600 hover:text-blue-600 hover:bg-slate-100 transition-colors relative"
+            title="消息中心"
+          >
+            <Bell class="w-4 h-4" />
+            <span 
+              v-if="messageStore.unreadCount > 0"
+              class="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white"
+            >
+              {{ messageStore.unreadCount }}
+            </span>
+          </router-link>
+
+          <!-- 头像跳个人中心 -->
+          <router-link to="/profile" title="进入个人中心" class="shrink-0">
+            <NAvatar
+              round
+              size="small"
+              :src="userStore.user?.avatar"
+              class="hover:ring-2 hover:ring-blue-200 transition-all cursor-pointer"
+              :class="userStore.equippedBadge ? 'ring-2 ring-amber-400 ring-offset-1 border border-amber-300' : 'border border-slate-200'"
+            />
+          </router-link>
+
+          <!-- 安全退出 SSO -->
+          <button
+            type="button"
+            @click="handleLogout"
+            title="注销当前 SSO 会话"
+            class="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+          >
+            <LogOut class="w-4 h-4" />
+          </button>
+        </div>
+
+      </header>
+
+      <!-- 3.2 页面主内容路由视口 -->
+      <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <router-view />
+      </main>
+
+      <!-- 3.3 页脚 (轻量企业规范) -->
+      <footer class="border-t border-slate-200 bg-white text-slate-600 text-xs py-5 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-800">翼声 Yisheng</span>
+            <span>·</span>
+            <span>企业内部文化运营平台 (Culture OS)</span>
+            <span>·</span>
+            <span>工作台模式</span>
+          </div>
+          <div class="flex items-center gap-4 text-slate-600">
+            <router-link to="/culture" class="hover:text-blue-600 transition-colors">企业价值观准则</router-link>
+            <span>·</span>
+            <router-link to="/honor" class="hover:text-blue-600 transition-colors">荣誉名人堂</router-link>
+            <template v-if="userStore.canEnterAdminConsole">
+              <span>·</span>
+              <router-link to="/admin/overview" class="hover:text-blue-600 transition-colors inline-flex items-center gap-1">
+                <span>前往运营后台</span>
+                <ExternalLink class="w-3 h-3" />
+              </router-link>
+            </template>
+          </div>
+        </div>
+      </footer>
+
+    </div>
+
+  </div>
+</template>

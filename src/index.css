@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+}
+
+/* Ensure Naive UI tabs have high contrast, proper text rendering, and smooth transitions */
+.n-tabs .n-tabs-tab {
+  font-weight: 500 !important;
+  color: #475569 !important;
+  font-size: 13px !important;
+  padding: 8px 14px !important;
+  transition: all 0.2s ease !important;
+}
+
+.n-tabs .n-tabs-tab:hover {
+  color: #1d4ed8 !important;
+}
+
+.n-tabs .n-tabs-tab.n-tabs-tab--active {
+  font-weight: 700 !important;
+  color: #1d4ed8 !important;
+}
+
+.n-tabs .n-tabs-bar {
+  background-color: #1d4ed8 !important;
+  height: 2.5px !important;
+  border-radius: 9999px !important;
+}
+
+.n-tabs-rail {
+  background-color: #f1f5f9 !important;
+  border-radius: 10px !important;
+  padding: 3px !important;
+}
+
+.n-tabs-rail .n-tabs-tab {
+  font-size: 12px !important;
+  padding: 4px 10px !important;
+  color: #64748b !important;
+}
+
+.n-tabs-rail .n-tabs-tab.n-tabs-tab--active {
+  color: #1d4ed8 !important;
+  font-weight: 600 !important;
+}
+
+/* Custom scrollbars for feed and dashboards */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Workbench hero right-side artwork feathering */
+.hero-workbench-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 16%, #000 30%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.72) 16%, #000 30%);
+}
+
+/* Real-time recognition marquee strip */
+@keyframes recognition-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-recognition-marquee {
+  display: flex;
+  width: max-content;
+  animation: recognition-marquee 38s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-recognition-marquee {
+    animation: none;
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}

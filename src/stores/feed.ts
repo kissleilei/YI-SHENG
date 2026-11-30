@@ -1,0 +1,235 @@
+/**
+ * @license
+ * 翼声 (Yisheng) - 社区中心与夸夸墙 Store
+ */
+import { defineStore } from 'pinia';
+import { ref, computed } from 'vue';
+import type { Post, PraiseCard } from '@/types';
+import { cultureApi } from '@/services/api';
+import { useGrowthStore } from './growth';
+import { useUserStore } from './user';
+
+export const useFeedStore = defineStore('feed', () => {
+  const posts = ref<Post[]>([]);
+  const praiseCards = ref<PraiseCard[]>([]);
+  const selectedChannel = ref('全部');
+  const selectedTag = ref('');
+  const searchQuery = ref('');
+  const loading = ref(false);
+
+  // 频道列表（开放多元社区频道，避免窄话题限制）
+  const channels = [
+    '全部',
+    '综合广场',
+    '技术突破',
+    '暖心日常',
+    '客户声音',
+    '读书分享',
+    '职场生活'
+  ];
+
+  const postingChannels = channels.filter(c => c !== '全部');
+
+  const filteredPosts = computed(() => {
+    const q = searchQuery.value.trim().toLowerCase();
+    return posts.value.filter(post => {
+      if (selectedChannel.value !== '全部' && post.topic !== selectedChannel.value) {
+        return false;
+      }
+      if (selectedTag.value && !post.tags.includes(selectedTag.value)) {
+        return false;
+      }
+      if (q) {
+        const hitContent = post.content.toLowerCase().includes(q);
+        const hitAuthor = post.author.name.toLowerCase().includes(q);
+        const hitChannel = post.topic.toLowerCase().includes(q);
+        const hitTag = post.tags.some(t => t.toLowerCase().includes(q));
+        if (!hitContent && !hitAuthor && !hitChannel && !hitTag) {
+          return false;
+        }
+      }
+      return true;
+    });
+  });
+
+  async function loadPosts(channel?: string) {
+    if (posts.value.length === 0) {
+      loading.value = true;
+    }
+    try {
+      if (channel !== undefined) {
+        selectedChannel.value = channel;
+      }
+      posts.value = await cultureApi.getPosts('全部');
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  function selectChannel(channel: string) {
+    selectedChannel.value = channel;
+  }
+
+  function selectTag(tag: string) {
+    selectedTag.value = selectedTag.value === tag ? '' : tag;
+  }
+
+  function resetFilters() {
+    selectedChannel.value = '全部';
+    selectedTag.value = '';
+    searchQuery.value = '';
+  }
+
+  async function loadPraiseCards() {
+    try {
+      praiseCards.value = await cultureApi.getPraiseCards();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function createPost(payload: {
+    content: string;
+    topic: string;
+    tags: string[];
+    images?: string[];
+  }) {
+    const userStore = useUserStore();
+    const growthStore = useGrowthStore();
+    const activeUser = userStore.user;
+
+    const author = activeUser
+      ? {
+          id: activeUser.id,
+          name: activeUser.name,
+          avatar: activeUser.avatar,
+          department: activeUser.department,
+          jobTitle: activeUser.jobTitle,
+          level: growthStore.growth?.level || 1
+        }
+      : undefined;
+
+    const res = await cultureApi.createPost({
+      ...payload,
+      author
+    });
+
+    posts.value.unshift(res.post);
+    growthStore.growth = res.growth;
+    growthStore.point = res.point;
+    growthStore.tasks = res.tasks;
+    growthStore.flows = res.flows;
+    growthStore.growthRecords = res.records;
+
+    return res.post;
+  }
+
+  async function toggleLikePost(postId: string) {
+    const res = await cultureApi.toggleLikePost(postId);
+    const post = posts.value.find(p => p.id === postId);
+    if (post) {
+      post.isLiked = res.isLiked;
+      post.likesCount = res.likesCount;
+    }
+    return res;
+  }
+
+  async function toggleCollectPost(postId: string) {
+    const res = await cultureApi.toggleCollectPost(postId);
+    const post = posts.value.find(p => p.id === postId);
+    if (post) {
+      post.isCollected = res.isCollected;
+      post.collectCount += res.isCollected ? 1 : -1;
+    }
+    return res;
+  }
+
+  async function toggleTopPost(postId: string) {
+    const res = await cultureApi.toggleTopPost(postId);
+    const post = posts.value.find(p => p.id === postId);
+    if (post) {
+      post.isTop = res.isTop;
+    }
+    return res;
+  }
+
+  async function deletePost(postId: string) {
+    await cultureApi.deletePost(postId);
+    posts.value = posts.value.filter(p => p.id !== postId);
+  }
+
+  async function markPraiseCardOpened(cardId: string) {
+    praiseCards.value = await cultureApi.markPraiseCardOpened(cardId);
+    return praiseCards.value;
+  }
+
+  async function sendPraiseCard(payload: {
+    recipientName: string;
+    recipientDept: string;
+    valueTag: PraiseCard['valueTag'];
+    message: string;
+    pointGift: number;
+    cardTheme: PraiseCard['cardTheme'];
+  }) {
+    const userStore = useUserStore();
+    const growthStore = useGrowthStore();
+    const activeUser = userStore.user;
+
+    const res = await cultureApi.sendPraiseCard({
+      ...payload,
+      sender: activeUser
+        ? {
+            id: activeUser.id,
+            name: activeUser.name,
+            avatar: activeUser.avatar,
+            department: activeUser.department
+          }
+        : undefined
+    });
+    praiseCards.value.unshift(res.card);
+
+    growthStore.point = res.point;
+    growthStore.tasks = res.tasks;
+    if (userStore.user) {
+      userStore.user.praiseSentCount = res.praiseSentCount;
+    }
+    growthStore.flows = await cultureApi.getPointFlows();
+
+    return res.card;
+  }
+
+  async function toggleLikePraise(cardId: string) {
+    const res = await cultureApi.likePraiseCard(cardId);
+    const card = praiseCards.value.find(c => c.id === cardId);
+    if (card) {
+      card.isLiked = res.isLiked;
+      card.likesCount = res.likesCount;
+    }
+    return res;
+  }
+
+  return {
+    posts,
+    filteredPosts,
+    praiseCards,
+    selectedChannel,
+    selectedTag,
+    searchQuery,
+    channels,
+    postingChannels,
+    loading,
+    loadPosts,
+    selectChannel,
+    selectTag,
+    resetFilters,
+    loadPraiseCards,
+    markPraiseCardOpened,
+    createPost,
+    toggleLikePost,
+    toggleCollectPost,
+    toggleTopPost,
+    deletePost,
+    sendPraiseCard,
+    toggleLikePraise
+  };
+});
