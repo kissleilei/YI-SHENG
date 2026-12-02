@@ -9,3 +9,6 @@ coverage/
 .aistudio/
 backups/
 
+
+# 真实人员数据不入库
+src/data/directory.json
