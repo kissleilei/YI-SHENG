@@ -166,7 +166,8 @@ export const useUserStore = defineStore('user', () => {
         ipAddress: 'Preview-Mode',
         networkZone: 'PUBLIC',
         deviceTrust: 'BYOD',
-        mfaVerified: false
+        // 调试模式模拟已完成 MFA（部分后台菜单如 system:config 要求 MFA+L3）
+        mfaVerified: true
       };
       return member;
     } finally {
