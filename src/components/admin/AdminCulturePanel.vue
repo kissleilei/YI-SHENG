@@ -26,6 +26,15 @@ const sections: Array<{ key: CultureContentKey; label: string; icon: string }> =
   { key: 'videos', label: '文化视频', icon: '🎬' }
 ];
 
+/** 字段名中文标签 */
+const fieldLabels: Record<string, string> = {
+  title: '标题', tagline: '一句话标语', author: '作者', date: '日期', readTime: '阅读时长',
+  year: '年份', category: '分类', updated: '更新日期', duration: '视频时长', views: '播放量',
+  quote: '金句', desc: '描述', summary: '摘要', content: '正文', body: '正文',
+  rules: '行为准则', cover: '封面图片', videoUrl: '视频文件'
+};
+const label = (field: string) => fieldLabels[field] || field;
+
 const activeKey = ref<CultureContentKey>('values');
 const content = ref<CultureContent>(loadCultureContent());
 const items = computed(() => content.value[activeKey.value] as Array<Record<string, any>>);
@@ -193,14 +202,14 @@ function handleReset() {
         <!-- 通用文本字段 -->
         <div v-for="field in ['title','tagline','author','date','readTime','year','category','updated','duration','views','quote']"
           :key="field" v-show="field in item" class="space-y-1">
-          <label class="text-[11px] font-semibold text-slate-500">{{ field }}</label>
+          <label class="text-[11px] font-semibold text-slate-500">{{ label(field) }}</label>
           <NInput :value="String(item[field] ?? '')" size="small"
             @update:value="(v: string) => updateField(index, field, v)" />
         </div>
 
         <!-- 长文本字段 -->
         <div v-for="field in ['desc','summary','content','body']" :key="field" v-show="field in item" class="space-y-1">
-          <label class="text-[11px] font-semibold text-slate-500">{{ field }}</label>
+          <label class="text-[11px] font-semibold text-slate-500">{{ label(field) }}</label>
           <NInput :value="String(item[field] ?? '')" type="textarea"
             :autosize="{ minRows: field === 'content' || field === 'body' ? 6 : 2, maxRows: 16 }" size="small"
             @update:value="(v: string) => updateField(index, field, v)" />
