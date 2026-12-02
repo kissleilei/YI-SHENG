@@ -128,6 +128,16 @@ export const useUserStore = defineStore('user', () => {
     await Promise.all([growthStore.loadGrowthData(), messageStore.loadNotices()]);
   }
 
+  /** 静态站( GitHub Pages )没有后端，/api/* 会返回 index.html；
+   *  这里统一拦截，给出明确提示，避免 res.json() 抛 "Unexpected token '<'" */
+  async function parseApiJson(res: Response): Promise<any> {
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      throw new Error('公开预览站不支持登录，请使用内网完整版（http://10.6.197.78:3000）');
+    }
+    return res.json();
+  }
+
   async function loginWithSso(payload: {
     identifier: string;
     authMethod: 'OIDC_SSO' | 'QR_SCAN';
@@ -142,7 +152,7 @@ export const useUserStore = defineStore('user', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      const data = await parseApiJson(res);
       if (!res.ok) {
         throw new Error(data.error || 'SSO 单点认证失败');
       }
@@ -168,7 +178,7 @@ export const useUserStore = defineStore('user', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
+      const data = await parseApiJson(res);
       if (!res.ok) {
         throw new Error(data.error || '企业安全凭证认证失败');
       }
