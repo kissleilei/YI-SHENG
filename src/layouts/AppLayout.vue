@@ -123,13 +123,7 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div 
-    class="min-h-screen bg-slate-50 flex font-sans"
-    :class="[
-      configStore.moduleConfig.activeFestiveTheme === 'TECH_ANNIVERSARY' ? 'bg-slate-900/5' :
-      configStore.moduleConfig.activeFestiveTheme === 'SPRING_FESTIVAL' ? 'bg-rose-50/20' : ''
-    ]"
-  >
+  <div class="min-h-screen bg-slate-50 flex font-sans">
 
     <!-- 1. 移动端遮罩背景 -->
     <div
@@ -166,14 +160,6 @@ async function handleLogout() {
         </button>
       </div>
 
-      <!-- 节日皮肤提示条 -->
-      <div 
-        v-if="configStore.moduleConfig.activeFestiveTheme !== 'DEFAULT'"
-        class="mx-3 mt-2 px-2.5 py-1 rounded bg-amber-500 text-white text-[10px] font-bold flex items-center justify-between"
-      >
-        <span>当前节日主题已激活</span>
-        <span>✨</span>
-      </div>
 
       <!-- 2.2 签到状态条快捷卡 -->
       <div class="p-3 mx-3 my-2 rounded-xl bg-gradient-to-r from-blue-50 via-indigo-50 to-amber-50/40 border border-blue-100/80">

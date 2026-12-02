@@ -705,7 +705,6 @@ export const INITIAL_MODULE_CONFIG: DashboardModuleConfig = {
   showFeed: true,
   showActivities: true,
   showGrowthCard: true,
-  activeFestiveTheme: 'DEFAULT'
 };
 
 // 后台审计日志

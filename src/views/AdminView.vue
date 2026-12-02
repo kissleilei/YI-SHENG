@@ -443,23 +443,12 @@ function handleCreateHonor() {
   message.success('荣誉已颁发并同步展示至前台荣誉中心');
 }
 
-// ------------------ 系统设置 ------------------
-const festiveThemeOptions = [
-  { label: '默认日常商务蓝 (Corporate Blue)', value: 'DEFAULT' },
-  { label: '新春祥和红金皮肤 (Spring Festival)', value: 'SPRING_FESTIVAL' },
-  { label: '周年极客科技紫深色皮肤 (Tech Anniversary)', value: 'TECH_ANNIVERSARY' },
-  { label: '中秋暖月温情皮肤 (Mid-Autumn Festival)', value: 'MID_AUTUMN' }
-];
 
 function handleToggleModule(key: any, value: boolean) {
   configStore.setModule(key, value);
   message.success(`前台工作台「${key}」已${value ? '开启' : '关闭'}并同步生效`);
 }
 
-function handleSetFestiveTheme(theme: any) {
-  configStore.setFestiveTheme(theme);
-  message.success('全站节日皮肤已更新');
-}
 </script>
 
 <template>
@@ -1054,22 +1043,6 @@ function handleSetFestiveTheme(theme: any) {
           </div>
         </div>
 
-        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">全站节日主题皮肤</h2>
-            <p class="text-xs text-slate-500 mt-0.5">
-              重大节点一键切换全员端节日视觉氛围
-            </p>
-          </div>
-          <NSelect
-            v-model:value="configStore.moduleConfig.activeFestiveTheme"
-            :options="festiveThemeOptions"
-            @update:value="handleSetFestiveTheme"
-          />
-          <p class="text-[11px] text-slate-500 leading-relaxed">
-            切换后员工端背景氛围、节日提示条与重点活动入口将实时联动生效。
-          </p>
-        </div>
       </div>
     </template>
 

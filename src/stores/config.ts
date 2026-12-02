@@ -44,24 +44,19 @@ export const useConfigStore = defineStore('config', () => {
     setStored(CONFIG_KEYS.AUDIT_LOGS, auditLogs.value);
   }
 
-  function toggleModule(key: keyof Omit<DashboardModuleConfig, 'activeFestiveTheme'>) {
+  function toggleModule(key: keyof DashboardModuleConfig) {
     moduleConfig.value[key] = !moduleConfig.value[key];
     setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
     addAuditLog('切换模块开关', `设置 ${key} 为 ${moduleConfig.value[key] ? '启用' : '隐藏'}`);
   }
 
   /** 直接设置模块开关值（NSwitch 的 @update:value 传新值进来）*/
-  function setModule(key: keyof Omit<DashboardModuleConfig, 'activeFestiveTheme'>, value: boolean) {
+  function setModule(key: keyof DashboardModuleConfig, value: boolean) {
     moduleConfig.value[key] = value;
     setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
     addAuditLog('切换模块开关', `设置 ${key} 为 ${value ? '启用' : '隐藏'}`);
   }
 
-  function setFestiveTheme(theme: DashboardModuleConfig['activeFestiveTheme']) {
-    moduleConfig.value.activeFestiveTheme = theme;
-    setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
-    addAuditLog('切换节日主题', `切换至 ${theme}`);
-  }
 
   function toggleBannerStatus(bannerId: string) {
     const b = banners.value.find(item => item.id === bannerId);
@@ -106,7 +101,6 @@ export const useConfigStore = defineStore('config', () => {
     auditLogs,
     toggleModule,
     setModule,
-    setFestiveTheme,
     toggleBannerStatus,
     addBanner,
     updateBanner,

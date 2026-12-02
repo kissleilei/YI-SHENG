@@ -385,7 +385,6 @@ export interface DashboardModuleConfig {
   showFeed: boolean;
   showActivities: boolean;
   showGrowthCard: boolean;
-  activeFestiveTheme: 'DEFAULT' | 'SPRING_FESTIVAL' | 'TECH_ANNIVERSARY' | 'MID_AUTUMN';
 }
 
 // 运营审计日志
