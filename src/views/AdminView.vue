@@ -23,6 +23,7 @@ import { cultureApi } from '@/services/api';
 import { getAvatarForName } from '@/utils/avatars';
 import AdminDashboardPanel from '@/components/admin/AdminDashboardPanel.vue';
 import AdminContentTopicPanel from '@/components/admin/AdminContentTopicPanel.vue';
+import AdminCulturePanel from '@/components/admin/AdminCulturePanel.vue';
 import AdminModerationWorkbench from '@/components/admin/AdminModerationWorkbench.vue';
 import AdminUsersCreatorsPanel from '@/components/admin/AdminUsersCreatorsPanel.vue';
 import AdminOperationsCampaignsPanel from '@/components/admin/AdminOperationsCampaignsPanel.vue';
@@ -62,6 +63,7 @@ const activeSection = computed(() => (route.params.section as string) || 'overvi
 const sectionPermissionMap: Record<string, PermissionCode> = {
   overview: 'admin:console:enter',
   content: 'community:moderate',
+  culture: 'system:config',
   moderation: 'community:moderate',
   audit: 'community:moderate',
   users: 'admin:console:enter',
@@ -528,6 +530,11 @@ function handleSetFestiveTheme(theme: any) {
     <!-- ==================== 2. 内容与话题管理 ==================== -->
     <template v-else-if="activeSection === 'content'">
       <AdminContentTopicPanel />
+    </template>
+
+    <!-- ==================== 企业文化内容管理 ==================== -->
+    <template v-else-if="activeSection === 'culture'">
+      <AdminCulturePanel />
     </template>
 
     <!-- ==================== 3. 安全风控与内容审核工作台 ==================== -->

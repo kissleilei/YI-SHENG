@@ -12,6 +12,7 @@ import type { PermissionCode } from '@/types';
 import {
   LayoutGrid,
   FileStack,
+  FileText,
   ShieldAlert,
   Users,
   Megaphone,
@@ -105,6 +106,7 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
     groupTitle: '内容与风控',
     items: [
       { key: 'content', label: '内容与话题管理', path: '/admin/content', icon: FileStack, permission: 'community:moderate' },
+      { key: 'culture', label: '企业文化内容管理', path: '/admin/culture', icon: FileText, permission: 'system:config' },
       {
         key: 'moderation',
         label: '安全风控审核台',
