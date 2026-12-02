@@ -10,9 +10,9 @@
     "deptPath": "东莞公司 / 采购部",
     "department": "采购部",
     "roles": [
-      "ADMIN"
+      "CULTURE_ADMIN"
     ],
-    "primaryRole": "ADMIN",
+    "primaryRole": "CULTURE_ADMIN",
     "securityLevel": "L3",
     "employmentType": "REGULAR",
     "workLocation": "",
@@ -31,9 +31,9 @@
     "deptPath": "东莞公司 / 财务部",
     "department": "财务部",
     "roles": [
-      "ADMIN"
+      "CULTURE_ADMIN"
     ],
-    "primaryRole": "ADMIN",
+    "primaryRole": "CULTURE_ADMIN",
     "securityLevel": "L3",
     "employmentType": "REGULAR",
     "workLocation": "",
