@@ -6,6 +6,7 @@ import type {
   UserRole
 } from '../types';
 import { PERSON_AVATARS } from '../utils/avatars';
+import dingtalkDirectory from './directory.json';
 
 export const ORG_DEPARTMENTS: OrgDepartment[] = [
   {
@@ -13,7 +14,7 @@ export const ORG_DEPARTMENTS: OrgDepartment[] = [
     name: '翼声科技集团',
     code: 'ORG-ROOT',
     parentId: null,
-    leaderName: '张敬远',
+    leaderName: '王守模',
     costCenter: 'CC-000',
     headcount: 6
   },
@@ -67,13 +68,14 @@ export const ORG_DEPARTMENTS: OrgDepartment[] = [
     name: '集团管理层',
     code: 'ORG-EXEC',
     parentId: 'dept_root',
-    leaderName: '张敬远',
+    leaderName: '王守模',
     costCenter: 'CC-001',
     headcount: 1
   }
 ];
 
-export const ORG_MEMBERS: OrgMember[] = [
+// 演示用 mock（USE_MOCK_DIRECTORY 场景）；默认导出下方钉钉真实目录
+const MOCK_ORG_MEMBERS: OrgMember[] = [
   {
     id: 'usr_001',
     empNo: 'YS-1001',
@@ -153,9 +155,9 @@ export const ORG_MEMBERS: OrgMember[] = [
   {
     id: 'usr_005',
     empNo: 'YS-1005',
-    name: '张敬远',
+    name: '王守模',
     email: 'jingyuan.zhang@yisheng-corp.com',
-    avatar: PERSON_AVATARS.zhangJingyuan,
+    avatar: PERSON_AVATARS.wangShoumo,
     jobTitle: '联合创始人 / CTO',
     deptId: 'dept_exec',
     deptPath: '翼声科技集团 / 集团管理层',
@@ -189,6 +191,32 @@ export const ORG_MEMBERS: OrgMember[] = [
     mfaEnforced: false
   }
 ];
+
+/**
+ * 钉钉真实通讯录同步（2026-12-01）。
+ * directory.json 由钉钉通讯录同步脚本生成（28 人试点，邮箱已脱敏）。
+ * 字段缺失处留空，不编造；status 默认 ACTIVE，mfaEnforced 默认 false。
+ */
+export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<Record<string, unknown>>).map((r) => ({
+  id: String(r.id ?? ''),
+  empNo: String(r.empNo ?? ''),
+  name: String(r.name ?? ''),
+  email: String(r.email ?? ''),
+  avatar: String(r.avatar ?? ''),
+  jobTitle: String(r.jobTitle ?? ''),
+  deptId: String(r.deptId ?? ''),
+  deptPath: String(r.deptPath ?? ''),
+  department: String(r.department ?? ''),
+  roles: ((r.roles as UserRole[]) ?? ['EMPLOYEE']),
+  primaryRole: (r.primaryRole as UserRole) ?? 'EMPLOYEE',
+  securityLevel: (r.securityLevel as OrgMember['securityLevel']) ?? 'L2',
+  employmentType: (r.employmentType as OrgMember['employmentType']) ?? 'REGULAR',
+  workLocation: String(r.workLocation ?? ''),
+  joinedAt: String(r.joinedAt ?? ''),
+  status: 'ACTIVE' as const,
+  mfaEnforced: false,
+}));
+export { MOCK_ORG_MEMBERS };
 
 export const PERMISSION_DEFINITIONS: {
   code: PermissionCode;

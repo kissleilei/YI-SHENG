@@ -646,8 +646,8 @@ export const INITIAL_HONORS: Honor[] = [
   {
     id: 'hnr_04',
     title: '十周年功勋奉献大奖 (名人堂传奇)',
-    recipientName: '张敬远',
-    recipientAvatar: PERSON_AVATARS.zhangJingyuan,
+    recipientName: '王守模',
+    recipientAvatar: PERSON_AVATARS.wangShoumo,
     recipientDept: '公司管理层',
     year: '2024',
     category: 'HALL_OF_FAME',
@@ -712,5 +712,5 @@ export const INITIAL_MODULE_CONFIG: DashboardModuleConfig = {
 export const INITIAL_AUDIT_LOGS: AuditLog[] = [
   { id: 'log_1', operator: '文化管理员 (赵雅)', action: '更新 Banner 配置', target: '上线 2026 文化季主题 Banner', time: '2026-11-02 14:20' },
   { id: 'log_2', operator: 'HR运营 (苏曼宁)', action: '审核通过活动', target: '2026 翼声极客创新 Hackathon', time: '2026-11-01 17:40' },
-  { id: 'log_3', operator: '超级管理员 (张敬远)', action: '调整权限配置', target: '为架构部开放跨部门点赞特权', time: '2026-10-30 11:15' }
+  { id: 'log_3', operator: '超级管理员 (王守模)', action: '调整权限配置', target: '为架构部开放跨部门点赞特权', time: '2026-10-30 11:15' }
 ];

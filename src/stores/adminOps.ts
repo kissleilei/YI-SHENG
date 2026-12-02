@@ -546,7 +546,7 @@ const DEFAULT_CAMPAIGNS: OfficialCampaign[] = [
 const DEFAULT_ENHANCED_AUDITS: EnhancedAuditDiff[] = [
   {
     id: 'aud_101',
-    operator: '张敬远 (超级管理员)',
+    operator: '王守模 (超级管理员)',
     operatorRole: 'SUPER_ADMIN',
     action: '调整 ABAC 零信任策略状态',
     targetId: 'abac_iam_org_strict_mfa',

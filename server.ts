@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,7 +34,8 @@ function makeAvatarSvg(label: string, c1: string, c2: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-const DIRECTORY_IDENTITIES: DirectoryIdentity[] = [
+// 演示用 mock 人员（USE_MOCK_DIRECTORY=true 时启用；默认读钉钉同步的 directory.json）
+const MOCK_DIRECTORY_IDENTITIES: DirectoryIdentity[] = [
   {
     id: 'usr_001',
     empNo: 'YS-1001',
@@ -105,9 +107,9 @@ const DIRECTORY_IDENTITIES: DirectoryIdentity[] = [
   {
     id: 'usr_005',
     empNo: 'YS-1005',
-    name: '张敬远',
+    name: '王守模',
     email: 'jingyuan.zhang@yisheng-corp.com',
-    avatar: makeAvatarSvg('敬远', '#1E40AF', '#0F172A'),
+    avatar: makeAvatarSvg('守模', '#1E40AF', '#0F172A'),
     jobTitle: '联合创始人 / CTO',
     deptId: 'dept_exec',
     deptPath: '翼声科技集团 / 集团管理层',
@@ -138,11 +140,46 @@ const DIRECTORY_IDENTITIES: DirectoryIdentity[] = [
   }
 ];
 
+/**
+ * 人员目录（2026-12-01）：默认读钉钉真实通讯录同步产物 src/data/directory.json。
+ * 设 USE_MOCK_DIRECTORY=true 可切回内置 mock（无钉钉权限/本地开发时用）。
+ * 同步脚本见「钉钉人员对接实施计划.md」。
+ */
+function loadDirectory(): DirectoryIdentity[] {
+  if (process.env.USE_MOCK_DIRECTORY === 'true') return MOCK_DIRECTORY_IDENTITIES;
+  try {
+    const file = path.resolve(__dirname, 'src/data/directory.json');
+    const rows = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>[];
+    const list = rows.map((r) => ({
+      id: String(r.id ?? ''),
+      empNo: String(r.empNo ?? ''),
+      name: String(r.name ?? ''),
+      email: String(r.email ?? ''),
+      avatar: String(r.avatar ?? ''),
+      jobTitle: String(r.jobTitle ?? ''),
+      deptId: String(r.deptId ?? ''),
+      deptPath: String(r.deptPath ?? ''),
+      department: String(r.department ?? ''),
+      roles: (r.roles as string[]) ?? ['EMPLOYEE'],
+      primaryRole: String(r.primaryRole ?? 'EMPLOYEE'),
+      securityLevel: (r.securityLevel as DirectoryIdentity['securityLevel']) ?? 'L2',
+      employmentType: (r.employmentType as DirectoryIdentity['employmentType']) ?? 'REGULAR',
+      workLocation: String(r.workLocation ?? ''),
+      joinedAt: String(r.joinedAt ?? ''),
+    })).filter((r) => r.name && r.empNo);
+    if (list.length) return list;
+  } catch (err) {
+    console.warn('[directory] 读取钉钉目录失败，回退 mock：', (err as Error).message);
+  }
+  return MOCK_DIRECTORY_IDENTITIES;
+}
+const DIRECTORY_IDENTITIES: DirectoryIdentity[] = loadDirectory();
+
 interface TokenPayload {
   jti: string;
   sub: string;
   role: string;
-  authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL';
+  authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL' | 'DINGTALK_OAUTH';
   providerName: string;
   networkZone: 'INTRANET' | 'VPN' | 'PUBLIC';
   deviceTrust: 'TRUSTED_CORP' | 'BYOD';
@@ -152,6 +189,61 @@ interface TokenPayload {
 }
 
 const revokedTokenIds = new Set<string>();
+
+/**
+ * 钉钉 OAuth2 扫码登录（2026-12-01）。
+ * 凭证取自环境变量：DINGTALK_APP_KEY / DINGTALK_APP_SECRET / DINGTALK_REDIRECT_URI。
+ * 未配置时前端自动隐藏钉钉登录入口，其他登录方式不受影响。
+ */
+const DINGTALK_APP_KEY = process.env.DINGTALK_APP_KEY?.trim() || '';
+const DINGTALK_APP_SECRET = process.env.DINGTALK_APP_SECRET?.trim() || '';
+const DINGTALK_REDIRECT_URI =
+  process.env.DINGTALK_REDIRECT_URI?.trim() ||
+  (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+    ? `${process.env.APP_URL.replace(/\/$/, '')}/api/auth/dingtalk/callback`
+    : '');
+const dingtalkOAuthEnabled = Boolean(DINGTALK_APP_KEY && DINGTALK_APP_SECRET && DINGTALK_REDIRECT_URI);
+/** state 防 CSRF：一次性随机串，5 分钟有效 */
+const dingtalkStates = new Map<string, number>();
+function newDingtalkState(): string {
+  const st = crypto.randomBytes(16).toString('hex');
+  dingtalkStates.set(st, Date.now() + 5 * 60 * 1000);
+  // 清理过期 state
+  for (const [k, exp] of dingtalkStates) if (exp < Date.now()) dingtalkStates.delete(k);
+  return st;
+}
+function consumeDingtalkState(st: string): boolean {
+  const exp = dingtalkStates.get(st);
+  if (!exp || exp < Date.now()) return false;
+  dingtalkStates.delete(st);
+  return true;
+}
+/** 用 code 换 userAccessToken，再取钉钉 userId */
+async function exchangeDingtalkCode(code: string): Promise<{ userId: string; corpId: string }> {
+  const tokenRes = await fetch('https://api.dingtalk.com/v1.0/oauth2/userAccessToken', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: DINGTALK_APP_KEY,
+      clientSecret: DINGTALK_APP_SECRET,
+      code,
+      grantType: 'authorization_code',
+    }),
+  });
+  const tokenData = (await tokenRes.json()) as { accessToken?: string; error?: unknown };
+  if (!tokenRes.ok || !tokenData.accessToken) {
+    throw new Error(`钉钉 token 交换失败: ${JSON.stringify(tokenData.error ?? tokenData).slice(0, 200)}`);
+  }
+  // 取用户身份（corpId + userId）
+  const userRes = await fetch('https://api.dingtalk.com/v1.0/contact/users/me', {
+    headers: { Authorization: `Bearer ${tokenData.accessToken}` },
+  });
+  const userData = (await userRes.json()) as { userId?: string; corpId?: string; errcode?: number; errmsg?: string };
+  if (!userRes.ok || !userData.userId) {
+    throw new Error(`钉钉身份读取失败: ${userData.errmsg ?? JSON.stringify(userData).slice(0, 200)}`);
+  }
+  return { userId: userData.userId, corpId: userData.corpId ?? '' };
+}
 let claimedCredentialHash: { salt: string; hash: string } | null = null;
 
 function hashPasscode(passcode: string, saltHex: string): string {
@@ -211,7 +303,7 @@ function findMember(identifier: string): DirectoryIdentity | undefined {
 function issueAuthBundle(
   member: DirectoryIdentity,
   opts: {
-    authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL';
+    authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL' | 'DINGTALK_OAUTH';
     providerName: string;
     networkZone: 'INTRANET' | 'VPN' | 'PUBLIC';
     deviceTrust: 'TRUSTED_CORP' | 'BYOD';
@@ -255,6 +347,51 @@ function issueAuthBundle(
 async function startServer() {
   const app = express();
   app.use(express.json());
+
+  // 钉钉 OAuth2：前端询问是否可用 + 拿授权地址
+  app.get('/api/auth/dingtalk/config', (_req, res) => {
+    res.json({
+      enabled: dingtalkOAuthEnabled,
+      authUrl: dingtalkOAuthEnabled
+        ? `https://login.dingtalk.com/oauth2/auth?redirect_uri=${encodeURIComponent(DINGTALK_REDIRECT_URI)}&response_type=code&client_id=${encodeURIComponent(DINGTALK_APP_KEY)}&scope=openid&state=${newDingtalkState()}&prompt=consent`
+        : '',
+      reason: dingtalkOAuthEnabled ? '' : '未配置 DINGTALK_APP_KEY / APP_SECRET / REDIRECT_URI',
+    });
+  });
+
+  // 钉钉 OAuth2 回调：code 换身份 → 匹配人员 → 签发平台会话 → 跳回前端
+  app.get('/api/auth/dingtalk/callback', async (req, res) => {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const state = typeof req.query.state === 'string' ? req.query.state : '';
+    const fail = (msg: string) => {
+      const front = (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL : '/').replace(/\/$/, '');
+      res.redirect(`${front}/?loginError=${encodeURIComponent(msg)}`);
+    };
+    if (!code || !state || !consumeDingtalkState(state)) return fail('钉钉授权状态校验失败，请重试');
+    try {
+      const { userId } = await exchangeDingtalkCode(code);
+      // 匹配同步时记录的钉钉 userId（directory.json 的 _dingtalkUserId）
+      // loadDirectory 未透传该字段，这里从原始 json 再读一次做匹配
+      const raw = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'src/data/directory.json'), 'utf8')) as Array<Record<string, unknown>>;
+      const hit = raw.find((r) => String(r._dingtalkUserId ?? '') === userId);
+      const member = hit ? findMember(String(hit.empNo ?? '')) : undefined;
+      if (!member) return fail('钉钉身份未在平台人员目录中找到（请先同步通讯录）');
+      const bundle = issueAuthBundle(member, {
+        authMethod: 'DINGTALK_OAUTH',
+        providerName: '钉钉企业身份登录',
+        networkZone: 'INTRANET',
+        deviceTrust: 'TRUSTED_CORP',
+        mfaVerified: true,
+      });
+      const front = (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL : '/').replace(/\/$/, '');
+      // token 放 URL fragment，前端读取后清掉，避免进服务器日志
+      res.redirect(`${front}/#dingtalk_token=${encodeURIComponent(bundle.token)}`);
+    } catch (err: any) {
+      fail(err?.message ?? '钉钉登录失败');
+    }
+  });
 
   app.get('/api/auth/status', (_req, res) => {
     const hasEnvPasscode = Boolean(process.env.SSO_ADMIN_PASSCODE?.trim());

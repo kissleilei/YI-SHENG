@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* 全局显示比例 110%（2026-12-01）：作为正常浏览比例。
+   用 zoom 而非 transform:scale —— zoom 会同步改变布局尺寸/滚动/响应式，
+   scale 只做视觉放大，会导致内容溢出被裁切。 */
+html {
+  zoom: 1.1;
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;

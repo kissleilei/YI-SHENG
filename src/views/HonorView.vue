@@ -119,7 +119,7 @@ const influenceRank = computed(() => {
     林语澄: 112,
     黄展博: 94,
     苏曼宁: 76,
-    张敬远: 88,
+    王守模: 88,
     周子昂: 12
   };
   for (const post of feedStore.posts) {

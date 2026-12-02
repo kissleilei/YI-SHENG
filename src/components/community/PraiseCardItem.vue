@@ -17,9 +17,12 @@ const feedStore = useFeedStore();
 const message = useMessage();
 const { getValueTagType, getCardThemeClass } = useCultureTheme();
 
-function handleToggleLike() {
-  feedStore.toggleLikePraise(props.card.id);
-  message.success(props.card.isLiked ? '为这份真诚致谢点赞！' : '已取消点赞');
+async function handleToggleLike() {
+  // 修复（2026-12-01）：toggleLikePraise 是 async，原实现没 await，
+  // message 读到的是点击前的旧 isLiked，导致提示与操作相反。
+  // 用服务端返回的权威状态 res.isLiked 判断。
+  const res = await feedStore.toggleLikePraise(props.card.id);
+  message.success(res?.isLiked ? '为这份真诚致谢点赞！' : '已取消点赞');
 }
 </script>
 
@@ -71,8 +74,9 @@ function handleToggleLike() {
 
       <div class="flex items-center gap-1.5">
         <NButton
+          class="no-ring-btn"
           size="tiny"
-          secondary
+          quaternary
           @click="emit('share', card)"
           title="生成企业微信/飞书分享卡片"
         >
@@ -81,8 +85,9 @@ function handleToggleLike() {
         </NButton>
 
         <NButton
+          class="no-ring-btn"
           size="tiny"
-          secondary
+          quaternary
           :type="card.isLiked ? 'error' : 'default'"
           @click="handleToggleLike"
         >
@@ -95,3 +100,19 @@ function handleToggleLike() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 彻底去掉分享/点赞按钮的"印圈"：quaternary 静态无框，但 hover/focus 会显浅灰底，
+   这里强制所有状态背景透明，只留图标与数字 */
+:deep(.no-ring-btn),
+:deep(.no-ring-btn:hover),
+:deep(.no-ring-btn:focus),
+:deep(.no-ring-btn:active) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  --n-color: transparent !important;
+  --n-color-hover: transparent !important;
+  --n-color-focus: transparent !important;
+  --n-color-pressed: transparent !important;
+}
+</style>

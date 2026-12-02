@@ -24,12 +24,14 @@ const userStore = useUserStore();
 const iamStore = useIamStore();
 
 const activeAuthTab = ref<'OIDC' | 'QR' | 'CREDENTIAL'>('OIDC');
-const identifier = ref('yucheng.lin@yisheng-corp.com');
-const qrSelectedMemberId = ref('usr_001');
+const identifier = ref('1000006'); // 钉钉真实人员工号（演示脱敏邮箱，故用工号登录）
+const qrSelectedMemberId = ref('usr_21931125'); // 钉钉同步首人
 const passcodeInput = ref('');
 const newPasscodeSetup = ref('');
 const requiresFirstRunSetup = ref(false);
 const isSubmitting = ref(false);
+const dingtalkEnabled = ref(false);
+const dingtalkAuthUrl = ref('');
 
 const ssoContextForm = reactive({
   networkZone: 'INTRANET' as NetworkZone,
@@ -53,7 +55,38 @@ onMounted(async () => {
   } catch {
     // Fallback silently if status endpoint unavailable
   }
+  // 钉钉 OAuth2：检查是否已配置凭证；消费回调带回的 token
+  try {
+    const cfg = await fetch('/api/auth/dingtalk/config').then(r => r.json());
+    dingtalkEnabled.value = Boolean(cfg.enabled);
+    dingtalkAuthUrl.value = String(cfg.authUrl || '');
+  } catch { /* 钉钉端点不可用时静默隐藏入口 */ }
+  const hash = window.location.hash || '';
+  const m = hash.match(/dingtalk_token=([^&]+)/);
+  const loginErr = route.query.loginError;
+  if (loginErr) message.error(String(loginErr));
+  if (m) {
+    try {
+      const token = decodeURIComponent(m[1]);
+      localStorage.setItem('yisheng_token_v1', token);
+      await userStore.fetchUser();
+      message.success('钉钉身份验证成功，欢迎回来');
+      history.replaceState(null, '', window.location.pathname);
+      router.replace('/dashboard');
+    } catch (e: any) {
+      message.error(e?.message || '钉钉登录态写入失败');
+    }
+  }
 });
+
+/** 跳钉钉授权页（真 OAuth，凭证到位后可用） */
+function handleDingtalkLogin() {
+  if (!dingtalkAuthUrl.value) {
+    message.warning('钉钉登录尚未配置应用凭证');
+    return;
+  }
+  window.location.href = dingtalkAuthUrl.value;
+}
 
 function resolvePostLoginDestination(): string {
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
@@ -307,6 +340,15 @@ function getRoleScopeTag(member: OrgMember): string {
           </button>
         </div>
 
+        <!-- 钉钉 OAuth2 真登录（凭证配置后显示） -->
+        <div v-if="dingtalkEnabled" class="pt-4 border-t border-slate-100">
+          <NButton type="primary" block size="large" @click="handleDingtalkLogin">
+            <template #icon><Building2 class="w-4 h-4" /></template>
+            钉钉一键登录
+          </NButton>
+          <p class="text-[10px] text-slate-400 text-center mt-2">使用钉钉企业身份授权，无需输入口令</p>
+        </div>
+
         <!-- Tab 1: OIDC 企业单点登录 -->
         <div v-if="activeAuthTab === 'OIDC'" class="space-y-5">
           <div class="space-y-3 text-xs">
@@ -314,7 +356,7 @@ function getRoleScopeTag(member: OrgMember): string {
               <label class="font-semibold text-slate-700 block mb-1.5">企业邮箱 / 工号</label>
               <NInput
                 v-model:value="identifier"
-                placeholder="例如：yucheng.lin@yisheng-corp.com 或 YS-1001"
+                placeholder="例如：工号 1000006 或姓名"
                 @keyup.enter="handleSsoSubmit()"
               />
             </div>
@@ -453,7 +495,7 @@ function getRoleScopeTag(member: OrgMember): string {
             <label class="font-semibold text-slate-700 block mb-1.5">企业邮箱 / 工号</label>
             <NInput
               v-model:value="identifier"
-              placeholder="例如：yucheng.lin@yisheng-corp.com 或 YS-1001"
+              placeholder="例如：工号 1000006 或姓名"
             />
           </div>
 

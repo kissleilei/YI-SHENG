@@ -96,7 +96,7 @@ function handleDownloadPoster() {
         </div>
 
         <!-- 暖心留言信件主体 -->
-        <div class="p-4 bg-white/90 rounded-xl border border-amber-100 shadow-xs text-xs text-slate-800 leading-relaxed italic text-left relative">
+        <div class="p-4 bg-white/90 rounded-xl border border-amber-100 shadow-xs text-xs text-slate-800 leading-relaxed text-left relative" style="font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; font-style: normal;">
           <span class="text-2xl text-amber-400 font-serif absolute top-1 left-2">“</span>
           <p class="pl-3 pr-2 py-1">{{ card.message }}</p>
           <span class="text-2xl text-amber-400 font-serif absolute bottom-0 right-2">”</span>

@@ -485,11 +485,11 @@ function playVideo(video: any) {
         <NAvatar
           round
           size="large"
-          :src="PERSON_AVATARS.zhangJingyuan"
+          :src="PERSON_AVATARS.wangShoumo"
           class="border border-slate-200"
         />
         <div>
-          <h3 class="text-base font-bold text-slate-900">张敬远 · 创始人 & CEO</h3>
+          <h3 class="text-base font-bold text-slate-900">王守模 · 创始人 & CEO</h3>
           <div class="text-xs text-slate-600 mt-0.5">企业文化专栏 · 季刊</div>
         </div>
       </div>
