@@ -50,6 +50,13 @@ export const useConfigStore = defineStore('config', () => {
     addAuditLog('切换模块开关', `设置 ${key} 为 ${moduleConfig.value[key] ? '启用' : '隐藏'}`);
   }
 
+  /** 直接设置模块开关值（NSwitch 的 @update:value 传新值进来）*/
+  function setModule(key: keyof Omit<DashboardModuleConfig, 'activeFestiveTheme'>, value: boolean) {
+    moduleConfig.value[key] = value;
+    setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
+    addAuditLog('切换模块开关', `设置 ${key} 为 ${value ? '启用' : '隐藏'}`);
+  }
+
   function setFestiveTheme(theme: DashboardModuleConfig['activeFestiveTheme']) {
     moduleConfig.value.activeFestiveTheme = theme;
     setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
@@ -98,6 +105,7 @@ export const useConfigStore = defineStore('config', () => {
     banners,
     auditLogs,
     toggleModule,
+    setModule,
     setFestiveTheme,
     toggleBannerStatus,
     addBanner,

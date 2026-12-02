@@ -451,9 +451,9 @@ const festiveThemeOptions = [
   { label: '中秋暖月温情皮肤 (Mid-Autumn Festival)', value: 'MID_AUTUMN' }
 ];
 
-function handleToggleModule(key: any) {
-  configStore.toggleModule(key);
-  message.success('前台工作台模块显隐配置已同步生效');
+function handleToggleModule(key: any, value: boolean) {
+  configStore.setModule(key, value);
+  message.success(`前台工作台「${key}」已${value ? '开启' : '关闭'}并同步生效`);
 }
 
 function handleSetFestiveTheme(theme: any) {
@@ -993,7 +993,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showBanner"
-                @update:value="handleToggleModule('showBanner')"
+                @update:value="(v: boolean) => handleToggleModule('showBanner', v)"
               />
             </div>
 
@@ -1004,7 +1004,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showQuickActions"
-                @update:value="handleToggleModule('showQuickActions')"
+                @update:value="(v: boolean) => handleToggleModule('showQuickActions', v)"
               />
             </div>
 
@@ -1015,7 +1015,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showTasks"
-                @update:value="handleToggleModule('showTasks')"
+                @update:value="(v: boolean) => handleToggleModule('showTasks', v)"
               />
             </div>
 
@@ -1026,7 +1026,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showFeed"
-                @update:value="handleToggleModule('showFeed')"
+                @update:value="(v: boolean) => handleToggleModule('showFeed', v)"
               />
             </div>
 
@@ -1037,7 +1037,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showActivities"
-                @update:value="handleToggleModule('showActivities')"
+                @update:value="(v: boolean) => handleToggleModule('showActivities', v)"
               />
             </div>
 
@@ -1048,7 +1048,7 @@ function handleSetFestiveTheme(theme: any) {
               </div>
               <NSwitch
                 :value="configStore.moduleConfig.showGrowthCard"
-                @update:value="handleToggleModule('showGrowthCard')"
+                @update:value="(v: boolean) => handleToggleModule('showGrowthCard', v)"
               />
             </div>
           </div>
