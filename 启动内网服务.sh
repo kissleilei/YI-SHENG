@@ -1,0 +1,12 @@
+#!/bin/bash
+# 稳定启动内网完整版（3000），解决 Vite 缓存删除超时导致服务崩溃的问题。
+# 用法：bash 启动内网服务.sh
+
+ROOT="C:/Users/HYNN/WorkBuddy/HYNN 项目册（2.0）/【平台】翼声IAM文化OS运行（2026-12-01）"
+
+# 关键：启动前清掉 Vite 缓存，避免 WorkBuddy 安全删除机制(genie-trash)超时
+rm -rf "$ROOT/node_modules/.vite" "$ROOT/node_modules/.vite-temp" 2>/dev/null
+
+cd "$ROOT"
+# DISABLE_HMR=true 关闭热更新，避免缓存反复重建
+PORT=3000 DISABLE_HMR=true ./node_modules/.bin/tsx server.ts

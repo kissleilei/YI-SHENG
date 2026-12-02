@@ -204,8 +204,11 @@ async function handleLogout() {
       <!-- 2.3 核心纵向导航菜单 (分组排列，带激活高亮) -->
       <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-5">
         <div v-for="group in navGroups" :key="group.title" class="space-y-1">
-          <div class="px-3 text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
-            {{ group.title }}
+          <!-- 分组标题：浅灰胶囊底 + 左侧蓝色竖条，与下方菜单项明显区分 -->
+          <div class="flex items-center gap-2 px-2.5 py-1.5 mb-2 rounded-md bg-slate-100/80 border-l-[3px] border-blue-500">
+            <span class="text-[10px] font-bold text-slate-500 tracking-[0.12em]">
+              {{ group.title }}
+            </span>
           </div>
           <router-link
             v-for="link in group.links"
