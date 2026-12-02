@@ -35,7 +35,11 @@ import {
   MessageSquare,
   Medal,
   RefreshCw,
-  Bell
+  Bell,
+  Coins,
+  Wallet,
+  TrendingUp,
+  Trophy
 } from 'lucide-vue-next';
 
 const router = useRouter();
@@ -356,53 +360,57 @@ function openNotice(id: string, url?: string) {
           </div>
         </div>
 
-        <!-- 4 项核心资产与成长指标 -->
+        <!-- 4 项核心资产与成长指标：磨砂卡片式 -->
         <div
           v-if="configStore.moduleConfig.showGrowthCard"
-          class="grid grid-cols-2 sm:flex sm:flex-wrap items-start gap-x-8 gap-y-4 pt-1"
+          class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3"
         >
-          <button
-            type="button"
-            @click="router.push('/growth')"
-            class="text-left group cursor-pointer"
-          >
-            <div class="text-2xl sm:text-[26px] font-bold text-[#1D4ED8] tabular-nums leading-none group-hover:underline">
-              {{ growthStore.point?.totalEarned ?? 0 }}
+          <button type="button" @click="router.push('/growth')"
+            class="group relative overflow-hidden rounded-xl bg-white/80 backdrop-blur-sm border border-white shadow-xs px-3 py-3 sm:px-4 sm:py-3.5 text-left hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-6 h-6 rounded-lg bg-blue-100 flex items-center justify-center"><Coins class="w-3.5 h-3.5 text-blue-600" /></span>
+              <span class="text-[11px] font-medium text-slate-500">总积分</span>
             </div>
-            <div class="text-xs text-slate-600 font-medium mt-1.5">总积分</div>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl sm:text-2xl font-bold text-[#1D4ED8] tabular-nums leading-none">{{ growthStore.point?.totalEarned ?? 0 }}</span>
+              <span class="text-[10px] text-slate-400">分</span>
+            </div>
+            <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-blue-50/60 blur-md group-hover:bg-blue-100/70 transition-colors"></div>
           </button>
-
-          <button
-            type="button"
-            @click="router.push('/mall')"
-            class="text-left group cursor-pointer"
-          >
-            <div class="text-2xl sm:text-[26px] font-bold text-[#1D4ED8] tabular-nums leading-none group-hover:underline">
-              {{ growthStore.point?.balance ?? 0 }}
+          <button type="button" @click="router.push('/mall')"
+            class="group relative overflow-hidden rounded-xl bg-white/80 backdrop-blur-sm border border-white shadow-xs px-3 py-3 sm:px-4 sm:py-3.5 text-left hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-6 h-6 rounded-lg bg-indigo-100 flex items-center justify-center"><Wallet class="w-3.5 h-3.5 text-indigo-600" /></span>
+              <span class="text-[11px] font-medium text-slate-500">可用积分</span>
             </div>
-            <div class="text-xs text-slate-600 font-medium mt-1.5">未兑换积分</div>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl sm:text-2xl font-bold text-[#4338CA] tabular-nums leading-none">{{ growthStore.point?.balance ?? 0 }}</span>
+              <span class="text-[10px] text-slate-400">分</span>
+            </div>
+            <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-indigo-50/60 blur-md group-hover:bg-indigo-100/70 transition-colors"></div>
           </button>
-
-          <button
-            type="button"
-            @click="router.push('/growth')"
-            class="text-left group cursor-pointer"
-          >
-            <div class="text-2xl sm:text-[26px] font-bold text-[#EA580C] tabular-nums leading-none group-hover:underline">
-              Lv.{{ growthStore.growth?.level ?? 4 }}
+          <button type="button" @click="router.push('/growth')"
+            class="group relative overflow-hidden rounded-xl bg-white/80 backdrop-blur-sm border border-white shadow-xs px-3 py-3 sm:px-4 sm:py-3.5 text-left hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-100 flex items-center justify-center"><TrendingUp class="w-3.5 h-3.5 text-amber-600" /></span>
+              <span class="text-[11px] font-medium text-slate-500">成长等级</span>
             </div>
-            <div class="text-xs text-slate-600 font-medium mt-1.5">升级打怪</div>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl sm:text-2xl font-bold text-[#EA580C] tabular-nums leading-none">Lv.{{ growthStore.growth?.level ?? 4 }}</span>
+            </div>
+            <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-amber-50/60 blur-md group-hover:bg-amber-100/70 transition-colors"></div>
           </button>
-
-          <button
-            type="button"
-            @click="router.push('/honor')"
-            class="text-left group cursor-pointer"
-          >
-            <div class="text-2xl sm:text-[26px] font-bold text-[#E11D48] tabular-nums leading-none group-hover:underline">
-              {{ leaderboardRank }}
+          <button type="button" @click="router.push('/honor')"
+            class="group relative overflow-hidden rounded-xl bg-white/80 backdrop-blur-sm border border-white shadow-xs px-3 py-3 sm:px-4 sm:py-3.5 text-left hover:bg-white hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer">
+            <div class="flex items-center gap-1.5 mb-2">
+              <span class="w-6 h-6 rounded-lg bg-rose-100 flex items-center justify-center"><Trophy class="w-3.5 h-3.5 text-rose-600" /></span>
+              <span class="text-[11px] font-medium text-slate-500">积分榜名次</span>
             </div>
-            <div class="text-xs text-slate-600 font-medium mt-1.5">总积分榜名次</div>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl sm:text-2xl font-bold text-[#E11D48] tabular-nums leading-none">{{ leaderboardRank }}</span>
+              <span class="text-[10px] text-slate-400">名</span>
+            </div>
+            <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-rose-50/60 blur-md group-hover:bg-rose-100/70 transition-colors"></div>
           </button>
         </div>
 
