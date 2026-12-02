@@ -992,7 +992,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">控制工作台顶部的文化季轮播图与外链入口</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showBanner"
+                :value="configStore.moduleConfig.showBanner"
                 @update:value="handleToggleModule('showBanner')"
               />
             </div>
@@ -1003,7 +1003,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">控制送夸夸卡、动态广场、活动中心快捷入口</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showQuickActions"
+                :value="configStore.moduleConfig.showQuickActions"
                 @update:value="handleToggleModule('showQuickActions')"
               />
             </div>
@@ -1014,7 +1014,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">控制每日文化任务展示与积分奖励领取入口</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showTasks"
+                :value="configStore.moduleConfig.showTasks"
                 @update:value="handleToggleModule('showTasks')"
               />
             </div>
@@ -1025,7 +1025,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">在工作台展示精选企业社区图文动态</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showFeed"
+                :value="configStore.moduleConfig.showFeed"
                 @update:value="handleToggleModule('showFeed')"
               />
             </div>
@@ -1036,7 +1036,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">控制近期 Hackathon、夜跑与公益活动卡片</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showActivities"
+                :value="configStore.moduleConfig.showActivities"
                 @update:value="handleToggleModule('showActivities')"
               />
             </div>
@@ -1047,7 +1047,7 @@ function handleSetFestiveTheme(theme: any) {
                 <div class="text-slate-500 text-[11px] mt-0.5">控制 EXP 等级进度环与积分余额摘要</div>
               </div>
               <NSwitch
-                v-model:value="configStore.moduleConfig.showGrowthCard"
+                :value="configStore.moduleConfig.showGrowthCard"
                 @update:value="handleToggleModule('showGrowthCard')"
               />
             </div>
