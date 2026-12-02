@@ -88,7 +88,7 @@ export interface AbacPolicyRule {
 // SSO 会话上下文
 export interface SsoSessionContext {
   sessionId: string;
-  authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL';
+  authMethod: 'OIDC_SSO' | 'QR_SCAN' | 'CREDENTIAL' | 'DEMO';
   providerName: string;
   issuedAt: string;
   expiresAt: string;

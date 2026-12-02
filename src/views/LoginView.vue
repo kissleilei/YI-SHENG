@@ -79,6 +79,20 @@ onMounted(async () => {
   }
 });
 
+/** 调试模式登录（公开预览站用）：前端直接建登录态，不调后端 */
+async function handleDemoLogin() {
+  isSubmitting.value = true;
+  try {
+    const member = await userStore.loginWithDemo(qrSelectedMemberId.value);
+    message.success(`已进入调试模式：${member.name}（公开预览站，数据为演示账号）`);
+    router.push(resolvePostLoginDestination());
+  } catch (e: any) {
+    message.error(e?.message || '调试登录失败');
+  } finally {
+    isSubmitting.value = false;
+  }
+}
+
 /** 跳钉钉授权页（真 OAuth，凭证到位后可用） */
 function handleDingtalkLogin() {
   if (!dingtalkAuthUrl.value) {
@@ -338,6 +352,15 @@ function getRoleScopeTag(member: OrgMember): string {
             <KeyRound class="w-3.5 h-3.5" />
             <span>口令登录</span>
           </button>
+        </div>
+
+        <!-- 调试模式登录（公开预览站用，无后端） -->
+        <div class="pt-4 border-t border-slate-100">
+          <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
+            <template #icon><Fingerprint class="w-4 h-4" /></template>
+            调试模式登录（预览用）
+          </NButton>
+          <p class="text-[10px] text-slate-400 text-center mt-2">使用演示账号直接进入，无需后端认证</p>
         </div>
 
         <!-- 钉钉 OAuth2 真登录（凭证配置后显示） -->

@@ -138,6 +138,42 @@ export const useUserStore = defineStore('user', () => {
     return res.json();
   }
 
+  /**
+   * 调试模式登录（仅公开预览站用）：直接用前端演示人员构建登录态，
+   * 不请求任何后端 API。token 是本地构造的假值，仅用于让页面进入已登录视图。
+   */
+  async function loginWithDemo(memberId?: string) {
+    const iamStore = useIamStore();
+    const member = (memberId && iamStore.members.find(m => m.id === memberId))
+      || iamStore.members[0];
+    if (!member) throw new Error('演示人员数据不可用');
+    loading.value = true;
+    try {
+      cultureApi.setActiveUser(member);
+      hydrateFromMember(member);
+      // 构造一个本地假 token（base64url 时间戳，非服务端签发，仅前端演示）
+      const fakePayload = btoa(unescape(encodeURIComponent(JSON.stringify({
+        sub: member.id, role: member.primaryRole, demo: true, iat: Date.now()
+      })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      accessToken.value = `demo.${fakePayload}.preview`;
+      const now = Date.now();
+      sessionContext.value = {
+        sessionId: `demo_${now}`,
+        authMethod: 'DEMO',
+        providerName: '公开预览站调试模式',
+        issuedAt: new Date(now).toLocaleString(),
+        expiresAt: new Date(now + 8 * 60 * 60 * 1000).toLocaleString(),
+        ipAddress: 'Preview-Mode',
+        networkZone: 'PUBLIC',
+        deviceTrust: 'BYOD',
+        mfaVerified: false
+      };
+      return member;
+    } finally {
+      loading.value = false;
+    }
+  }
+
   async function loginWithSso(payload: {
     identifier: string;
     authMethod: 'OIDC_SSO' | 'QR_SCAN';
@@ -293,6 +329,7 @@ export const useUserStore = defineStore('user', () => {
     evaluatePermission,
     can,
     loginWithSso,
+    loginWithDemo,
     loginWithCredential,
     logout,
     fetchUser,
