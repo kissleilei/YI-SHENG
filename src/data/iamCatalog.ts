@@ -6,7 +6,7 @@ import type {
   UserRole
 } from '../types';
 import { PERSON_AVATARS } from '../utils/avatars';
-import dingtalkDirectory from './directory.json';
+import dingtalkDirectory from '@dir-data';
 
 export const ORG_DEPARTMENTS: OrgDepartment[] = [
   {

@@ -3,7 +3,7 @@ import vue from '@vitejs/plugin-vue';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   return {
     // GitHub Pages 项目站点挂在 /YI-SHENG/ 子路径下，资源必须用相对 base，
     // 否则构建后去站点根找 /assets → 404 白屏
@@ -12,6 +12,11 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
+        // build(GitHub Pages公开站)用脱敏演示数据；dev(本地)用真实钉钉数据
+        '@dir-data': fileURLToPath(new URL(
+          command === 'build' ? './src/data/directory.demo.json' : './src/data/directory.json',
+          import.meta.url
+        )),
       },
     },
     server: {
