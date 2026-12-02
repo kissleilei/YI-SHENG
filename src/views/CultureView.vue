@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { 
   NTag, 
   NButton, 
@@ -24,6 +24,7 @@ import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
 import { getStored, setStored } from '@/services/api';
 import { loadCultureContent } from '@/data/cultureContent';
+import { mediaUrl, loadAllMedia } from '@/services/mediaStore';
 import { PERSON_AVATARS } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
@@ -34,6 +35,8 @@ const userStore = useUserStore();
 const growthStore = useGrowthStore();
 
 const activeTab = ref('values');
+
+onMounted(() => { loadAllMedia(); });
 
 const STORY_STATE_KEY = 'yisheng_culture_stories_state_v1';
 
@@ -183,6 +186,13 @@ function acknowledgeRegulation(regId: string) {
   message.success('已签阅该企业制度条款并记录存档');
 }
 
+/** 解析 media:// 协议为 objectURL，其他地址原样返回 */
+function resolveMedia(val: string): string {
+  if (!val) return '';
+  if (val.startsWith('media://')) return mediaUrl(val.slice(8)) || '';
+  return val;
+}
+
 function playVideo(video: any) {
   activeVideo.value = video;
   isVideoModalOpen.value = true;
@@ -271,7 +281,7 @@ function playVideo(video: any) {
       >
         <div>
           <div class="h-44 w-full overflow-hidden">
-            <img :src="story.cover" :alt="story.title" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <img :src="resolveMedia(story.cover)" :alt="story.title" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           </div>
           <div class="p-4 space-y-2">
             <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
@@ -401,7 +411,7 @@ function playVideo(video: any) {
         @click="playVideo(vid)"
       >
         <div class="h-44 w-full relative overflow-hidden bg-slate-900">
-          <img :src="vid.cover" :alt="vid.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" />
+          <img :src="resolveMedia(vid.cover)" :alt="vid.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" />
           <div class="absolute inset-0 flex items-center justify-center">
             <div class="w-12 h-12 rounded-full bg-white/90 text-blue-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <Play class="w-5 h-5 fill-blue-600 translate-x-0.5" />
@@ -465,7 +475,7 @@ function playVideo(video: any) {
           </div>
 
           <div class="h-52 w-full rounded-xl overflow-hidden">
-            <img :src="activeArticle.cover" :alt="activeArticle.title" referrerPolicy="no-referrer" class="w-full h-full object-cover" />
+            <img :src="resolveMedia(activeArticle.cover)" :alt="activeArticle.title" referrerPolicy="no-referrer" class="w-full h-full object-cover" />
           </div>
 
           <div class="whitespace-pre-line leading-relaxed text-slate-700 py-2">
@@ -516,13 +526,22 @@ function playVideo(video: any) {
     >
       <div class="space-y-3">
         <div class="h-72 w-full bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center relative">
-          <img :src="activeVideo?.cover" :alt="activeVideo?.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-60" />
-          <div class="absolute text-center text-white space-y-2">
-            <div class="w-16 h-16 mx-auto rounded-full bg-blue-600/90 flex items-center justify-center shadow-lg">
-              <Play class="w-8 h-8 fill-white translate-x-0.5" />
+          <!-- 有上传视频则真播放，否则显示封面占位 -->
+          <video
+            v-if="activeVideo?.videoUrl && resolveMedia(activeVideo.videoUrl)"
+            :src="resolveMedia(activeVideo.videoUrl)"
+            controls autoplay
+            class="w-full h-full object-contain"
+          />
+          <template v-else>
+            <img :src="resolveMedia(activeVideo?.cover)" :alt="activeVideo?.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-60" />
+            <div class="absolute text-center text-white space-y-2">
+              <div class="w-16 h-16 mx-auto rounded-full bg-blue-600/90 flex items-center justify-center shadow-lg">
+                <Play class="w-8 h-8 fill-white translate-x-0.5" />
+              </div>
+              <p class="text-xs">视频演示占位（可在后台上传视频）</p>
             </div>
-            <p class="text-xs">企业内网全高清视频源已加载</p>
-          </div>
+          </template>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-600">
           <span>视频时长: {{ activeVideo?.duration }}</span>
