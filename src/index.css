@@ -92,7 +92,7 @@ html {
 .animate-recognition-marquee {
   display: flex;
   width: max-content;
-  animation: recognition-marquee 38s linear infinite;
+  animation: recognition-marquee 47.5s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

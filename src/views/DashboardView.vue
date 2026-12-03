@@ -115,6 +115,8 @@ const weeklyPraisePointsTotal = computed(() => {
 });
 
 // 最新认可横向滚动播报列表（优先读取实时夸夸卡数据）
+const tickerPaused = ref(false);
+
 const recognitionTickerItems = computed(() => {
   const fromCards = feedStore.praiseCards.map(card => ({
     id: card.id,
@@ -124,25 +126,7 @@ const recognitionTickerItems = computed(() => {
     points: card.pointGift,
     message: card.message
   }));
-  const fallbackExtras = [
-    {
-      id: 'tick_ext_1',
-      sender: '陈峻峰',
-      recipient: '林语澄',
-      valueTag: '成长共赢',
-      points: 25,
-      message: '你带的团队氛围真好，跨组协作推进得特别顺畅！'
-    },
-    {
-      id: 'tick_ext_2',
-      sender: '苏曼宁',
-      recipient: '韩筱婷',
-      valueTag: '诚信正直',
-      points: 25,
-      message: '感谢你每次方案评审都给出极具建设性的建议。'
-    }
-  ];
-  return [...fromCards, ...fallbackExtras];
+  return fromCards;
 });
 
 function prevBanner() {
@@ -471,7 +455,12 @@ function openNotice(id: string, url?: string) {
         <div class="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-white to-transparent z-10" />
         <div class="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white to-transparent z-10" />
 
-        <div class="animate-recognition-marquee hover:[animation-play-state:paused] items-center gap-8 text-xs">
+        <div
+          class="animate-recognition-marquee items-center gap-8 text-xs"
+          :style="{ animationPlayState: tickerPaused ? 'paused' : 'running' }"
+          @mouseenter="tickerPaused = true"
+          @mouseleave="tickerPaused = false"
+        >
           <template v-for="loop in 2" :key="loop">
             <button
               v-for="item in recognitionTickerItems"

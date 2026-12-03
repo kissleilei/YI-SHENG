@@ -14,7 +14,8 @@ import { useMessageStore } from '@/stores/message';
 import { useConfigStore } from '@/stores/config';
 import { 
   Layers, 
-  HeartHandshake, 
+  HeartHandshake,
+  MessageSquare, 
   Compass, 
   Calendar, 
   Award, 
@@ -62,7 +63,8 @@ const navGroups = computed(() => [
     title: '文化互动中心',
     links: [
       { name: '员工工作台', path: '/dashboard', icon: Layers, badge: '' },
-      { name: '社区与夸夸墙', path: '/community', icon: HeartHandshake, badge: 'Hot' },
+      { name: '社区广场', path: '/community?tab=feed', icon: MessageSquare, badge: '' },
+      { name: '夸夸墙', path: '/community?tab=praise', icon: HeartHandshake, badge: 'Hot' },
       { name: '企业文化中心', path: '/culture', icon: Compass, badge: '' },
       { name: '文化活动中心', path: '/activities', icon: Calendar, badge: '' }
     ]
@@ -100,6 +102,8 @@ const navGroups = computed(() => [
 const pageSlogans: Record<string, string> = {
   '/dashboard': '聚力同行，每一份微光都在照亮组织未来',
   '/community': '倾听真实声音，用同侪认可构筑信任基石',
+  '/community?tab=feed': '动态广场：分享工作心得，看见伙伴的真实声音',
+  '/community?tab=praise': '夸夸墙：向同侪致谢，让每一份认可被看见',
   '/culture': '坚守初心使命，让企业价值观在实践中生根',
   '/activities': '同行致远，在精彩连接中激活团队温度',
   '/growth': '自我迭代，每一次突破都值得被铭记',
@@ -218,7 +222,7 @@ async function handleLogout() {
             @click="isMobileSidebarOpen = false"
             class="flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group"
             :class="[
-              !link.external && route.path === link.path
+              !link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
             ]"
@@ -227,7 +231,7 @@ async function handleLogout() {
               <component
                 :is="link.icon"
                 class="w-4 h-4 transition-colors"
-                :class="!link.external && route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
+                :class="!link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
               />
               <span>{{ link.name }}</span>
             </div>
@@ -236,7 +240,7 @@ async function handleLogout() {
               v-if="link.badge"
               class="text-[10px] px-1.5 py-0.2 rounded font-bold"
               :class="[
-                !link.external && route.path === link.path
+                !link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path
                   ? 'bg-white/20 text-white'
                   : link.badge === 'Hot'
                   ? 'bg-amber-100 text-amber-800'
