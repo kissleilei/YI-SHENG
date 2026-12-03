@@ -960,40 +960,58 @@ async function handlePublishPost() {
         <div class="absolute inset-0 bg-slate-900/45 backdrop-blur-[3px]" @click="isCardDetailOpen = false" />
 
         <div class="relative z-10 w-full max-w-[780px] max-h-[92vh] flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]">
-          <!-- 顶部：深绿渐变横幅 -->
+          <!-- 顶部：深绿渐变横幅（主角=谁致谢谁） -->
           <div class="relative shrink-0 px-7 py-5 overflow-hidden"
             style="background: linear-gradient(110deg,#047857 0%,#059669 55%,#10b981 100%)">
             <div class="absolute inset-0 opacity-20" style="background:radial-gradient(ellipse at 80% 0%,#fff 0%,transparent 55%)" />
-            <div class="relative flex items-start justify-between gap-4">
-              <div class="flex items-start gap-4 min-w-0">
-                <!-- 奖章图标 -->
-                <div class="w-12 h-12 shrink-0 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center">
-                  <Award class="w-7 h-7 text-amber-300" />
+
+            <!-- 顶部细线：公示标签 + 时间 + 关闭 -->
+            <div class="relative flex items-center justify-between gap-3">
+              <div class="text-[11px] font-medium text-emerald-100 tracking-wide">
+                正向认可公示 · {{ activeCardDetail.createdAt }}
+              </div>
+              <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
+                class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer">
+                <X class="w-4 h-4" />
+              </button>
+            </div>
+
+            <!-- 核心：谁 → 谁 -->
+            <div class="relative mt-4 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-4 min-w-0">
+                <!-- 双头像重叠 + 方向箭头 -->
+                <div class="flex items-center shrink-0">
+                  <img :src="activeCardDetail.sender.avatar" :alt="activeCardDetail.sender.name"
+                    class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-md" />
+                  <span class="relative z-10 -mx-2 w-6 h-6 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center shadow">
+                    <ArrowRight class="w-3 h-3 text-white" stroke-width="3" />
+                  </span>
+                  <img :src="activeCardDetail.recipient.avatar" :alt="activeCardDetail.recipient.name"
+                    class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-md" />
                 </div>
                 <div class="min-w-0">
-                  <div class="text-[11px] font-medium text-emerald-100 tracking-wide">
-                    正向认可公示 · {{ activeCardDetail.valueTag }} · {{ activeCardDetail.createdAt }}
-                  </div>
-                  <h3 class="mt-1.5 text-[22px] font-extrabold text-white tracking-tight truncate">
-                    {{ activeCardDetail.recipient.name }} — {{ activeCardDetail.recipient.department }}
+                  <h3 class="text-[20px] font-extrabold text-white tracking-tight leading-tight">
+                    <span class="text-emerald-50">{{ activeCardDetail.sender.name }}</span>
+                    <span class="text-amber-200 px-1.5 font-semibold text-[17px]">致谢</span>
+                    <span>{{ activeCardDetail.recipient.name }}</span>
                   </h3>
-                  <p class="mt-1 text-[12px] text-emerald-50/90">
-                    以认可之力，让每一份真诚付出被看见 · 来自 {{ activeCardDetail.sender.name }} 的致谢
-                  </p>
+                  <div class="mt-1.5 text-[11px] text-emerald-50/85">
+                    {{ activeCardDetail.sender.department }} <span class="px-1 opacity-60">·</span> 致谢 {{ activeCardDetail.recipient.department }}
+                  </div>
                 </div>
               </div>
-              <div class="flex items-center gap-3 shrink-0">
-                <div class="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center">
-                  <Trophy class="w-7 h-7 text-amber-300" />
-                </div>
-                <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
-                  class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer">
-                  <X class="w-4 h-4" />
-                </button>
+
+              <!-- 认可分量徽章 -->
+              <div class="shrink-0 flex items-center gap-2">
+                <span class="px-3 py-1.5 rounded-full bg-white/15 border border-white/25 text-[12px] font-semibold text-white">
+                  {{ activeCardDetail.valueTag }}
+                </span>
+                <span class="px-3 py-1.5 rounded-full bg-amber-400 text-[13px] font-extrabold text-amber-950 inline-flex items-center gap-1 shadow-sm">
+                  <Star class="w-3.5 h-3.5 fill-current" /> +{{ activeCardDetail.pointGift }}
+                </span>
               </div>
             </div>
           </div>
-
           <!-- 主体：两栏信息卡 -->
           <div class="flex-1 min-h-0 overflow-y-auto bg-white px-6 py-5">
             <div class="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-4">
