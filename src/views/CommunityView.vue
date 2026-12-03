@@ -955,7 +955,7 @@ async function handlePublishPost() {
         @click.self="isCardDetailOpen = false"
       >
         <!-- 蓝灰半透明遮罩 + 轻微模糊 -->
-        <div class="absolute inset-0 bg-slate-700/45 backdrop-blur-[3px]" />
+        <div class="absolute inset-0 bg-slate-700/45 backdrop-blur-[3px]" @click="isCardDetailOpen = false" />
 
         <div class="relative z-10 w-full max-w-[820px] max-h-[92vh] flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_20px_70px_rgba(30,58,138,0.22)]">
           <!-- 顶部渐变头：压缩至约120px -->
@@ -1039,7 +1039,7 @@ async function handlePublishPost() {
 
             <div class="mt-5 flex justify-center">
               <button type="button" @click="isCardDetailOpen = false"
-                class="w-[150px] h-[44px] rounded-full text-white text-sm font-semibold shadow-md shadow-blue-500/25 hover:shadow-lg hover:-translate-y-0.5 transition-all cursor-pointer"
+                class="w-[150px] h-[44px] shrink-0 rounded-full text-white text-sm font-semibold shadow-md shadow-blue-500/25 hover:shadow-lg transition-all cursor-pointer"
                 style="background: linear-gradient(100deg,#3b82f6,#2563eb)">知道了</button>
             </div>
           </div>
