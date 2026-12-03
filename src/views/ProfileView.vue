@@ -30,7 +30,8 @@ import {
   ChevronRight,
   MessageSquare,
   Medal,
-  ArrowUpRight
+  ArrowUpRight,
+  HeartHandshake
 } from 'lucide-vue-next';
 
 const router = useRouter();
@@ -226,42 +227,29 @@ const tabs = [
 <template>
   <div class="space-y-6 w-full">
 
-    <!-- 1. 全宽轻量建筑感个人名片与核心资产条 -->
-    <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <!-- 上半区：头像 + 身份信息 + 快捷跳转操作 -->
+    <!-- 1. 个人名片（独立白卡） -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+      <!-- 头像 + 身份信息 + 快捷跳转操作 -->
       <div class="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div class="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
           <NAvatar
             round
-            :size="84"
+            :size="88"
             :src="userStore.user?.avatar"
-            class="shrink-0 transition-all"
-            :class="userStore.equippedBadge
-              ? 'ring-3 ring-amber-400 ring-offset-2 ring-offset-white'
-              : 'border border-slate-200'"
+            class="shrink-0 border-[3px] border-blue-100 shadow-sm"
           />
 
           <div class="space-y-1.5 min-w-0">
-            <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h2 class="text-2xl font-bold tracking-tight text-slate-900">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <h2 class="text-[22px] font-bold tracking-tight text-slate-900">
                 {{ userStore.user?.name || '林语澄' }}
               </h2>
-              <span class="text-xs font-semibold text-blue-700">
-                {{ userStore.currentRoleInfo.name }}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold">
+                <Award class="w-3 h-3" /> {{ userStore.currentRoleInfo.name }}
               </span>
-              <span class="text-slate-300" aria-hidden="true">·</span>
-              <span class="text-xs font-semibold text-amber-700">
-                {{ growthStore.growth?.levelTitle }}
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">
+                <Sparkles class="w-3 h-3" /> {{ growthStore.growth?.levelTitle }}
               </span>
-              <template v-if="userStore.equippedBadge">
-                <span class="text-slate-300" aria-hidden="true">·</span>
-                <router-link
-                  to="/growth"
-                  class="text-xs font-medium text-slate-600 hover:text-blue-700 transition-colors"
-                >
-                  佩戴：{{ userStore.equippedBadge }}
-                </router-link>
-              </template>
             </div>
 
             <div class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -299,15 +287,17 @@ const tabs = [
         </div>
       </div>
 
-      <!-- 下半区：4 栏交互式资产与进度指标网格（统一深墨水字色 + 皇家蓝主点缀 + 实效微可视化） -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200/80 border-t border-slate-200/80">
+    </section>
+
+    <!-- 1.5 四项核心资产卡（独立白卡，参考个人档案版式） -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- 1. 同侪认可 -->
         <button
           @click="router.push({ path: '/community', query: { tab: 'praise' } })"
-          class="bg-white hover:bg-slate-50/90 px-6 py-4 text-left transition-colors cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+          class="bg-white hover:bg-slate-50/90 rounded-2xl border border-slate-200/90 shadow-xs px-5 py-4 text-left transition-all hover:shadow-sm cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
           <div class="flex items-center justify-between gap-2 w-full">
-            <span class="text-xs font-medium text-slate-500">同侪认可</span>
+            <span class="text-xs font-medium text-slate-600 inline-flex items-center gap-1.5"><HeartHandshake class="w-3.5 h-3.5 text-blue-600" />同侪认可</span>
             <span class="text-[11px] font-medium text-slate-500 group-hover:text-blue-700 transition-colors inline-flex items-center gap-0.5">
               <span>夸夸墙</span>
               <ArrowUpRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -338,10 +328,10 @@ const tabs = [
         <!-- 2. 累计成长经验 -->
         <button
           @click="router.push('/growth')"
-          class="bg-white hover:bg-slate-50/90 px-6 py-4 text-left transition-colors cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+          class="bg-white hover:bg-slate-50/90 rounded-2xl border border-slate-200/90 shadow-xs px-5 py-4 text-left transition-all hover:shadow-sm cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
           <div class="flex items-center justify-between gap-2 w-full">
-            <span class="text-xs font-medium text-slate-500">累计成长经验</span>
+            <span class="text-xs font-medium text-slate-600 inline-flex items-center gap-1.5"><Award class="w-3.5 h-3.5 text-amber-600" />累计成长经验</span>
             <span class="text-[11px] font-semibold text-blue-700 tabular-nums inline-flex items-center gap-0.5">
               <span>Lv.{{ growthStore.growth?.level ?? 4 }} · {{ growthStore.expProgressPercentage }}%</span>
               <ArrowUpRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -372,10 +362,10 @@ const tabs = [
         <!-- 3. 可用福利积分 -->
         <button
           @click="router.push('/mall')"
-          class="bg-white hover:bg-slate-50/90 px-6 py-4 text-left transition-colors cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+          class="bg-white hover:bg-slate-50/90 rounded-2xl border border-slate-200/90 shadow-xs px-5 py-4 text-left transition-all hover:shadow-sm cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
           <div class="flex items-center justify-between gap-2 w-full">
-            <span class="text-xs font-medium text-slate-500">可用福利积分</span>
+            <span class="text-xs font-medium text-slate-600 inline-flex items-center gap-1.5"><Coins class="w-3.5 h-3.5 text-indigo-600" />可用福利积分</span>
             <span class="text-[11px] font-medium text-slate-600 group-hover:text-blue-700 transition-colors inline-flex items-center gap-0.5">
               <span>{{ growthStore.discountInfo.label }}</span>
               <ArrowUpRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -408,10 +398,10 @@ const tabs = [
         <!-- 4. 连续文化签到 -->
         <button
           @click="handleQuickCheckIn"
-          class="bg-white hover:bg-slate-50/90 px-6 py-4 text-left transition-colors cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+          class="bg-white hover:bg-slate-50/90 rounded-2xl border border-slate-200/90 shadow-xs px-5 py-4 text-left transition-all hover:shadow-sm cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
           <div class="flex items-center justify-between gap-2 w-full">
-            <span class="text-xs font-medium text-slate-500">连续文化签到</span>
+            <span class="text-xs font-medium text-slate-600 inline-flex items-center gap-1.5"><Calendar class="w-3.5 h-3.5 text-emerald-600" />连续文化签到</span>
             <span
               class="text-[11px] font-semibold inline-flex items-center gap-0.5"
               :class="growthStore.growth?.isCheckedInToday ? 'text-emerald-700' : 'text-blue-700'"
@@ -446,7 +436,6 @@ const tabs = [
             </div>
           </div>
         </button>
-      </div>
     </section>
 
     <!-- 2. 主工作区左右分栏：左侧常驻档案概览 (4/12) + 右侧功能编辑与档案面板 (8/12) -->
