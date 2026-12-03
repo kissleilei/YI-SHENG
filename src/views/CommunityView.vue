@@ -950,7 +950,7 @@ async function handlePublishPost() {
 
     </div>
 
-    <!-- 2.5 夸夸卡详情弹窗（参考表彰公示详情：深绿头 + 两栏信息卡 + 底部操作栏） -->
+    <!-- 2.5 夸夸卡详情弹窗（参考表彰公示详情：暖橙头 + 两栏信息卡 + 底部操作栏） -->
     <Teleport to="body">
       <div
         v-if="isCardDetailOpen && activeCardDetail"
@@ -962,12 +962,12 @@ async function handlePublishPost() {
         <div class="relative z-10 w-full max-w-[780px] max-h-[92vh] flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]">
           <!-- 顶部：深绿渐变横幅（主角=谁致谢谁） -->
           <div class="relative shrink-0 px-7 py-5 overflow-hidden"
-            style="background: linear-gradient(110deg,#047857 0%,#059669 55%,#10b981 100%)">
+            style="background: linear-gradient(110deg,#c2410c 0%,#ea580c 55%,#f97316 100%)">
             <div class="absolute inset-0 opacity-20" style="background:radial-gradient(ellipse at 80% 0%,#fff 0%,transparent 55%)" />
 
             <!-- 顶部细线：公示标签 + 时间 + 关闭 -->
             <div class="relative flex items-center justify-between gap-3">
-              <div class="text-[11px] font-medium text-emerald-100 tracking-wide">
+              <div class="text-[11px] font-medium text-orange-100 tracking-wide">
                 正向认可公示 · {{ activeCardDetail.createdAt }}
               </div>
               <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
@@ -991,11 +991,11 @@ async function handlePublishPost() {
                 </div>
                 <div class="min-w-0">
                   <h3 class="text-[20px] font-extrabold text-white tracking-tight leading-tight">
-                    <span class="text-emerald-50">{{ activeCardDetail.sender.name }}</span>
+                    <span class="text-orange-50">{{ activeCardDetail.sender.name }}</span>
                     <span class="text-amber-200 px-1.5 font-semibold text-[17px]">致谢</span>
                     <span>{{ activeCardDetail.recipient.name }}</span>
                   </h3>
-                  <div class="mt-1.5 text-[11px] text-emerald-50/85">
+                  <div class="mt-1.5 text-[11px] text-orange-50/85">
                     {{ activeCardDetail.sender.department }} <span class="px-1 opacity-60">·</span> 致谢 {{ activeCardDetail.recipient.department }}
                   </div>
                 </div>
@@ -1018,9 +1018,9 @@ async function handlePublishPost() {
               <!-- 左栏 -->
               <div class="space-y-4">
                 <!-- 致谢内容 -->
-                <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
-                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-emerald-100">
-                    <MessageSquare class="w-4 h-4 text-emerald-600" />
+                <div class="rounded-xl border border-orange-200 bg-orange-50/30 p-4">
+                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-orange-100">
+                    <MessageSquare class="w-4 h-4 text-orange-600" />
                     <span class="text-[13px] font-bold text-slate-800">致谢内容</span>
                   </div>
                   <p class="text-[15px] leading-[1.85] text-slate-700 font-medium whitespace-pre-wrap break-words">
@@ -1029,21 +1029,21 @@ async function handlePublishPost() {
                 </div>
 
                 <!-- 认可理由 -->
-                <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
-                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-emerald-100">
-                    <Sparkles class="w-4 h-4 text-emerald-600" />
+                <div class="rounded-xl border border-orange-200 bg-orange-50/30 p-4">
+                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-orange-100">
+                    <Sparkles class="w-4 h-4 text-orange-600" />
                     <span class="text-[13px] font-bold text-slate-800">认可理由与价值观亮点</span>
                   </div>
                   <p class="text-[13px] leading-7 text-slate-600">
-                    践行 <b class="text-emerald-700">{{ activeCardDetail.valueTag }}</b> 价值观 ·
+                    践行 <b class="text-orange-700">{{ activeCardDetail.valueTag }}</b> 价值观 ·
                     由 <b class="text-slate-800">{{ activeCardDetail.sender.name }}</b> 主动致谢认可
                   </p>
                 </div>
 
                 <!-- 心意积分 -->
-                <div class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/30 px-4 py-3.5">
+                <div class="flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50/30 px-4 py-3.5">
                   <span class="text-[13px] font-bold text-slate-800">心意赠礼 <span class="text-[11px] font-normal text-slate-500">（价值观践行）</span></span>
-                  <span class="inline-flex items-center gap-1.5 text-emerald-700 font-extrabold">
+                  <span class="inline-flex items-center gap-1.5 text-orange-700 font-extrabold">
                     <Star class="w-4 h-4 fill-amber-400 text-amber-400" />
                     +{{ activeCardDetail.pointGift }} <span class="text-[12px] font-medium">分</span>
                   </span>
@@ -1051,19 +1051,19 @@ async function handlePublishPost() {
               </div>
 
               <!-- 右栏：相关数据 -->
-              <div class="rounded-xl bg-emerald-50/60 p-4 h-fit space-y-3">
+              <div class="rounded-xl bg-orange-50/60 p-4 h-fit space-y-3">
                 <div class="text-[13px] font-bold text-slate-800 pb-1">相关数据</div>
                 <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
                   <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
                     <ThumbsUp class="w-3.5 h-3.5" /> 点赞支持
                   </span>
-                  <b class="text-[13px] text-emerald-700 tabular-nums">{{ activeCardDetail.likesCount }} 次</b>
+                  <b class="text-[13px] text-orange-700 tabular-nums">{{ activeCardDetail.likesCount }} 次</b>
                 </div>
                 <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
                   <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
                     <Award class="w-3.5 h-3.5" /> 价值观标签
                   </span>
-                  <b class="text-[13px] text-emerald-700">{{ activeCardDetail.valueTag }}</b>
+                  <b class="text-[13px] text-orange-700">{{ activeCardDetail.valueTag }}</b>
                 </div>
                 <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
                   <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
@@ -1076,21 +1076,21 @@ async function handlePublishPost() {
           </div>
 
           <!-- 底部：浅绿操作栏 -->
-          <div class="shrink-0 flex items-center justify-between gap-4 px-6 py-3.5 bg-emerald-50/70 border-t border-emerald-100">
-            <p class="text-[11px] text-emerald-800/80 flex items-center gap-1.5">
+          <div class="shrink-0 flex items-center justify-between gap-4 px-6 py-3.5 bg-orange-50/70 border-t border-orange-100">
+            <p class="text-[11px] text-orange-800/80 flex items-center gap-1.5">
               <Sparkles class="w-3.5 h-3.5 text-amber-500 shrink-0" />
               请先阅览上方内容，再点击右侧「点赞致敬」完成交互
             </p>
             <div class="flex items-center gap-2 shrink-0">
               <button type="button" @click="handleOpenShare(activeCardDetail)"
-                class="px-3 h-9 rounded-lg border border-emerald-200 bg-white text-[12px] text-emerald-700 hover:bg-emerald-100/70 transition-colors cursor-pointer inline-flex items-center gap-1.5">
+                class="px-3 h-9 rounded-lg border border-orange-200 bg-white text-[12px] text-orange-700 hover:bg-orange-100/70 transition-colors cursor-pointer inline-flex items-center gap-1.5">
                 <Share2 class="w-3.5 h-3.5" /> 分享
               </button>
               <button type="button" @click="toggleDetailLike"
                 class="px-4 h-9 rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 text-[12px] font-semibold"
                 :class="activeCardDetail.isLiked
-                  ? 'bg-emerald-700 border-emerald-700 text-white'
-                  : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'">
+                  ? 'bg-orange-700 border-orange-700 text-white'
+                  : 'bg-orange-600 border-orange-600 text-white hover:bg-orange-700'">
                 <ThumbsUp class="w-3.5 h-3.5" /> 点赞致敬（{{ activeCardDetail.likesCount }}）
               </button>
               <button type="button" @click="isCardDetailOpen = false"
