@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>翼声 - 正在跳转…</title>
+  <script>
+    // GitHub Pages 没有 SPA fallback：直接访问 /YI-SHENG/dashboard 会落到这个 404.html。
+    // 把当前路径编码后跳回子路径首页，让 Vue Router 恢复路由。
+    (function () {
+      var BASE = '/YI-SHENG/';
+      var path = location.pathname;
+      var sub = path.indexOf(BASE) === 0 ? path.slice(BASE.length) : '';
+      var target = BASE + '?redirect=' + encodeURIComponent(sub + location.search + location.hash);
+      location.replace(target);
+    })();
+  </script>
+</head>
+<body>
+  <p>正在跳转，请稍候…</p>
+  <a href="/YI-SHENG/">如果未自动跳转，请点击这里</a>
+</body>
+</html>

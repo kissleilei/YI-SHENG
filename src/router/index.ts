@@ -17,7 +17,9 @@ import AdminView from '@/views/AdminView.vue';
 import { useUserStore } from '@/stores/user';
 
 const router = createRouter({
-  history: createWebHistory(),
+  // 带 Vite base：GitHub Pages 在 /YI-SHENG/ 子路径，内网在根路径，
+  // 不配这个的话 router.push('/login') 会跳出子路径导致 404
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
