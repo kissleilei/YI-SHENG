@@ -290,14 +290,8 @@ async function handleToggleEnroll(act: Activity) {
       activities.value = await cultureApi.getActivities();
       message.info(`已取消「${act.title}」的报名`);
     } else {
-      const res = await growthStore.enrollActivity(act.id);
-      activities.value = res.activities;
-      await messageStore.loadNotices();
-      if (res.waitlisted) {
-        message.warning(`「${act.title}」席位已满，已为您登记入候补队列`);
-      } else {
-        message.success(`成功报名「${act.title}」`);
-      }
+      // 跳转活动中心并打开报名弹窗（需填写用餐偏好/紧急联系人等字段）
+      router.push({ path: '/activities', query: { enroll: act.id } });
     }
   } catch (err: any) {
     message.error(err?.message || '操作失败');

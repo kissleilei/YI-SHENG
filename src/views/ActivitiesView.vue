@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import {
   NButton,
   NTag,
@@ -39,6 +40,7 @@ const sortBy = ref<'time' | 'enrolled'>('time');
 // 详情与报名弹窗
 const activeActivity = ref<Activity | null>(null);
 const isDetailModalOpen = ref(false);
+const route = useRoute();
 const isEnrollModalOpen = ref(false);
 const isSubmittingEnroll = ref(false);
 
@@ -53,6 +55,12 @@ onMounted(async () => {
   loading.value = true;
   try {
     activities.value = await cultureApi.getActivities();
+    // 从工作台「立即报名」跳转过来：自动打开对应活动的报名弹窗
+    const enrollId = route.query.enroll as string | undefined;
+    if (enrollId) {
+      const target = activities.value.find(a => a.id === enrollId);
+      if (target) openEnrollModal(target);
+    }
   } finally {
     loading.value = false;
   }
