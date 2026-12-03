@@ -26,7 +26,10 @@ import {
   Compass,
   Coins,
   Share2,
-  Clock
+  Clock,
+Trophy,
+Star,
+ThumbsUp
 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useUserStore } from '@/stores/user';
@@ -947,94 +950,135 @@ async function handlePublishPost() {
 
     </div>
 
-    <!-- 2.5 夸夸卡详情弹窗（致谢信笺：真实头像 / 大留白正文 / 轻量化底部） -->
+    <!-- 2.5 夸夸卡详情弹窗（参考表彰公示详情：深绿头 + 两栏信息卡 + 底部操作栏） -->
     <Teleport to="body">
       <div
         v-if="isCardDetailOpen && activeCardDetail"
         class="fixed inset-0 z-[2000] flex items-center justify-center p-4"
         @click.self="isCardDetailOpen = false"
       >
-        <div class="absolute inset-0 bg-slate-900/25 backdrop-blur-[6px]" @click="isCardDetailOpen = false" />
+        <div class="absolute inset-0 bg-slate-900/45 backdrop-blur-[3px]" @click="isCardDetailOpen = false" />
 
-        <div class="relative z-10 w-full max-w-[640px] max-h-[90vh] flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04),0_24px_64px_rgba(15,23,42,0.16)]">
-          <!-- 细蓝顶线 -->
-          <div class="h-1 shrink-0 bg-gradient-to-r from-blue-600 via-indigo-500 to-sky-400" />
-
-          <!-- 头部：小徽章 + 关闭 -->
-          <div class="shrink-0 flex items-center justify-between px-7 pt-5 pb-2">
-            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.14em] text-blue-600 uppercase">
-              <Sparkles class="w-3.5 h-3.5" />
-              Gratitude Note
-            </span>
-            <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
-              class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
-              <X class="w-[18px] h-[18px]" />
-            </button>
-          </div>
-
-          <!-- 人物：真实头像重叠 + 致谢文案 -->
-          <div class="shrink-0 px-8 pt-3 pb-5 flex items-center gap-4">
-            <div class="flex items-center -space-x-4">
-              <img :src="activeCardDetail.sender.avatar" :alt="activeCardDetail.sender.name"
-                class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-[0_2px_10px_rgba(15,23,42,0.12)]" />
-              <img :src="activeCardDetail.recipient.avatar" :alt="activeCardDetail.recipient.name"
-                class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-[0_2px_10px_rgba(15,23,42,0.12)]" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="text-[17px] tracking-tight whitespace-nowrap">
-                <span class="font-medium text-slate-500">{{ activeCardDetail.sender.name }}</span>
-                <span class="text-slate-300 px-1.5">致谢</span>
-                <span class="font-bold text-slate-900">{{ activeCardDetail.recipient.name }}</span>
+        <div class="relative z-10 w-full max-w-[780px] max-h-[92vh] flex flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]">
+          <!-- 顶部：深绿渐变横幅 -->
+          <div class="relative shrink-0 px-7 py-5 overflow-hidden"
+            style="background: linear-gradient(110deg,#047857 0%,#059669 55%,#10b981 100%)">
+            <div class="absolute inset-0 opacity-20" style="background:radial-gradient(ellipse at 80% 0%,#fff 0%,transparent 55%)" />
+            <div class="relative flex items-start justify-between gap-4">
+              <div class="flex items-start gap-4 min-w-0">
+                <!-- 奖章图标 -->
+                <div class="w-12 h-12 shrink-0 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center">
+                  <Award class="w-7 h-7 text-amber-300" />
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[11px] font-medium text-emerald-100 tracking-wide">
+                    正向认可公示 · {{ activeCardDetail.valueTag }} · {{ activeCardDetail.createdAt }}
+                  </div>
+                  <h3 class="mt-1.5 text-[22px] font-extrabold text-white tracking-tight truncate">
+                    {{ activeCardDetail.recipient.name }} — {{ activeCardDetail.recipient.department }}
+                  </h3>
+                  <p class="mt-1 text-[12px] text-emerald-50/90">
+                    以认可之力，让每一份真诚付出被看见 · 来自 {{ activeCardDetail.sender.name }} 的致谢
+                  </p>
+                </div>
               </div>
-              <div class="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
-                <span>{{ activeCardDetail.recipient.department }}</span>
-                <span class="w-0.5 h-0.5 rounded-full bg-slate-300" />
-                <span>{{ activeCardDetail.createdAt }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 正文：绝对主角，大留白 + 引号水印，长文仅此处滚动 -->
-          <div class="flex-1 min-h-0 px-8 pb-2">
-            <div class="relative h-full min-h-[150px] max-h-[40vh] overflow-y-auto px-8 py-8 rounded-2xl bg-[#f8fafc]">
-              <span class="absolute top-3 left-5 text-[80px] leading-none text-blue-200/40 font-serif select-none pointer-events-none">“</span>
-              <p class="relative z-10 text-[18px] leading-[1.9] text-slate-700 font-normal whitespace-pre-wrap break-words tracking-[0.01em]">
-                {{ activeCardDetail.message }}
-              </p>
-              <span class="absolute bottom-[-10px] right-5 text-[80px] leading-none text-blue-200/40 font-serif select-none pointer-events-none">”</span>
-            </div>
-          </div>
-
-          <!-- 底部操作 -->
-          <div class="shrink-0 px-8 pt-5 pb-6">
-            <div class="h-px bg-slate-100 mb-5" />
-            <div class="flex items-center justify-between gap-4">
-              <div class="inline-flex items-center gap-2">
-                <span class="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center">
-                  <Coins class="w-4 h-4 text-amber-600" />
-                </span>
-                <span class="text-[12px] text-slate-500">心意赠礼</span>
-                <span class="text-[17px] font-bold text-amber-600 tabular-nums">+{{ activeCardDetail.pointGift }}</span>
-              </div>
-              <div class="flex items-center gap-3">
-                <button type="button" @click="handleOpenShare(activeCardDetail)"
-                  class="inline-flex items-center gap-1.5 text-[13px] text-slate-500 hover:text-blue-600 transition-colors cursor-pointer">
-                  <Share2 class="w-4 h-4" /> 分享
-                </button>
-                <span class="w-px h-4 bg-slate-200" />
-                <button type="button" @click="toggleDetailLike"
-                  class="inline-flex items-center gap-1.5 text-[13px] transition-colors cursor-pointer"
-                  :class="activeCardDetail.isLiked ? 'text-rose-600' : 'text-slate-500 hover:text-slate-700'">
-                  <Heart class="w-4 h-4" :class="activeCardDetail.isLiked ? 'fill-rose-500 text-rose-500' : 'text-slate-400'" />
-                  <span class="tabular-nums">{{ activeCardDetail.likesCount }}</span>
+              <div class="flex items-center gap-3 shrink-0">
+                <div class="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center">
+                  <Trophy class="w-7 h-7 text-amber-300" />
+                </div>
+                <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
+                  class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer">
+                  <X class="w-4 h-4" />
                 </button>
               </div>
             </div>
+          </div>
 
-            <div class="mt-6 flex justify-center">
+          <!-- 主体：两栏信息卡 -->
+          <div class="flex-1 min-h-0 overflow-y-auto bg-white px-6 py-5">
+            <div class="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-4">
+              <!-- 左栏 -->
+              <div class="space-y-4">
+                <!-- 致谢内容 -->
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
+                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-emerald-100">
+                    <MessageSquare class="w-4 h-4 text-emerald-600" />
+                    <span class="text-[13px] font-bold text-slate-800">致谢内容</span>
+                  </div>
+                  <p class="text-[15px] leading-[1.85] text-slate-700 font-medium whitespace-pre-wrap break-words">
+                    {{ activeCardDetail.message }}
+                  </p>
+                </div>
+
+                <!-- 认可理由 -->
+                <div class="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
+                  <div class="flex items-center gap-2 pb-3 mb-3 border-b border-emerald-100">
+                    <Sparkles class="w-4 h-4 text-emerald-600" />
+                    <span class="text-[13px] font-bold text-slate-800">认可理由与价值观亮点</span>
+                  </div>
+                  <p class="text-[13px] leading-7 text-slate-600">
+                    践行 <b class="text-emerald-700">{{ activeCardDetail.valueTag }}</b> 价值观 ·
+                    由 <b class="text-slate-800">{{ activeCardDetail.sender.name }}</b> 主动致谢认可
+                  </p>
+                </div>
+
+                <!-- 心意积分 -->
+                <div class="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/30 px-4 py-3.5">
+                  <span class="text-[13px] font-bold text-slate-800">心意赠礼 <span class="text-[11px] font-normal text-slate-500">（价值观践行）</span></span>
+                  <span class="inline-flex items-center gap-1.5 text-emerald-700 font-extrabold">
+                    <Star class="w-4 h-4 fill-amber-400 text-amber-400" />
+                    +{{ activeCardDetail.pointGift }} <span class="text-[12px] font-medium">分</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- 右栏：相关数据 -->
+              <div class="rounded-xl bg-emerald-50/60 p-4 h-fit space-y-3">
+                <div class="text-[13px] font-bold text-slate-800 pb-1">相关数据</div>
+                <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
+                    <ThumbsUp class="w-3.5 h-3.5" /> 点赞支持
+                  </span>
+                  <b class="text-[13px] text-emerald-700 tabular-nums">{{ activeCardDetail.likesCount }} 次</b>
+                </div>
+                <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
+                    <Award class="w-3.5 h-3.5" /> 价值观标签
+                  </span>
+                  <b class="text-[13px] text-emerald-700">{{ activeCardDetail.valueTag }}</b>
+                </div>
+                <div class="rounded-lg bg-white px-3 py-2.5 flex items-center justify-between">
+                  <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
+                    <Clock class="w-3.5 h-3.5" /> 致谢时间
+                  </span>
+                  <b class="text-[12px] text-slate-700">{{ activeCardDetail.createdAt }}</b>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部：浅绿操作栏 -->
+          <div class="shrink-0 flex items-center justify-between gap-4 px-6 py-3.5 bg-emerald-50/70 border-t border-emerald-100">
+            <p class="text-[11px] text-emerald-800/80 flex items-center gap-1.5">
+              <Sparkles class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              请先阅览上方内容，再点击右侧「点赞致敬」完成交互
+            </p>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" @click="handleOpenShare(activeCardDetail)"
+                class="px-3 h-9 rounded-lg border border-emerald-200 bg-white text-[12px] text-emerald-700 hover:bg-emerald-100/70 transition-colors cursor-pointer inline-flex items-center gap-1.5">
+                <Share2 class="w-3.5 h-3.5" /> 分享
+              </button>
+              <button type="button" @click="toggleDetailLike"
+                class="px-4 h-9 rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 text-[12px] font-semibold"
+                :class="activeCardDetail.isLiked
+                  ? 'bg-emerald-700 border-emerald-700 text-white'
+                  : 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'">
+                <ThumbsUp class="w-3.5 h-3.5" /> 点赞致敬（{{ activeCardDetail.likesCount }}）
+              </button>
               <button type="button" @click="isCardDetailOpen = false"
-                class="rounded-full text-white text-[13px] font-semibold tracking-wide shadow-sm hover:shadow-md transition-shadow cursor-pointer"
-                style="width:150px;height:44px;padding:0;background:#2563eb">知道了</button>
+                class="px-4 h-9 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+                关闭
+              </button>
             </div>
           </div>
         </div>
