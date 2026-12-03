@@ -20,6 +20,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
 const userStore = useUserStore();
 const iamStore = useIamStore();
 
@@ -242,9 +243,8 @@ function getRoleScopeTag(member: OrgMember): string {
       <!-- 品牌头 -->
       <div class="relative space-y-6">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-lg shadow-sm">
-            翼
-          </div>
+          <img :src="logoUrl" alt="翼声 Logo"
+            class="w-10 h-10 object-contain shrink-0 drop-shadow-md" />
           <div>
             <div class="text-base font-bold tracking-tight">翼声 Yisheng IAM</div>
             <div class="text-xs text-slate-400">企业统一身份认证与权限中心</div>

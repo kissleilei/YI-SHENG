@@ -22,6 +22,7 @@ const emit = defineEmits<{
 }>();
 
 const message = useMessage();
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
 const isCopied = ref(false);
 
 function handleCopyText() {
@@ -61,7 +62,7 @@ function handleDownloadPoster() {
         <!-- 顶部品牌字标 -->
         <div class="flex items-center justify-between border-b border-amber-200/60 pb-3 text-[11px] text-amber-800 font-mono">
           <div class="flex items-center gap-1.5 font-bold">
-            <span class="w-4 h-4 rounded bg-blue-600 text-white flex items-center justify-center text-[10px]">翼</span>
+            <img :src="logoUrl" alt="翼声" class="w-4 h-4 object-contain shrink-0" />
             <span>翼声 Yisheng · 同侪认可</span>
           </div>
           <span>PEER RECOGNITION</span>

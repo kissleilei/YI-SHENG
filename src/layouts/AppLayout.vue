@@ -53,6 +53,9 @@ onMounted(async () => {
   ]);
 });
 
+// 品牌 Logo（带 Vite base，兼容 GitHub Pages 子路径与内网根路径）
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
+
 // 左侧分组导航链接
 const navGroups = computed(() => [
   {
@@ -152,9 +155,8 @@ async function handleLogout() {
       <!-- 2.1 顶部品牌区 -->
       <div class="h-16 flex items-center justify-between px-5 border-b border-slate-100 shrink-0">
         <router-link to="/dashboard" class="flex items-center gap-3 group" @click="isMobileSidebarOpen = false">
-          <div class="w-9 h-9 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold shadow-sm shadow-blue-500/20 group-hover:bg-blue-700 transition-colors">
-            <span class="text-base tracking-wider">翼</span>
-          </div>
+          <img :src="logoUrl" alt="翼声 Logo"
+            class="w-9 h-9 object-contain shrink-0 drop-shadow-sm" />
           <div class="flex flex-col">
             <div class="flex items-center gap-1.5">
               <span class="text-base font-bold text-slate-900 tracking-tight">翼声</span>
