@@ -333,11 +333,14 @@ async function handleLogout() {
       <!-- 多级运营导航 -->
       <nav class="flex-1 overflow-y-auto px-2.5 py-4 space-y-4">
         <div v-for="group in navGroups" :key="group.groupTitle" class="space-y-1">
+          <!-- 一级分组标题：浅灰胶囊底 + 左侧蓝色竖条，与菜单项明显分层 -->
           <div
             v-if="!isSidebarCollapsed"
-            class="px-2.5 text-[11px] font-medium text-slate-400 tracking-wide mb-1"
+            class="flex items-center px-2.5 py-1.5 mb-2 rounded-md bg-slate-100/80 border-l-[3px] border-blue-500"
           >
-            {{ group.groupTitle }}
+            <span class="text-[10px] font-bold text-slate-500 tracking-[0.12em]">
+              {{ group.groupTitle }}
+            </span>
           </div>
           <div v-else class="border-t border-slate-100 mx-2 my-1" />
 
