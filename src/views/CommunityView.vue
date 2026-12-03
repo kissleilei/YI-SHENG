@@ -1039,8 +1039,8 @@ async function handlePublishPost() {
 
             <div class="mt-5 flex justify-center">
               <button type="button" @click="isCardDetailOpen = false"
-                class="w-[150px] h-[44px] shrink-0 rounded-full text-white text-sm font-semibold shadow-md shadow-blue-500/25 hover:shadow-lg transition-all cursor-pointer"
-                style="background: linear-gradient(100deg,#3b82f6,#2563eb)">知道了</button>
+                class="shrink-0 rounded-full text-white text-sm font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
+                style="width:150px;height:44px;padding:0;background:linear-gradient(100deg,#3b82f6,#2563eb)">知道了</button>
             </div>
           </div>
         </div>
