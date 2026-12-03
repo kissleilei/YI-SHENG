@@ -914,81 +914,77 @@ async function handlePublishPost() {
 
     </div>
 
-    <!-- 2.5 夸夸卡详情弹窗（居中大弹窗 + 背景弱化） -->
-    <NModal
-      v-model:show="isCardDetailOpen"
-      preset="card"
-      :bordered="false"
-      :closable="false"
-      style="width: 620px; max-width: 94vw;"
-      class="praise-detail-modal"
-    >
-      <div v-if="activeCardDetail" class="relative -m-5">
-        <!-- 顶部渐变头 -->
-        <div class="relative h-28 bg-gradient-to-r from-blue-100 via-indigo-100 to-sky-50 rounded-t-2xl overflow-hidden">
-          <div class="absolute -right-2 -top-3 text-6xl opacity-90 rotate-12 select-none">👍</div>
-          <button type="button" @click="isCardDetailOpen = false"
-            class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-10">
-            <X class="w-4 h-4" />
-          </button>
-        </div>
-
-        <div class="px-7 pb-7 -mt-6 relative">
-          <!-- 标签 -->
-          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 text-white text-[11px] font-semibold shadow-sm">
-            <Sparkles class="w-3.5 h-3.5 text-amber-200" />
-            夸夸卡 · 被夸啦
+    <!-- 2.5 夸夸卡详情弹窗（居中大弹窗 + 背景弱化，自绘 fixed 层完全可控） -->
+    <Teleport to="body">
+      <div
+        v-if="isCardDetailOpen && activeCardDetail"
+        class="fixed inset-0 z-[2000] flex items-center justify-center p-4"
+        @click.self="isCardDetailOpen = false"
+      >
+        <!-- 背景弱化 -->
+        <div class="absolute inset-0 bg-slate-900/55 backdrop-blur-[3px]" />
+        <!-- 弹窗主体 -->
+        <div class="relative w-full max-w-[620px] max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl">
+          <!-- 顶部渐变头 -->
+          <div class="relative h-28 bg-gradient-to-r from-blue-100 via-indigo-100 to-sky-50 rounded-t-2xl overflow-hidden">
+            <div class="absolute -right-2 -top-3 text-6xl opacity-90 rotate-12 select-none">👍</div>
+            <button type="button" @click="isCardDetailOpen = false"
+              class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-10">
+              <X class="w-4 h-4" />
+            </button>
           </div>
 
-          <!-- 致谢双方 -->
-          <div class="mt-5 flex items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-              <div class="flex items-center -space-x-3">
-                <NAvatar round size="large" :src="activeCardDetail.sender.avatar" class="border-2 border-white shadow-md" />
-                <NAvatar round size="large" :src="activeCardDetail.recipient.avatar" class="border-2 border-white shadow-md" />
-              </div>
-              <div>
-                <div class="text-base font-bold text-slate-900">
-                  {{ activeCardDetail.sender.name }} <span class="text-slate-500 font-medium px-1">致谢</span> {{ activeCardDetail.recipient.name }}
+          <div class="px-7 pb-7 -mt-6 relative">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 text-white text-[11px] font-semibold shadow-sm">
+              <Sparkles class="w-3.5 h-3.5 text-amber-200" />
+              夸夸卡 · 被夸啦
+            </div>
+
+            <div class="mt-5 flex items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <div class="flex items-center -space-x-3">
+                  <NAvatar round size="large" :src="activeCardDetail.sender.avatar" class="border-2 border-white shadow-md" />
+                  <NAvatar round size="large" :src="activeCardDetail.recipient.avatar" class="border-2 border-white shadow-md" />
                 </div>
-                <div class="text-xs text-slate-500 mt-0.5">{{ activeCardDetail.recipient.department }}</div>
+                <div>
+                  <div class="text-base font-bold text-slate-900">
+                    {{ activeCardDetail.sender.name }} <span class="text-slate-500 font-medium px-1">致谢</span> {{ activeCardDetail.recipient.name }}
+                  </div>
+                  <div class="text-xs text-slate-500 mt-0.5">{{ activeCardDetail.recipient.department }}</div>
+                </div>
+              </div>
+              <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ activeCardDetail.createdAt }}</span>
+            </div>
+
+            <div class="mt-6 relative rounded-2xl bg-slate-50 border border-slate-100 px-6 py-7">
+              <span class="absolute -top-2 left-4 text-5xl text-blue-300/70 font-serif leading-none select-none">“</span>
+              <p class="text-[15px] text-slate-700 leading-8 font-medium relative z-10">{{ activeCardDetail.message }}</p>
+              <span class="absolute -bottom-5 right-5 text-5xl text-blue-300/70 font-serif leading-none select-none">”</span>
+            </div>
+
+            <div class="mt-8 flex items-center justify-between gap-4 pt-5 border-t border-slate-100">
+              <span class="inline-flex items-center gap-1.5 font-bold text-amber-600">
+                <Coins class="w-4 h-4" />
+                心意赠礼：+{{ activeCardDetail.pointGift }} 积分
+              </span>
+              <div class="flex items-center gap-4">
+                <button type="button" @click="handleOpenShare(activeCardDetail)"
+                  class="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-blue-700 transition-colors cursor-pointer">
+                  <Share2 class="w-4 h-4" /> 分享
+                </button>
+                <span class="inline-flex items-center gap-1.5 text-sm text-rose-600">
+                  <Heart class="w-4 h-4 fill-rose-500" /> {{ activeCardDetail.likesCount }}
+                </span>
               </div>
             </div>
-            <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ activeCardDetail.createdAt }}</span>
-          </div>
 
-          <!-- 大引号留言 -->
-          <div class="mt-6 relative rounded-2xl bg-slate-50 border border-slate-100 px-6 py-7">
-            <span class="absolute -top-2 left-4 text-5xl text-blue-300/70 font-serif leading-none select-none">“</span>
-            <p class="text-[15px] text-slate-700 leading-8 font-medium relative z-10">
-              {{ activeCardDetail.message }}
-            </p>
-            <span class="absolute -bottom-5 right-5 text-5xl text-blue-300/70 font-serif leading-none select-none">”</span>
-          </div>
-
-          <!-- 底部操作栏 -->
-          <div class="mt-8 flex items-center justify-between gap-4 pt-5 border-t border-slate-100">
-            <span class="inline-flex items-center gap-1.5 font-bold text-amber-600">
-              <Coins class="w-4 h-4" />
-              心意赠礼：+{{ activeCardDetail.pointGift }} 积分
-            </span>
-            <div class="flex items-center gap-4">
-              <button type="button" @click="handleOpenShare(activeCardDetail)"
-                class="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-blue-700 transition-colors cursor-pointer">
-                <Share2 class="w-4 h-4" /> 分享
-              </button>
-              <span class="inline-flex items-center gap-1.5 text-sm text-rose-600">
-                <Heart class="w-4 h-4 fill-rose-500" /> {{ activeCardDetail.likesCount }}
-              </span>
+            <div class="mt-6 flex justify-center">
+              <NButton type="primary" round @click="isCardDetailOpen = false" class="px-8">知道了</NButton>
             </div>
-          </div>
-
-          <div class="mt-6 flex justify-center">
-            <NButton type="primary" round @click="isCardDetailOpen = false" class="px-8">知道了</NButton>
           </div>
         </div>
       </div>
-    </NModal>
+    </Teleport>
 
     <!-- 3. 发送文化感谢卡 Modal -->
     <PraiseCardModal
