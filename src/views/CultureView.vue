@@ -29,6 +29,7 @@ import { PERSON_AVATARS } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
 import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const message = useMessage();
 const userStore = useUserStore();
@@ -139,17 +140,19 @@ const newcomerGuides = computed(() => {
 });
 
 const morningTaskStatus = computed(() => {
-  return growthStore.tasks.find(t => t.id === 'tsk_01')?.status || 'TODO';
+  return findTaskByTrigger(growthStore.tasks, 'READ')?.status || 'TODO';
 });
 
 async function openArticle(art: any) {
   activeArticle.value = art;
   isDrawerOpen.value = true;
-  await growthStore.markTaskClaimable('tsk_01');
+  const t = findTaskByTrigger(growthStore.tasks, 'READ');
+  if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id);
 }
 
 async function handleCompleteMorningRead() {
-  await growthStore.markTaskClaimable('tsk_01');
+  const t = findTaskByTrigger(growthStore.tasks, 'READ');
+  if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id);
   message.success('已完成「每日阅读企业文化早报/故事」打卡，可前往任务中心领取奖励！');
 }
 

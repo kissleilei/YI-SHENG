@@ -37,6 +37,7 @@ import LetterOpenModal from '@/components/common/LetterOpenModal.vue';
 import PraiseShareModal from '@/components/common/PraiseShareModal.vue';
 import type { PraiseCard } from '@/types';
 import { getAvatarForName } from '@/utils/avatars';
+import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const route = useRoute();
 const message = useMessage();
@@ -93,7 +94,8 @@ function handleLetterModalVisibleChange(val: boolean) {
 
 async function handlePraiseSuccess() {
   await Promise.all([feedStore.loadPraiseCards(), messageStore.loadNotices()]);
-  await growthStore.markTaskClaimable('tsk_02');
+  const t = findTaskByTrigger(growthStore.tasks, 'PRAISE');
+  if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id);
 }
 
 // 发动态表单状态（频道 + 正文末尾 #标签自动识别 + 本地图片上传）

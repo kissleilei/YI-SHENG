@@ -41,6 +41,7 @@ import {
   TrendingUp,
   Trophy
 } from 'lucide-vue-next';
+import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const router = useRouter();
 const route = useRoute();
@@ -271,9 +272,9 @@ async function handleGoTask(task: { title: string }) {
 
 async function onPraiseSuccess() {
   await Promise.all([feedStore.loadPraiseCards(), messageStore.loadNotices()]);
-  const targetTask = growthStore.tasks.find(t => t.id === 'tsk_02');
-  if (targetTask && targetTask.status === 'TODO') {
-    await growthStore.markTaskClaimable('tsk_02');
+  const targetTask = findTaskByTrigger(growthStore.tasks, 'PRAISE');
+  if (targetTask && targetTask.status !== 'DONE') {
+    await growthStore.markTaskClaimable(targetTask.id);
     message.success('太棒了！已达成「在夸夸墙向1位同事致谢」任务，请点击领取奖励！');
   }
 }

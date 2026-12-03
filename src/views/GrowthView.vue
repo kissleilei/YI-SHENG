@@ -35,6 +35,7 @@ import {
   Gift,
   Eye
 } from 'lucide-vue-next';
+import { findTaskByTrigger } from '@/utils/taskUtils';
 
 interface CultureBadgeItem {
   id: string;
@@ -349,7 +350,7 @@ function handleGoTask(task: Task) {
 async function onPraiseSuccess() {
   await Promise.all([
     feedStore.loadPraiseCards(),
-    growthStore.markTaskClaimable('tsk_02'),
+    (async () => { const t = findTaskByTrigger(growthStore.tasks, 'PRAISE'); if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id); })(),
     messageStore.loadNotices()
   ]);
   message.success('已致谢同事！任务「在夸夸墙向1位同事致谢」已可领取奖励');
