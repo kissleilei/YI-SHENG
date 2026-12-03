@@ -26,7 +26,8 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 1,
     target: 1,
     status: 'CLAIMABLE',
-    icon: 'BookOpen'
+    icon: 'BookOpen',
+    trigger: 'READ'
   },
   {
     id: 'tsk_02',
@@ -38,7 +39,8 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 0,
     target: 1,
     status: 'TODO',
-    icon: 'HeartHandshake'
+    icon: 'HeartHandshake',
+    trigger: 'PRAISE'
   },
   {
     id: 'tsk_03',
@@ -50,7 +52,8 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 0,
     target: 1,
     status: 'TODO',
-    icon: 'MessageSquarePlus'
+    icon: 'MessageSquarePlus',
+    trigger: 'POST'
   },
   {
     id: 'tsk_04',
@@ -62,7 +65,8 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 1,
     target: 1,
     status: 'DONE',
-    icon: 'CalendarCheck'
+    icon: 'CalendarCheck',
+    trigger: 'ACTIVITY'
   },
   {
     id: 'tsk_05',
@@ -74,7 +78,8 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 42,
     target: 50,
     status: 'DOING',
-    icon: 'Award'
+    icon: 'Award',
+    trigger: 'RECEIVE_PRAISE'
   }
 ];
 

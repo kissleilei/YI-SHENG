@@ -445,6 +445,22 @@ function getTasksFor(uid: string): Task[] {
   return getStored<Task[]>(userKey('tasks', uid), seed.tasks);
 }
 
+/** 通用任务推进：行为发生时按 trigger 匹配任务并推进（不再写死任务ID）
+ * @param value 可选进度值（如收到感谢次数），不传则直接置满
+ */
+function advanceTasksByTrigger(tasks: Task[], trigger: string, value?: number): void {
+  for (const task of tasks) {
+    if (task.trigger !== trigger || task.status === 'DONE') continue;
+    if (value !== undefined) {
+      task.progress = Math.min(task.target, value);
+      if (task.progress >= task.target) task.status = 'CLAIMABLE';
+    } else {
+      task.progress = task.target;
+      task.status = 'CLAIMABLE';
+    }
+  }
+}
+
 function getGrowthRecordsFor(uid: string): GrowthRecord[] {
   const seed = getSeedForUser(uid);
   return getStored<GrowthRecord[]>(userKey('growth_records', uid), seed.growthRecords);
@@ -765,11 +781,7 @@ export const cultureApi = {
     point.balance += gainedPoints;
     point.totalEarned += gainedPoints;
 
-    const postTask = tasks.find(t => t.id === 'tsk_03');
-    if (postTask && postTask.status !== 'DONE') {
-      postTask.progress = postTask.target;
-      postTask.status = 'CLAIMABLE';
-    }
+    advanceTasksByTrigger(tasks, 'POST');
 
     flows.unshift({
       id: `flow_${Date.now()}`,
@@ -1041,11 +1053,7 @@ export const cultureApi = {
       createdAt: '刚刚'
     });
 
-    const praiseTask = senderTasks.find(t => t.id === 'tsk_02');
-    if (praiseTask && praiseTask.status !== 'DONE') {
-      praiseTask.progress = praiseTask.target;
-      praiseTask.status = 'CLAIMABLE';
-    }
+    advanceTasksByTrigger(senderTasks, 'PRAISE');
 
     setStored(SHARED_KEYS.PRAISES, praises);
     setStored(userKey('profile', senderId), senderProfile);
@@ -1074,13 +1082,7 @@ export const cultureApi = {
         createdAt: '刚刚'
       });
 
-      const recAchieveTask = recTasks.find(t => t.id === 'tsk_05');
-      if (recAchieveTask && recAchieveTask.status !== 'DONE') {
-        recAchieveTask.progress = Math.min(recAchieveTask.target, recProfile.praiseCount);
-        if (recAchieveTask.progress >= recAchieveTask.target) {
-          recAchieveTask.status = 'CLAIMABLE';
-        }
-      }
+      advanceTasksByTrigger(recTasks, 'RECEIVE_PRAISE', recProfile.praiseCount);
 
       setStored(userKey('profile', recId), recProfile);
       setStored(userKey('point', recId), recPoint);
@@ -1268,10 +1270,8 @@ export const cultureApi = {
     setStored(userKey('user_activities', uid), userStateMap);
 
     const tasks = getTasksFor(uid);
-    const actTask = tasks.find(t => t.id === 'tsk_04');
-    if (!isFull && actTask && actTask.status !== 'DONE') {
-      actTask.progress = actTask.target;
-      actTask.status = 'CLAIMABLE';
+    if (!isFull) {
+      advanceTasksByTrigger(tasks, 'ACTIVITY');
       setStored(userKey('tasks', uid), tasks);
     }
 
@@ -1402,11 +1402,7 @@ export const cultureApi = {
       });
     }
 
-    const actTask = tasks.find(t => t.id === 'tsk_04');
-    if (actTask && actTask.status !== 'DONE') {
-      actTask.progress = actTask.target;
-      actTask.status = 'CLAIMABLE';
-    }
+    advanceTasksByTrigger(tasks, 'ACTIVITY');
 
     setStored(userKey('growth', uid), growth);
     setStored(userKey('point', uid), point);
