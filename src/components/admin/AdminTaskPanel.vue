@@ -127,7 +127,7 @@ function handleReset() {
     <!-- 任务卡片列表 -->
     <div class="space-y-4">
       <div v-for="(task, index) in tasks" :key="task.id"
-        class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
+        class="bg-white rounded-xl border border-slate-200 shadow-xs"
         :class="typeStyle[task.type]?.bar || 'border-l-4 border-l-slate-300'">
         <!-- 卡片头 -->
         <div class="px-4 py-3 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between">
@@ -195,17 +195,17 @@ function handleReset() {
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div class="space-y-1">
                 <label class="text-[11px] font-semibold text-slate-500">触发条件（自动完成）</label>
-                <NSelect :value="task.trigger || 'NONE'" :options="triggerOptions" size="small"
+                <NSelect :to="false" :value="task.trigger || 'NONE'" :options="triggerOptions" size="small"
                   @update:value="(v: any) => updateField(index, 'trigger', v)" />
               </div>
               <div class="space-y-1">
                 <label class="text-[11px] font-semibold text-slate-500">任务类型</label>
-                <NSelect :value="task.type" :options="typeOptions" size="small"
+                <NSelect :to="false" :value="task.type" :options="typeOptions" size="small"
                   @update:value="(v: any) => updateField(index, 'type', v)" />
               </div>
               <div class="space-y-1">
                 <label class="text-[11px] font-semibold text-slate-500">图标</label>
-                <NSelect :value="task.icon" :options="iconOptions" size="small"
+                <NSelect :to="false" :value="task.icon" :options="iconOptions" size="small"
                   @update:value="(v: string) => updateField(index, 'icon', v)" />
               </div>
             </div>
@@ -221,7 +221,7 @@ function handleReset() {
         + 添加一条任务
       </button>
 
-      <div class="flex justify-end sticky bottom-4">
+      <div class="flex justify-end">
         <NButton type="primary" :loading="saving" @click="handleSave" class="shadow-lg">保存并同步前台</NButton>
       </div>
     </div>
