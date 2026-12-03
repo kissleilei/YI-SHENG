@@ -339,68 +339,7 @@ function getSeedForUser(uid: string): AccountSeedBundle {
     isCheckedInToday: false
   });
 
-  const tasks: Task[] = [
-    {
-      id: 'tsk_01',
-      title: '阅读今日企业文化早报',
-      description: '了解公司最新战略动向与各业务线价值观标杆案例',
-      type: 'DAILY',
-      expReward: 20,
-      pointReward: 10,
-      progress: 0,
-      target: 1,
-      status: 'TODO',
-      icon: 'BookOpen'
-    },
-    {
-      id: 'tsk_02',
-      title: '在夸夸墙向1位同事致谢',
-      description: '发现身边伙伴的闪光点，传递企业温度与同侪认可',
-      type: 'DAILY',
-      expReward: 50,
-      pointReward: 25,
-      progress: 0,
-      target: 1,
-      status: 'TODO',
-      icon: 'HeartHandshake'
-    },
-    {
-      id: 'tsk_03',
-      title: '在动态广场发表工作心得',
-      description: '在动态广场发表工作心得，并用 #极致创新 添加标签',
-      type: 'DAILY',
-      expReward: 30,
-      pointReward: 15,
-      progress: 0,
-      target: 1,
-      status: 'TODO',
-      icon: 'MessageSquarePlus'
-    },
-    {
-      id: 'tsk_04',
-      title: '本周报名参与任意1项文化活动',
-      description: '走出会位与跨部门伙伴面对面交流，激发跨界灵感',
-      type: 'WEEKLY',
-      expReward: 100,
-      pointReward: 50,
-      progress: preset.enrolledAct001 ? 1 : 0,
-      target: 1,
-      status: preset.enrolledAct001 ? 'DONE' : 'TODO',
-      icon: 'CalendarCheck'
-    },
-    {
-      id: 'tsk_05',
-      title: '累计获得同事赞誉感谢达 50 次',
-      description: '践行客户第一与坦诚合作，赢得同侪深度信赖',
-      type: 'ACHIEVEMENT',
-      expReward: 300,
-      pointReward: 150,
-      progress: Math.min(50, preset.praiseCount),
-      target: 50,
-      status: preset.praiseCount >= 50 ? 'CLAIMABLE' : 'DOING',
-      icon: 'Award'
-    }
-  ];
+  const tasks: Task[] = loadTaskTemplates().map(t => ({ ...t }));
 
   const userActivities: Record<string, UserActivityState> = {};
   if (preset.enrolledAct001) {
