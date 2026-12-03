@@ -430,15 +430,17 @@ function handleSaveAntiSpam() {
             class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer flex items-center gap-2"
             :class="activeQueue === qt.key
               ? 'bg-slate-900 border-slate-900 text-white'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+              : (queueCounts[qt.key] > 0
+                ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50')"
           >
             <span>{{ qt.label }}</span>
             <span
               v-if="queueCounts[qt.key] > 0 || activeQueue === qt.key"
               class="px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums"
-              :class="activeQueue === qt.key
-                ? (queueCounts[qt.key] > 0 ? 'bg-rose-500 text-white' : 'bg-slate-700 text-slate-200')
-                : 'bg-slate-100 text-slate-700'"
+              :class="queueCounts[qt.key] > 0
+                ? 'bg-rose-500 text-white'
+                : (activeQueue === qt.key ? 'bg-slate-700 text-slate-200' : 'bg-slate-100 text-slate-700')"
             >
               {{ queueCounts[qt.key] }}
             </span>
