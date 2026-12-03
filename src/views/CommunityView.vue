@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue';
-import { useRoute } from 'vue-router';
+import { ref, computed, onMounted, nextTick, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
   NTag,
@@ -25,7 +25,8 @@ import {
   X,
   Compass,
   Coins,
-  Share2
+  Share2,
+  Clock
 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useUserStore } from '@/stores/user';
@@ -42,6 +43,7 @@ import { getAvatarForName } from '@/utils/avatars';
 import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const route = useRoute();
+const router = useRouter();
 const message = useMessage();
 const feedStore = useFeedStore();
 const userStore = useUserStore();
@@ -395,6 +397,20 @@ function removeUploadedImage(idx: number) {
   uploadedImages.value.splice(idx, 1);
 }
 
+/** 页面内切换板块时同步 URL，保持与侧边栏高亮一致 */
+function switchTab(tab: 'feed' | 'praise') {
+  activeTab.value = tab;
+  router.push({ path: '/community', query: { tab } });
+}
+
+// 侧边栏「社区广场 / 夸夸墙」切换时 query.tab 变化，实时联动板块内容
+watch(
+  () => route.query.tab,
+  (tab) => {
+    activeTab.value = tab === 'praise' ? 'praise' : 'feed';
+  }
+);
+
 onMounted(() => {
   if (route.query.tab === 'praise') {
     activeTab.value = 'praise';
@@ -469,7 +485,7 @@ async function handlePublishPost() {
       <!-- 模式切换：动态广场 vs 夸夸墙 -->
       <div class="inline-flex p-1 bg-slate-100 rounded-lg shrink-0">
         <button
-          @click="activeTab = 'feed'"
+          @click="switchTab('feed')"
           class="flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer"
           :class="activeTab === 'feed' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
         >
@@ -477,7 +493,7 @@ async function handlePublishPost() {
           <span>动态广场 (Feed)</span>
         </button>
         <button
-          @click="activeTab = 'praise'"
+          @click="switchTab('praise')"
           class="flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer"
           :class="activeTab === 'praise' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'"
         >
@@ -914,72 +930,87 @@ async function handlePublishPost() {
 
     </div>
 
-    <!-- 2.5 夸夸卡详情弹窗（居中大弹窗 + 背景弱化，自绘 fixed 层完全可控） -->
+    <!-- 2.5 夸夸卡详情弹窗（1:1 复刻设计稿：波浪渐变头 + 3D点赞 + 大引号斜体） -->
     <Teleport to="body">
       <div
         v-if="isCardDetailOpen && activeCardDetail"
         class="fixed inset-0 z-[2000] flex items-center justify-center p-4"
         @click.self="isCardDetailOpen = false"
       >
-        <!-- 背景弱化 -->
-        <div class="absolute inset-0 bg-slate-900/55 backdrop-blur-[3px]" />
-        <!-- 弹窗主体 -->
-        <div class="relative w-full max-w-[620px] max-h-[92vh] overflow-y-auto bg-white rounded-2xl shadow-2xl">
-          <!-- 顶部渐变头 -->
-          <div class="relative h-28 bg-gradient-to-r from-blue-100 via-indigo-100 to-sky-50 rounded-t-2xl overflow-hidden">
-            <div class="absolute -right-2 -top-3 text-6xl opacity-90 rotate-12 select-none">👍</div>
-            <button type="button" @click="isCardDetailOpen = false"
-              class="absolute top-3 right-3 w-7 h-7 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-10">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
+        <div class="absolute inset-0 bg-slate-800/45 backdrop-blur-[2px]" />
 
-          <div class="px-7 pb-7 -mt-6 relative">
-            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 text-white text-[11px] font-semibold shadow-sm">
+        <div class="relative w-full max-w-[660px] max-h-[92vh] overflow-y-auto rounded-[28px] bg-white shadow-[0_24px_80px_rgba(15,23,42,0.28)]">
+          <!-- 渐变头：波浪纹理 + 3D 大拇指 -->
+          <div class="relative h-[150px] overflow-hidden rounded-t-[28px]"
+            style="background: linear-gradient(115deg, #e8f1ff 0%, #dbe8ff 45%, #eef4ff 100%)">
+            <!-- 波浪装饰 -->
+            <svg class="absolute top-0 right-0 w-[68%] h-full opacity-70" viewBox="0 0 400 150" preserveAspectRatio="none">
+              <path d="M0,110 C90,60 160,120 250,70 C320,32 370,60 400,40 L400,0 L0,0 Z" fill="#ffffff" opacity="0.45" />
+              <path d="M0,130 C100,90 180,140 270,95 C340,60 380,85 400,70 L400,0 L0,0 Z" fill="#c7dcff" opacity="0.35" />
+            </svg>
+            <!-- 3D 大拇指 -->
+            <div class="absolute right-14 top-5 text-[64px] leading-none select-none"
+              style="filter: drop-shadow(0 6px 8px rgba(37,99,235,0.28)); transform: rotate(10deg)">👍</div>
+            <button type="button" @click="isCardDetailOpen = false"
+              class="absolute top-5 right-4 w-8 h-8 rounded-full hover:bg-white/70 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-10">
+              <X class="w-5 h-5" />
+            </button>
+            <!-- 标签嵌在渐变头内 -->
+            <div class="absolute left-7 bottom-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-600 text-white text-[12px] font-semibold shadow-md">
               <Sparkles class="w-3.5 h-3.5 text-amber-200" />
               夸夸卡 · 被夸啦
             </div>
+          </div>
 
-            <div class="mt-5 flex items-center justify-between gap-4">
+          <div class="px-7 pb-7 pt-5">
+            <!-- 致谢双方 -->
+            <div class="flex items-center justify-between gap-4">
               <div class="flex items-center gap-3">
-                <div class="flex items-center -space-x-3">
-                  <NAvatar round size="large" :src="activeCardDetail.sender.avatar" class="border-2 border-white shadow-md" />
-                  <NAvatar round size="large" :src="activeCardDetail.recipient.avatar" class="border-2 border-white shadow-md" />
+                <div class="flex items-center -space-x-2.5">
+                  <div class="w-11 h-11 rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-600 border-2 border-white shadow flex items-center justify-center text-white text-[10px] font-bold">被夸</div>
+                  <div class="w-11 h-11 rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 border-2 border-white shadow flex items-center justify-center text-white text-[10px] font-bold">语澄</div>
                 </div>
                 <div>
-                  <div class="text-base font-bold text-slate-900">
+                  <div class="text-[17px] font-bold text-slate-900 tracking-tight">
                     {{ activeCardDetail.sender.name }} <span class="text-slate-500 font-medium px-1">致谢</span> {{ activeCardDetail.recipient.name }}
                   </div>
                   <div class="text-xs text-slate-500 mt-0.5">{{ activeCardDetail.recipient.department }}</div>
                 </div>
               </div>
-              <span class="text-[11px] text-slate-400 whitespace-nowrap">{{ activeCardDetail.createdAt }}</span>
+              <span class="inline-flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap">
+                <Clock class="w-3.5 h-3.5" /> {{ activeCardDetail.createdAt }}
+              </span>
             </div>
 
-            <div class="mt-6 relative rounded-2xl bg-slate-50 border border-slate-100 px-6 py-7">
-              <span class="absolute -top-2 left-4 text-5xl text-blue-300/70 font-serif leading-none select-none">“</span>
-              <p class="text-[15px] text-slate-700 leading-8 font-medium relative z-10">{{ activeCardDetail.message }}</p>
-              <span class="absolute -bottom-5 right-5 text-5xl text-blue-300/70 font-serif leading-none select-none">”</span>
+            <!-- 大引号 + 斜体留言 -->
+            <div class="mt-6 relative rounded-2xl bg-slate-50/90 border border-slate-100 px-6 py-8">
+              <span class="absolute -top-1 left-4 text-[56px] text-blue-300/60 font-serif leading-none select-none">“</span>
+              <p class="text-[15px] text-slate-700 leading-8 font-medium italic relative z-10">
+                {{ activeCardDetail.message }}
+              </p>
+              <span class="absolute -bottom-3 right-5 text-[56px] text-blue-300/60 font-serif leading-none select-none">”</span>
             </div>
 
-            <div class="mt-8 flex items-center justify-between gap-4 pt-5 border-t border-slate-100">
-              <span class="inline-flex items-center gap-1.5 font-bold text-amber-600">
-                <Coins class="w-4 h-4" />
-                心意赠礼：+{{ activeCardDetail.pointGift }} 积分
+            <!-- 底部操作栏 -->
+            <div class="mt-7 flex items-center justify-between gap-4 pt-5 border-t border-slate-100">
+              <span class="inline-flex items-center gap-1.5 font-bold text-amber-600 text-sm">
+                <Coins class="w-5 h-5" />
+                心意赠礼： +{{ activeCardDetail.pointGift }} 积分
               </span>
               <div class="flex items-center gap-4">
                 <button type="button" @click="handleOpenShare(activeCardDetail)"
                   class="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-blue-700 transition-colors cursor-pointer">
                   <Share2 class="w-4 h-4" /> 分享
                 </button>
-                <span class="inline-flex items-center gap-1.5 text-sm text-rose-600">
+                <span class="w-px h-4 bg-slate-200" />
+                <span class="inline-flex items-center gap-1.5 text-sm text-rose-600 font-semibold">
                   <Heart class="w-4 h-4 fill-rose-500" /> {{ activeCardDetail.likesCount }}
                 </span>
               </div>
             </div>
 
             <div class="mt-6 flex justify-center">
-              <NButton type="primary" round @click="isCardDetailOpen = false" class="px-8">知道了</NButton>
+              <NButton type="primary" round @click="isCardDetailOpen = false" class="px-10 h-11 text-sm font-semibold">知道了</NButton>
             </div>
           </div>
         </div>
