@@ -20,6 +20,7 @@ import {
   INITIAL_NOTICES,
   LEVEL_PRIVILEGES
 } from '@/mock/data';
+import { loadTaskTemplates } from '@/data/taskTemplates';
 import { ORG_MEMBERS } from '@/data/iamCatalog';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
@@ -211,7 +212,7 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       growth: cloneData(INITIAL_GROWTH),
       point: cloneData(INITIAL_POINT),
       flows: cloneData(INITIAL_POINT_FLOWS),
-      tasks: cloneData(INITIAL_TASKS),
+      tasks: loadTaskTemplates().map(t => ({ ...t })),
       orders: cloneData(INITIAL_ORDERS),
       coupons: cloneData(INITIAL_COUPONS),
       wishlist: 'item_03',

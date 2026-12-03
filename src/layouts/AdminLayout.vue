@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   FileStack,
   FileText,
+  ListChecks,
   ShieldAlert,
   Users,
   Megaphone,
@@ -107,6 +108,7 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
     items: [
       { key: 'content', label: '内容与话题管理', path: '/admin/content', icon: FileStack, permission: 'community:moderate' },
       { key: 'culture', label: '企业文化内容管理', path: '/admin/culture', icon: FileText, permission: 'system:config' },
+      { key: 'tasks', label: '成长任务管理', path: '/admin/tasks', icon: ListChecks, permission: 'activity:publish' },
       {
         key: 'moderation',
         label: '安全风控审核台',
