@@ -11,6 +11,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'share', card: PraiseCard): void;
+  (e: 'open', card: PraiseCard): void;
 }>();
 
 const feedStore = useFeedStore();
@@ -28,7 +29,7 @@ async function handleToggleLike() {
 
 <template>
   <div 
-    class="rounded-xl border p-4 shadow-xs transition-all relative overflow-hidden flex flex-col justify-between space-y-3 group hover:shadow-md"
+    class="rounded-xl border p-4 shadow-xs transition-all relative overflow-hidden flex flex-col justify-between space-y-3 group hover:shadow-md cursor-pointer" @click="emit('open', card)"
     :class="getCardThemeClass(card.cardTheme)"
   >
     <!-- 装饰性信笺底纹印章 -->
@@ -77,7 +78,7 @@ async function handleToggleLike() {
           class="no-ring-btn"
           size="tiny"
           quaternary
-          @click="emit('share', card)"
+          @click.stop="emit('share', card)"
           title="生成企业微信/飞书分享卡片"
         >
           <template #icon><Share2 class="w-3 h-3" /></template>
@@ -89,7 +90,7 @@ async function handleToggleLike() {
           size="tiny"
           quaternary
           :type="card.isLiked ? 'error' : 'default'"
-          @click="handleToggleLike"
+          @click.stop="handleToggleLike"
         >
           <template #icon>
             <Heart class="w-3 h-3" :class="card.isLiked ? 'fill-rose-500' : ''" />
