@@ -947,100 +947,94 @@ async function handlePublishPost() {
 
     </div>
 
-    <!-- 2.5 夸夸卡详情弹窗（UI精修：蓝白科技感 / 正文独立滚动 / 交互完整） -->
+    <!-- 2.5 夸夸卡详情弹窗（致谢信笺：真实头像 / 大留白正文 / 轻量化底部） -->
     <Teleport to="body">
       <div
         v-if="isCardDetailOpen && activeCardDetail"
         class="fixed inset-0 z-[2000] flex items-center justify-center p-4"
         @click.self="isCardDetailOpen = false"
       >
-        <!-- 蓝灰半透明遮罩 + 轻微模糊 -->
-        <div class="absolute inset-0 bg-slate-700/45 backdrop-blur-[3px]" @click="isCardDetailOpen = false" />
+        <div class="absolute inset-0 bg-slate-900/25 backdrop-blur-[6px]" @click="isCardDetailOpen = false" />
 
-        <div class="relative z-10 w-full max-w-[820px] max-h-[92vh] flex flex-col overflow-hidden rounded-3xl bg-white shadow-[0_20px_70px_rgba(30,58,138,0.22)]">
-          <!-- 顶部渐变头：压缩至约120px -->
-          <div class="relative h-[120px] shrink-0 overflow-hidden rounded-t-3xl"
-            style="background: linear-gradient(115deg, #eaf2ff 0%, #dbe8ff 50%, #f0f5ff 100%)">
-            <svg class="absolute top-0 right-0 w-[60%] h-full opacity-60" viewBox="0 0 400 120" preserveAspectRatio="none">
-              <path d="M0,85 C90,45 160,95 250,55 C320,25 370,50 400,32 L400,0 L0,0 Z" fill="#ffffff" opacity="0.5" />
-              <path d="M0,105 C100,70 180,115 270,75 C340,48 380,70 400,58 L400,0 L0,0 Z" fill="#c7dcff" opacity="0.35" />
-            </svg>
-            <!-- 蓝色立体 3D 点赞装饰 -->
-            <div class="absolute right-[72px] top-4 w-14 h-14 rounded-2xl flex items-center justify-center text-[34px] leading-none select-none shadow-[0_8px_16px_rgba(37,99,235,0.28)]"
-              style="background: linear-gradient(140deg,#60a5fa,#2563eb); transform: rotate(8deg)">👍</div>
+        <div class="relative z-10 w-full max-w-[640px] max-h-[90vh] flex flex-col overflow-hidden rounded-[22px] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04),0_24px_64px_rgba(15,23,42,0.16)]">
+          <!-- 细蓝顶线 -->
+          <div class="h-1 shrink-0 bg-gradient-to-r from-blue-600 via-indigo-500 to-sky-400" />
+
+          <!-- 头部：小徽章 + 关闭 -->
+          <div class="shrink-0 flex items-center justify-between px-7 pt-5 pb-2">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.14em] text-blue-600 uppercase">
+              <Sparkles class="w-3.5 h-3.5" />
+              Gratitude Note
+            </span>
             <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
-              class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/70 hover:bg-white flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer z-10">
-              <X class="w-4 h-4" />
+              class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer">
+              <X class="w-[18px] h-[18px]" />
             </button>
-            <!-- 标签：更精致 -->
-            <div class="absolute left-7 bottom-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/95 text-white text-[11px] font-semibold tracking-wide shadow-sm">
-              <Sparkles class="w-3.5 h-3.5 text-amber-200" />
-              夸夸卡 · 被夸啦
-            </div>
           </div>
 
-          <!-- 人物信息区（固定） -->
-          <div class="shrink-0 px-8 pt-5 pb-4">
-            <div class="flex items-center justify-between gap-4">
-              <div class="flex items-center gap-3.5">
-                <div class="flex items-center -space-x-3">
-                  <div class="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-fuchsia-500 to-purple-600 border-[3px] border-white shadow-md flex items-center justify-center text-white text-[11px] font-bold">被夸</div>
-                  <div class="w-[52px] h-[52px] rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 border-[3px] border-white shadow-md flex items-center justify-center text-white text-[11px] font-bold">语澄</div>
-                </div>
-                <div>
-                  <div class="text-[18px] tracking-tight">
-                    <span class="font-medium text-slate-600">{{ activeCardDetail.sender.name }}</span>
-                    <span class="text-slate-400 text-sm px-1.5">致谢</span>
-                    <span class="font-extrabold text-slate-900">{{ activeCardDetail.recipient.name }}</span>
-                  </div>
-                  <div class="text-xs text-slate-400 mt-1">{{ activeCardDetail.recipient.department }}</div>
-                </div>
+          <!-- 人物：真实头像重叠 + 致谢文案 -->
+          <div class="shrink-0 px-8 pt-3 pb-5 flex items-center gap-4">
+            <div class="flex items-center -space-x-4">
+              <img :src="activeCardDetail.sender.avatar" :alt="activeCardDetail.sender.name"
+                class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-[0_2px_10px_rgba(15,23,42,0.12)]" />
+              <img :src="activeCardDetail.recipient.avatar" :alt="activeCardDetail.recipient.name"
+                class="w-14 h-14 rounded-full object-cover border-[3px] border-white shadow-[0_2px_10px_rgba(15,23,42,0.12)]" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[17px] tracking-tight whitespace-nowrap">
+                <span class="font-medium text-slate-500">{{ activeCardDetail.sender.name }}</span>
+                <span class="text-slate-300 px-1.5">致谢</span>
+                <span class="font-bold text-slate-900">{{ activeCardDetail.recipient.name }}</span>
               </div>
-              <span class="inline-flex items-center gap-1 text-[11px] text-slate-400 whitespace-nowrap self-start pt-1">
-                <Clock class="w-3.5 h-3.5" /> {{ activeCardDetail.createdAt }}
-              </span>
+              <div class="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                <span>{{ activeCardDetail.recipient.department }}</span>
+                <span class="w-0.5 h-0.5 rounded-full bg-slate-300" />
+                <span>{{ activeCardDetail.createdAt }}</span>
+              </div>
             </div>
           </div>
 
-          <!-- 正文区：极浅蓝灰背景，长文本独立滚动，不截断 -->
-          <div class="flex-1 min-h-0 px-8">
-            <div class="relative rounded-2xl bg-[#f5f8ff] border border-slate-100/90 px-8 py-9 max-h-[42vh] overflow-y-auto">
-              <span class="absolute top-0 left-5 text-[64px] text-blue-300/45 font-serif leading-none select-none">“</span>
-              <p class="relative z-10 text-[17px] leading-[1.8] text-slate-700 font-medium italic whitespace-pre-wrap break-words">
+          <!-- 正文：绝对主角，大留白 + 引号水印，长文仅此处滚动 -->
+          <div class="flex-1 min-h-0 px-8 pb-2">
+            <div class="relative h-full min-h-[150px] max-h-[40vh] overflow-y-auto px-8 py-8 rounded-2xl bg-[#f8fafc]">
+              <span class="absolute top-3 left-5 text-[80px] leading-none text-blue-200/40 font-serif select-none pointer-events-none">“</span>
+              <p class="relative z-10 text-[18px] leading-[1.9] text-slate-700 font-normal whitespace-pre-wrap break-words tracking-[0.01em]">
                 {{ activeCardDetail.message }}
               </p>
-              <span class="absolute bottom-0 right-5 text-[64px] text-blue-300/45 font-serif leading-none select-none">”</span>
+              <span class="absolute bottom-[-10px] right-5 text-[80px] leading-none text-blue-200/40 font-serif select-none pointer-events-none">”</span>
             </div>
           </div>
 
-          <!-- 底部操作区（固定） -->
-          <div class="shrink-0 px-8 pt-5 pb-6 mt-5 border-t border-slate-100">
+          <!-- 底部操作 -->
+          <div class="shrink-0 px-8 pt-5 pb-6">
+            <div class="h-px bg-slate-100 mb-5" />
             <div class="flex items-center justify-between gap-4">
-              <span class="inline-flex items-baseline gap-1.5 text-amber-600">
-                <Coins class="w-5 h-5 self-center" />
-                <span class="text-xs font-medium">心意赠礼</span>
-                <span class="text-lg font-extrabold tabular-nums">+{{ activeCardDetail.pointGift }}</span>
-                <span class="text-xs font-medium">积分</span>
-              </span>
-              <div class="flex items-center gap-4">
+              <div class="inline-flex items-center gap-2">
+                <span class="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center">
+                  <Coins class="w-4 h-4 text-amber-600" />
+                </span>
+                <span class="text-[12px] text-slate-500">心意赠礼</span>
+                <span class="text-[17px] font-bold text-amber-600 tabular-nums">+{{ activeCardDetail.pointGift }}</span>
+              </div>
+              <div class="flex items-center gap-3">
                 <button type="button" @click="handleOpenShare(activeCardDetail)"
-                  class="inline-flex items-center gap-1.5 text-[13px] text-slate-500 hover:text-blue-700 transition-colors cursor-pointer">
-                  <Share2 class="w-[17px] h-[17px]" /> 分享
+                  class="inline-flex items-center gap-1.5 text-[13px] text-slate-500 hover:text-blue-600 transition-colors cursor-pointer">
+                  <Share2 class="w-4 h-4" /> 分享
                 </button>
                 <span class="w-px h-4 bg-slate-200" />
                 <button type="button" @click="toggleDetailLike"
                   class="inline-flex items-center gap-1.5 text-[13px] transition-colors cursor-pointer"
-                  :class="activeCardDetail.isLiked ? 'text-rose-600 font-semibold' : 'text-slate-500 hover:text-slate-700'">
-                  <Heart class="w-[17px] h-[17px]" :class="activeCardDetail.isLiked ? 'fill-rose-500 text-rose-500' : 'text-slate-400'" />
+                  :class="activeCardDetail.isLiked ? 'text-rose-600' : 'text-slate-500 hover:text-slate-700'">
+                  <Heart class="w-4 h-4" :class="activeCardDetail.isLiked ? 'fill-rose-500 text-rose-500' : 'text-slate-400'" />
                   <span class="tabular-nums">{{ activeCardDetail.likesCount }}</span>
                 </button>
               </div>
             </div>
 
-            <div class="mt-5 flex justify-center">
+            <div class="mt-6 flex justify-center">
               <button type="button" @click="isCardDetailOpen = false"
-                class="shrink-0 rounded-full text-white text-sm font-semibold shadow-md hover:shadow-lg transition-all cursor-pointer"
-                style="width:150px;height:44px;padding:0;background:linear-gradient(100deg,#3b82f6,#2563eb)">知道了</button>
+                class="rounded-full text-white text-[13px] font-semibold tracking-wide shadow-sm hover:shadow-md transition-shadow cursor-pointer"
+                style="width:150px;height:44px;padding:0;background:#2563eb">知道了</button>
             </div>
           </div>
         </div>
