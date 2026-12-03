@@ -57,6 +57,24 @@ onMounted(async () => {
 // 品牌 Logo（带 Vite base，兼容 GitHub Pages 子路径与内网根路径）
 const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
 
+/** 菜单高亮判断：path 单独比，query 逐项比（兼容部署子路径与带参菜单） */
+function isLinkActive(path: string): boolean {
+  const [basePath, queryString] = path.split('?');
+  if (route.path !== basePath) return false;
+  if (!queryString) return true;
+  const expected = new URLSearchParams(queryString);
+  return [...expected.entries()].every(([k, v]) => String(route.query[k] ?? '') === v);
+}
+
+/** 菜单高亮判断：path 单独比，query 逐项比（兼容部署子路径与带参菜单） */
+function isLinkActive(path: string): boolean {
+  const [basePath, queryString] = path.split('?');
+  if (route.path !== basePath) return false;
+  if (!queryString) return true;
+  const expected = new URLSearchParams(queryString);
+  return [...expected.entries()].every(([k, v]) => String(route.query[k] ?? '') === v);
+}
+
 // 左侧分组导航链接
 const navGroups = computed(() => [
   {
@@ -222,7 +240,7 @@ async function handleLogout() {
             @click="isMobileSidebarOpen = false"
             class="flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group"
             :class="[
-              !link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path
+              !link.external && isLinkActive(link.path)
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
             ]"
@@ -231,7 +249,7 @@ async function handleLogout() {
               <component
                 :is="link.icon"
                 class="w-4 h-4 transition-colors"
-                :class="!link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
+                :class="!link.external && isLinkActive(link.path) ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
               />
               <span>{{ link.name }}</span>
             </div>
@@ -240,7 +258,7 @@ async function handleLogout() {
               v-if="link.badge"
               class="text-[10px] px-1.5 py-0.2 rounded font-bold"
               :class="[
-                !link.external && link.path.includes('?') ? route.fullPath === link.path : route.path === link.path
+                !link.external && isLinkActive(link.path)
                   ? 'bg-white/20 text-white'
                   : link.badge === 'Hot'
                   ? 'bg-amber-100 text-amber-800'
