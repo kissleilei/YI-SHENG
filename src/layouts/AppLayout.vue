@@ -66,15 +66,6 @@ function isLinkActive(path: string): boolean {
   return [...expected.entries()].every(([k, v]) => String(route.query[k] ?? '') === v);
 }
 
-/** 菜单高亮判断：path 单独比，query 逐项比（兼容部署子路径与带参菜单） */
-function isLinkActive(path: string): boolean {
-  const [basePath, queryString] = path.split('?');
-  if (route.path !== basePath) return false;
-  if (!queryString) return true;
-  const expected = new URLSearchParams(queryString);
-  return [...expected.entries()].every(([k, v]) => String(route.query[k] ?? '') === v);
-}
-
 // 左侧分组导航链接
 const navGroups = computed(() => [
   {
