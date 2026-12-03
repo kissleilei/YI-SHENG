@@ -436,8 +436,8 @@ function handleSaveAntiSpam() {
             <span
               v-if="queueCounts[qt.key] > 0 || activeQueue === qt.key"
               class="px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums"
-              :class="activeQueue === qt.key
-                ? (queueCounts[qt.key] > 0 ? 'bg-rose-500 text-white' : 'bg-slate-700 text-slate-200')
+              :class="queueCounts[qt.key] > 0
+                ? 'bg-rose-500 text-white'
                 : 'bg-slate-100 text-slate-700'"
             >
               {{ queueCounts[qt.key] }}
