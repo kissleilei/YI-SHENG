@@ -139,9 +139,6 @@ const newcomerGuides = computed(() => {
   ];
 });
 
-const morningTaskStatus = computed(() => {
-  return findTaskByTrigger(growthStore.tasks, 'READ')?.status || 'TODO';
-});
 
 async function openArticle(art: any) {
   activeArticle.value = art;
@@ -150,11 +147,6 @@ async function openArticle(art: any) {
   if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id);
 }
 
-async function handleCompleteMorningRead() {
-  const t = findTaskByTrigger(growthStore.tasks, 'READ');
-  if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id);
-  message.success('已完成「每日阅读企业文化早报/故事」打卡，可前往任务中心领取奖励！');
-}
 
 function toggleLikeArticle() {
   if (!activeArticle.value) return;
@@ -372,16 +364,8 @@ function playVideo(video: any) {
           “{{ ceoArt.quote }}”
         </div>
         <p class="leading-relaxed">{{ ceoArt.body }}</p>
-        <div class="pt-2 flex items-center justify-between border-t border-slate-100">
+        <div class="pt-2 border-t border-slate-100">
           <span class="text-[11px] text-slate-500">发布日期：{{ ceoArt.date }} · {{ ceoArt.reads }} 次阅读</span>
-          <NButton
-            size="small"
-            :type="morningTaskStatus === 'TODO' ? 'primary' : 'success'"
-            :secondary="morningTaskStatus !== 'TODO'"
-            @click="handleCompleteMorningRead"
-          >
-            {{ morningTaskStatus === 'DONE' ? '今日文化阅读已领奖' : morningTaskStatus === 'CLAIMABLE' ? '已打卡·去领奖励' : '完成阅读打卡 (+20 EXP)' }}
-          </NButton>
         </div>
       </div>
     </div>
