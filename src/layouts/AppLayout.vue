@@ -78,6 +78,18 @@ const navGroups = computed(() => [
       { name: '消息中心', path: '/messages', icon: Bell, badge: messageStore.unreadCount ? `${messageStore.unreadCount}` : '' },
       { name: '个人档案', path: '/profile', icon: UserIcon, badge: '' }
     ]
+  },
+  {
+    title: '协同系统',
+    links: [
+      {
+        name: '奖惩公示平台',
+        path: 'https://kissleilei.github.io/HYNN-JCPT/?tab=publicity',
+        icon: ShieldCheck,
+        badge: '↗',
+        external: true
+      }
+    ]
   }
 ]);
 
@@ -196,14 +208,15 @@ async function handleLogout() {
               {{ group.title }}
             </span>
           </div>
-          <router-link
+          <component
+            :is="link.external ? 'a' : 'router-link'"
             v-for="link in group.links"
             :key="link.path"
-            :to="link.path"
+            v-bind="link.external ? { href: link.path, target: '_blank', rel: 'noopener noreferrer' } : { to: link.path }"
             @click="isMobileSidebarOpen = false"
             class="flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition-all group"
             :class="[
-              route.path === link.path
+              !link.external && route.path === link.path
                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
             ]"
@@ -212,7 +225,7 @@ async function handleLogout() {
               <component
                 :is="link.icon"
                 class="w-4 h-4 transition-colors"
-                :class="route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
+                :class="!link.external && route.path === link.path ? 'text-white' : 'text-slate-600 group-hover:text-blue-600'"
               />
               <span>{{ link.name }}</span>
             </div>
@@ -221,16 +234,18 @@ async function handleLogout() {
               v-if="link.badge"
               class="text-[10px] px-1.5 py-0.2 rounded font-bold"
               :class="[
-                route.path === link.path 
-                  ? 'bg-white/20 text-white' 
-                  : link.badge === 'Hot' 
-                  ? 'bg-amber-100 text-amber-800' 
+                !link.external && route.path === link.path
+                  ? 'bg-white/20 text-white'
+                  : link.badge === 'Hot'
+                  ? 'bg-amber-100 text-amber-800'
+                  : link.external
+                  ? 'text-slate-400'
                   : 'bg-indigo-100 text-indigo-800'
               ]"
             >
               {{ link.badge }}
             </span>
-          </router-link>
+          </component>
         </div>
       </nav>
 
