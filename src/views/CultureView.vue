@@ -221,12 +221,64 @@ function playVideo(video: any) {
       </div>
     </div>
 
-    <!-- 7 大分类导航 (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
+    <!-- 企业故事：高频更新，独立置顶模块 -->
+    <section class="space-y-4">
+      <div class="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-1 h-4 rounded-full bg-blue-600" />
+            企业故事 · 贡献者联盟
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">每一期，记录一位值得被看见的贡献者。点击封面阅读完整故事</p>
+        </div>
+        <span class="text-[11px] text-slate-400">共 {{ stories.length }} 篇</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div
+        v-for="story in stories"
+        :key="story.id"
+        class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between cursor-pointer group"
+        @click="openArticle(story)"
+      >
+        <div>
+          <div class="h-44 w-full overflow-hidden">
+            <img :src="resolveMedia(story.cover)" :alt="story.title" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+          </div>
+          <div class="p-4 space-y-2">
+            <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+              {{ story.title }}
+            </h3>
+            <p class="text-xs text-slate-600 leading-relaxed line-clamp-2">
+              {{ story.summary }}
+            </p>
+            <div class="flex items-center gap-3 text-[11px] text-slate-600 pt-1">
+              <span>{{ story.author }}</span>
+              <span>·</span>
+              <span>{{ story.date }}</span>
+              <span>·</span>
+              <span>{{ story.readTime }}阅读</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+          <span class="flex items-center gap-1">
+            <Eye class="w-3.5 h-3.5" />
+            <span>{{ story.reads }} 次浏览</span>
+          </span>
+          <NButton size="tiny" type="primary" secondary>
+            阅读全文
+          </NButton>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <!-- 6 大分类导航（企业故事已独立置顶） (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
     <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
       <button
         v-for="t in [
           { key: 'values', label: '企业价值观' },
-          { key: 'stories', label: '企业故事' },
           { key: 'milestones', label: '公司历程' },
           { key: 'ceo', label: 'CEO专栏' },
           { key: 'regulations', label: '企业制度' },
@@ -274,46 +326,6 @@ function playVideo(video: any) {
       </div>
     </div>
 
-    <!-- Tab 2: 企业故事 (支持阅读全文、点赞、收藏、分享) -->
-    <div v-else-if="activeTab === 'stories'" class="grid grid-cols-1 md:grid-cols-2 gap-5">
-      <div
-        v-for="story in stories"
-        :key="story.id"
-        class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between cursor-pointer group"
-        @click="openArticle(story)"
-      >
-        <div>
-          <div class="h-44 w-full overflow-hidden">
-            <img :src="resolveMedia(story.cover)" :alt="story.title" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-          </div>
-          <div class="p-4 space-y-2">
-            <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-              {{ story.title }}
-            </h3>
-            <p class="text-xs text-slate-600 leading-relaxed line-clamp-2">
-              {{ story.summary }}
-            </p>
-            <div class="flex items-center gap-3 text-[11px] text-slate-600 pt-1">
-              <span>{{ story.author }}</span>
-              <span>·</span>
-              <span>{{ story.date }}</span>
-              <span>·</span>
-              <span>{{ story.readTime }}阅读</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
-          <span class="flex items-center gap-1">
-            <Eye class="w-3.5 h-3.5" />
-            <span>{{ story.reads }} 次浏览</span>
-          </span>
-          <NButton size="tiny" type="primary" secondary>
-            阅读全文
-          </NButton>
-        </div>
-      </div>
-    </div>
 
     <!-- Tab 3: 公司历程时间轴 -->
     <div v-else-if="activeTab === 'milestones'" class="bg-white rounded-xl border border-slate-200 p-6 shadow-xs max-w-3xl">
