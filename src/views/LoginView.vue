@@ -15,6 +15,10 @@ import {
   Lock,
   CheckCircle2,
   UserCheck
+,
+  Layers,
+  HeartHandshake,
+  Award
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -225,7 +229,7 @@ function getRoleScopeTag(member: OrgMember): string {
 
 <template>
   <div class="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-slate-950 font-sans">
-    <!-- 左侧：企业统一身份认证与权限架构展板 -->
+    <!-- 左侧：翼声平台介绍（讲平台是什么，不讲认证技术） -->
     <aside class="lg:col-span-5 relative overflow-hidden bg-slate-950 text-white p-8 sm:p-10 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800/80">
       <svg
         aria-hidden="true"
@@ -246,55 +250,55 @@ function getRoleScopeTag(member: OrgMember): string {
           <img :src="logoUrl" alt="翼声 Logo"
             class="w-10 h-10 object-contain shrink-0 drop-shadow-md" />
           <div>
-            <div class="text-base font-bold tracking-tight">翼声 Yisheng IAM</div>
-            <div class="text-xs text-slate-400">企业统一身份认证与权限中心</div>
+            <div class="text-base font-bold tracking-tight">翼声 Yisheng</div>
+            <div class="text-xs text-slate-400">企业文化平台 · Culture OS</div>
           </div>
         </div>
 
         <div class="space-y-3 pt-2">
           <h1 class="text-2xl sm:text-3xl font-bold tracking-tight leading-snug text-white">
-            一次认证，安全连通<br />员工工作台与运营管理后台
+            看见文化，参与文化<br />让每一份认可都被记住
           </h1>
           <p class="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-md">
-            集成 OIDC 单点登录、企业级 RBAC 角色矩阵、ABAC 多维属性动态鉴权与集团统一组织架构目录，为企业文化社区提供零信任底座保障。
+            翼声是公司的企业文化平台——工作台、文化社区、夸夸墙、成长体系与运营后台，把文化从标语变成每天可参与的真实行动。
           </p>
         </div>
       </div>
 
-      <!-- 三大核心体系架构说明 -->
+      <!-- 平台三大模块 -->
       <div class="relative my-8 space-y-4">
         <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex items-start gap-3.5">
           <div class="w-9 h-9 rounded-lg bg-blue-500/15 border border-blue-400/20 text-blue-300 flex items-center justify-center shrink-0">
-            <Fingerprint class="w-4 h-4" />
+            <Layers class="w-4 h-4" />
           </div>
           <div>
-            <div class="text-xs font-bold text-white">统一身份认证 (SSO)</div>
+            <div class="text-xs font-bold text-white">员工工作台</div>
             <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              支持 OIDC 单点网关、移动工作台扫码及服务端加密口令登录，动态颁发签名会话凭证。
+              今日任务、文化签到、最新认可与活动报名，一天的文化生活从这里开始。
             </p>
           </div>
         </div>
 
         <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex items-start gap-3.5">
-          <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-400/20 text-emerald-300 flex items-center justify-center shrink-0">
-            <ShieldCheck class="w-4 h-4" />
+          <div class="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-400/20 text-rose-300 flex items-center justify-center shrink-0">
+            <HeartHandshake class="w-4 h-4" />
           </div>
           <div>
-            <div class="text-xs font-bold text-white">统一权限中心 (RBAC / ABAC)</div>
+            <div class="text-xs font-bold text-white">文化社区与夸夸墙</div>
             <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              基于角色权限码叠加账号密级（L1–L4）、用工编制、MFA 状态与网络区域进行细粒度放行。
+              分享工作心得，向同侪致谢，让价值观在日常互动里被看见、被传递。
             </p>
           </div>
         </div>
 
         <div class="p-4 rounded-xl bg-white/[0.04] border border-white/10 flex items-start gap-3.5">
           <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-400/20 text-amber-300 flex items-center justify-center shrink-0">
-            <Building2 class="w-4 h-4" />
+            <Award class="w-4 h-4" />
           </div>
           <div>
-            <div class="text-xs font-bold text-white">统一组织架构 (Unified Org)</div>
+            <div class="text-xs font-bold text-white">成长与认可体系</div>
             <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              实时关联集团部门树、成本中心与汇报路径，员工档案、活动与运营授权同源同步。
+              成长经验、心意积分、荣誉勋章与福利兑换，让每一次文化践行都有回响。
             </p>
           </div>
         </div>
@@ -302,7 +306,7 @@ function getRoleScopeTag(member: OrgMember): string {
 
       <!-- 底部协议标尺 -->
       <div class="relative pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-        <span>OIDC 1.0 · SAML 2.0 · Zero-Trust</span>
+        <span>文化 · 品牌 · 成长 · 认可</span>
         <span>租户域：yisheng-corp.com</span>
       </div>
     </aside>
