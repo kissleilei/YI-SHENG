@@ -396,7 +396,7 @@ function getRoleScopeTag(member: OrgMember): string {
             账号密码登录
           </NButton>
         </div>
-      </div>
+
       <!-- 调试模式登录（保留入口，演示用） -->
       <div class="pt-4 border-t border-slate-100 space-y-2.5">
         <div class="text-[11px] font-semibold text-slate-500">演示账号（可选）</div>
@@ -411,7 +411,7 @@ function getRoleScopeTag(member: OrgMember): string {
         </NButton>
         <p class="text-[10px] text-slate-400 text-center">使用所选演示账号直接进入，无需后端认证</p>
       </div>
-
+      </div>
     </main>
   </div>
 </template>
