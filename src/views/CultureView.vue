@@ -26,9 +26,9 @@ import { getStored, setStored } from '@/services/api';
 import { loadCultureContent } from '@/data/cultureContent';
 import { mediaUrl, loadAllMedia } from '@/services/mediaStore';
 import { PERSON_AVATARS } from '@/utils/avatars';
-import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
-import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
-import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
+import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
+import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const message = useMessage();
@@ -234,7 +234,7 @@ function playVideo(video: any) {
       >
         <div>
           <div class="h-44 w-full overflow-hidden">
-            <img :src="resolveMedia(story.cover)" :alt="story.title" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <img :src="resolveMedia(story.cover)" :alt="story.title" loading="lazy" decoding="async" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           </div>
           <div class="p-4 space-y-2">
             <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">

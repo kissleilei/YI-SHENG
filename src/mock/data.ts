@@ -23,14 +23,14 @@ import type {
   AuditLog,
   RoleInfo
 } from '@/types';
-import mechKeyboardImg from '@/assets/images/welfare_mech_keyboard_1795491227735.jpg';
-import coffeeTumblerImg from '@/assets/images/welfare_coffee_tumbler_1795491228885.jpg';
-import paidLeaveImg from '@/assets/images/welfare_paid_leave_1795491228974.jpg';
-import commutePackImg from '@/assets/images/welfare_commute_pack_1795491228985.jpg';
-import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
-import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
-import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.jpg';
-import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import mechKeyboardImg from '@/assets/images/welfare_mech_keyboard_1795491227735.webp';
+import coffeeTumblerImg from '@/assets/images/welfare_coffee_tumbler_1795491228885.webp';
+import paidLeaveImg from '@/assets/images/welfare_paid_leave_1795491228974.webp';
+import commutePackImg from '@/assets/images/welfare_commute_pack_1795491228985.webp';
+import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
+import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
+import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.webp';
+import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 import { PERSON_AVATARS } from '@/utils/avatars';
 
 // 内置角色清单

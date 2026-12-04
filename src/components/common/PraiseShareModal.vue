@@ -22,7 +22,7 @@ const emit = defineEmits<{
 }>();
 
 const message = useMessage();
-const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
 const isCopied = ref(false);
 
 function handleCopyText() {

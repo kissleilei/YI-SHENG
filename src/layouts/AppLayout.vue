@@ -55,7 +55,7 @@ onMounted(async () => {
 });
 
 // 品牌 Logo（带 Vite base，兼容 GitHub Pages 子路径与内网根路径）
-const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
 
 /** 菜单高亮判断：path 单独比，query 逐项比（兼容部署子路径与带参菜单） */
 function isLinkActive(path: string): boolean {

@@ -24,7 +24,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
-const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
+const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
 const userStore = useUserStore();
 const iamStore = useIamStore();
 

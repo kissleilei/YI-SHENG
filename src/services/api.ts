@@ -23,10 +23,10 @@ import {
 import { loadTaskTemplates } from '@/data/taskTemplates';
 import { ORG_MEMBERS } from '@/data/iamCatalog';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
-import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
-import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
-import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.jpg';
-import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
+import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
+import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.webp';
+import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 import type {
   User,
   GrowthAccount,

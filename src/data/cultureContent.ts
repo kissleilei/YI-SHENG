@@ -4,9 +4,9 @@
  * 这样前台 CultureView 与后台 AdminCulturePanel 共用同一数据源。
  */
 import { getStored, setStored } from '@/services/api';
-import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.jpg';
-import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
-import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
+import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
+import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
+import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 
 const STORAGE_KEY = 'yisheng_culture_content_v3';
 
