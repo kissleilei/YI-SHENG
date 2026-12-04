@@ -11,6 +11,31 @@ const PORT = Number(process.env.PORT || 3000);
 const SESSION_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
+// P0-1 修复（2026-12-04）：伪造 SSO 登录默认禁用，仅演示环境显式开启
+const ENABLE_FAKE_SSO = process.env.ENABLE_FAKE_SSO === 'true';
+
+// P1 修复（2026-12-04）：登录失败限速（同一账号+IP，5 次失败锁 15 分钟）
+interface LoginFailState { count: number; lockedUntil: number; }
+const loginFailStates = new Map<string, LoginFailState>();
+function loginFailKey(identifier: string, ip: string): string { return `${identifier.toLowerCase()}|${ip}`; }
+function isLoginLocked(key: string): boolean {
+  const st = loginFailStates.get(key);
+  if (!st) return false;
+  if (st.lockedUntil > Date.now()) return true;
+  if (st.lockedUntil && st.lockedUntil <= Date.now()) loginFailStates.delete(key);
+  return false;
+}
+function recordLoginFail(key: string): void {
+  const st = loginFailStates.get(key) || { count: 0, lockedUntil: 0 };
+  st.count += 1;
+  if (st.count >= 5) { st.lockedUntil = Date.now() + 15 * 60 * 1000; st.count = 0; }
+  loginFailStates.set(key, st);
+}
+function clearLoginFail(key: string): void { loginFailStates.delete(key); }
+function clientIp(req: express.Request): string {
+  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+}
+
 interface DirectoryIdentity {
   id: string;
   empNo: string;
@@ -188,7 +213,19 @@ interface TokenPayload {
   exp: number;
 }
 
-const revokedTokenIds = new Set<string>();
+// P1 修复（2026-12-04）：吊销列表落盘，重启后仍有效
+const REVOKED_FILE = path.resolve(__dirname, 'src/data/revokedTokens.json');
+function loadRevokedTokens(): Set<string> {
+  try {
+    const arr = JSON.parse(fs.readFileSync(REVOKED_FILE, 'utf8')) as string[];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch { return new Set(); }
+}
+function saveRevokedTokens(set: Set<string>): void {
+  try { fs.writeFileSync(REVOKED_FILE, JSON.stringify([...set], null, 2) + '\n', 'utf8'); }
+  catch { /* 写失败不影响内存态 */ }
+}
+const revokedTokenIds = loadRevokedTokens();
 
 /**
  * 钉钉 OAuth2 扫码登录（2026-12-01）。
@@ -469,6 +506,11 @@ async function startServer() {
   });
 
   app.post('/api/auth/sso-login', (req, res) => {
+    // P0-1：生产/内网正式环境禁用伪造登录，避免任意 identifier 冒充员工
+    if (!ENABLE_FAKE_SSO) {
+      res.status(403).json({ error: '演示 SSO 已禁用，请使用钉钉授权或管理员账号登录' });
+      return;
+    }
     const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
     const member = findMember(identifier);
     if (!member) {
@@ -477,13 +519,10 @@ async function startServer() {
     }
     const authMethod =
       req.body?.authMethod === 'QR_SCAN' ? 'QR_SCAN' : 'OIDC_SSO';
-    const networkZone =
-      req.body?.networkZone === 'VPN' || req.body?.networkZone === 'PUBLIC'
-        ? req.body.networkZone
-        : 'INTRANET';
-    const deviceTrust =
-      req.body?.deviceTrust === 'BYOD' ? 'BYOD' : 'TRUSTED_CORP';
-    const mfaVerified = Boolean(req.body?.mfaVerified);
+    // P0-1：网络区域与 MFA 由服务端判定，不接受客户端声明
+    const networkZone: 'INTRANET' | 'VPN' | 'PUBLIC' = 'INTRANET';
+    const deviceTrust: 'TRUSTED_CORP' | 'BYOD' = 'TRUSTED_CORP';
+    const mfaVerified = false;
     const providerName =
       authMethod === 'QR_SCAN'
         ? '企业移动工作台扫码认证'
@@ -502,13 +541,18 @@ async function startServer() {
   app.post('/api/auth/credential-login', (req, res) => {
     const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const failKey = loginFailKey(identifier, clientIp(req));
+    if (isLoginLocked(failKey)) {
+      res.status(429).json({ error: '登录失败次数过多，请 15 分钟后再试' });
+      return;
+    }
     // 优先：管理员账号库（一人一密，JSON 持久化）
     const admin = findAdminAccount(identifier);
     let member: DirectoryIdentity | undefined;
     if (admin) {
       const candidate = hashPasscode(passcode, admin.salt);
       if (!constantTimeEquals(candidate, admin.passwordHash)) {
-        res.status(401).json({ error: '账号或密码校验失败' });
+        recordLoginFail(failKey); res.status(401).json({ error: '账号或密码校验失败' });
         return;
       }
       member = adminToMember(admin);
@@ -519,7 +563,7 @@ async function startServer() {
       // 兼容：旧的全局企业安全口令（未建管理员账号时）
       member = findMember(identifier);
       if (!member) {
-        res.status(401).json({ error: '账号或密码校验失败' });
+        recordLoginFail(failKey); res.status(401).json({ error: '账号或密码校验失败' });
         return;
       }
       const envPasscode = process.env.SSO_ADMIN_PASSCODE?.trim();
@@ -534,7 +578,7 @@ async function startServer() {
         return;
       }
       if (!valid) {
-        res.status(401).json({ error: '账号或密码校验失败' });
+        recordLoginFail(failKey); res.status(401).json({ error: '账号或密码校验失败' });
         return;
       }
     }
@@ -545,6 +589,7 @@ async function startServer() {
         : 'INTRANET';
     const mfaVerified = Boolean(req.body?.mfaVerified);
 
+    clearLoginFail(failKey);
     const bundle = issueAuthBundle(member, {
       authMethod: 'CREDENTIAL',
       providerName: '统一身份安全凭证网关',
@@ -684,6 +729,7 @@ async function startServer() {
     const claims = token ? verifySessionToken(token) : null;
     if (claims?.jti) {
       revokedTokenIds.add(claims.jti);
+      saveRevokedTokens(revokedTokenIds);
     }
     res.json({ success: true });
   });

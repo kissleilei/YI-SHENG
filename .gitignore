@@ -13,3 +13,4 @@ backups/
 # 真实人员数据不入库
 src/data/directory.json
 src/data/adminAccounts.json
+src/data/revokedTokens.json
