@@ -250,6 +250,49 @@ function hashPasscode(passcode: string, saltHex: string): string {
   return crypto.scryptSync(passcode, Buffer.from(saltHex, 'hex'), 64).toString('hex');
 }
 
+// ===== 管理员账号库（JSON 持久化，密码 scrypt 加盐哈希，不存明文） =====
+const ADMIN_ACCOUNTS_FILE = path.resolve(__dirname, 'src/data/adminAccounts.json');
+
+interface AdminAccount {
+  id: string;
+  username: string;
+  displayName: string;
+  employeeNo: string;
+  salt: string;
+  passwordHash: string;
+  role: string;
+  enabled: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+  passwordChangedAt: string | null;
+}
+interface AdminAccountStore { version: number; accounts: AdminAccount[]; }
+
+function loadAdminAccounts(): AdminAccountStore {
+  try {
+    const data = JSON.parse(fs.readFileSync(ADMIN_ACCOUNTS_FILE, 'utf8')) as AdminAccountStore;
+    return data && Array.isArray(data.accounts) ? data : { version: 1, accounts: [] };
+  } catch { return { version: 1, accounts: [] }; }
+}
+function saveAdminAccounts(store: AdminAccountStore): void {
+  fs.writeFileSync(ADMIN_ACCOUNTS_FILE, JSON.stringify(store, null, 2) + '\n', 'utf8');
+}
+function findAdminAccount(username: string): AdminAccount | undefined {
+  const u = username.trim().toLowerCase();
+  return loadAdminAccounts().accounts.find(a => a.enabled && a.username.toLowerCase() === u);
+}
+/** 管理员账号 → 组织成员身份（用于签 JWT，复用现有成员体系） */
+function adminToMember(account: AdminAccount): DirectoryIdentity {
+  const byEmp = account.employeeNo ? findMember(account.employeeNo) : undefined;
+  if (byEmp) return byEmp;
+  return {
+    id: account.id, empNo: account.employeeNo || account.username,
+    name: account.displayName, email: `${account.username}@yisheng.local`,
+    department: '综合管理部', jobTitle: account.displayName,
+    role: account.role, clearance: 'L3'
+  } as DirectoryIdentity;
+}
+
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
@@ -453,27 +496,41 @@ async function startServer() {
   app.post('/api/auth/credential-login', (req, res) => {
     const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier : '';
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    const member = findMember(identifier);
-    if (!member) {
-      res.status(401).json({ error: '账号或企业安全口令校验失败' });
-      return;
-    }
-
-    const envPasscode = process.env.SSO_ADMIN_PASSCODE?.trim();
-    let valid = false;
-    if (envPasscode) {
-      valid = constantTimeEquals(passcode, envPasscode);
-    } else if (claimedCredentialHash) {
-      const candidateHash = hashPasscode(passcode, claimedCredentialHash.salt);
-      valid = constantTimeEquals(candidateHash, claimedCredentialHash.hash);
+    // 优先：管理员账号库（一人一密，JSON 持久化）
+    const admin = findAdminAccount(identifier);
+    let member: DirectoryIdentity | undefined;
+    if (admin) {
+      const candidate = hashPasscode(passcode, admin.salt);
+      if (!constantTimeEquals(candidate, admin.passwordHash)) {
+        res.status(401).json({ error: '账号或密码校验失败' });
+        return;
+      }
+      member = adminToMember(admin);
+      const store = loadAdminAccounts();
+      const target = store.accounts.find(a => a.id === admin.id);
+      if (target) { target.lastLoginAt = new Date().toISOString(); saveAdminAccounts(store); }
     } else {
-      res.status(400).json({ error: '请先完成企业安全口令初始化设置' });
-      return;
-    }
-
-    if (!valid) {
-      res.status(401).json({ error: '账号或企业安全口令校验失败' });
-      return;
+      // 兼容：旧的全局企业安全口令（未建管理员账号时）
+      member = findMember(identifier);
+      if (!member) {
+        res.status(401).json({ error: '账号或密码校验失败' });
+        return;
+      }
+      const envPasscode = process.env.SSO_ADMIN_PASSCODE?.trim();
+      let valid = false;
+      if (envPasscode) {
+        valid = constantTimeEquals(passcode, envPasscode);
+      } else if (claimedCredentialHash) {
+        const candidateHash = hashPasscode(passcode, claimedCredentialHash.salt);
+        valid = constantTimeEquals(candidateHash, claimedCredentialHash.hash);
+      } else {
+        res.status(400).json({ error: '请先完成企业安全口令初始化设置' });
+        return;
+      }
+      if (!valid) {
+        res.status(401).json({ error: '账号或密码校验失败' });
+        return;
+      }
     }
 
     const networkZone =
@@ -492,6 +549,99 @@ async function startServer() {
     res.json(bundle);
   });
 
+  // ===== 管理员账号管理 API（仅 SUPER_ADMIN，token 验证） =====
+  function requireSuperAdmin(req: express.Request, res: express.Response): boolean {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return false; }
+    const admin = loadAdminAccounts().accounts.find(a => a.id === claims.sub);
+    if (!admin || admin.role !== 'SUPER_ADMIN' || !admin.enabled) {
+      res.status(403).json({ error: '仅超级管理员可管理账号' });
+      return false;
+    }
+    return true;
+  }
+  /** 对外展示：去掉 salt/hash，绝不返回密码哈希 */
+  function publicAccount(a: AdminAccount) {
+    const { salt, passwordHash, ...rest } = a;
+    void salt; void passwordHash;
+    return rest;
+  }
+
+  app.get('/api/admin/accounts', (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    res.json({ accounts: loadAdminAccounts().accounts.map(publicAccount) });
+  });
+
+  app.post('/api/admin/accounts', (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : username;
+    const role = typeof req.body?.role === 'string' && req.body.role ? req.body.role : 'ADMIN';
+    const employeeNo = typeof req.body?.employeeNo === 'string' ? req.body.employeeNo.trim() : '';
+    if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username)) {
+      res.status(400).json({ error: '账号需 3-32 位字母、数字、下划线或减号' }); return;
+    }
+    if (password.length < 8) {
+      res.status(400).json({ error: '密码至少 8 位' }); return;
+    }
+    const store = loadAdminAccounts();
+    if (store.accounts.some(a => a.username.toLowerCase() === username.toLowerCase())) {
+      res.status(409).json({ error: '账号已存在' }); return;
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    const account: AdminAccount = {
+      id: `adm_${Date.now().toString(36)}`,
+      username, displayName, employeeNo,
+      salt, passwordHash: hashPasscode(password, salt),
+      role, enabled: true,
+      createdAt: new Date().toISOString(), lastLoginAt: null, passwordChangedAt: null
+    };
+    store.accounts.push(account);
+    saveAdminAccounts(store);
+    res.json({ account: publicAccount(account) });
+  });
+
+  app.post('/api/admin/accounts/:id/password', (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 8) { res.status(400).json({ error: '密码至少 8 位' }); return; }
+    const store = loadAdminAccounts();
+    const account = store.accounts.find(a => a.id === req.params.id);
+    if (!account) { res.status(404).json({ error: '账号不存在' }); return; }
+    account.salt = crypto.randomBytes(16).toString('hex');
+    account.passwordHash = hashPasscode(password, account.salt);
+    account.passwordChangedAt = new Date().toISOString();
+    saveAdminAccounts(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/accounts/:id/toggle', (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const store = loadAdminAccounts();
+    const account = store.accounts.find(a => a.id === req.params.id);
+    if (!account) { res.status(404).json({ error: '账号不存在' }); return; }
+    if (account.role === 'SUPER_ADMIN' && account.enabled) {
+      res.status(400).json({ error: '不能停用超级管理员' }); return;
+    }
+    account.enabled = !account.enabled;
+    saveAdminAccounts(store);
+    res.json({ account: publicAccount(account) });
+  });
+
+  app.delete('/api/admin/accounts/:id', (req, res) => {
+    if (!requireSuperAdmin(req, res)) return;
+    const store = loadAdminAccounts();
+    const account = store.accounts.find(a => a.id === req.params.id);
+    if (!account) { res.status(404).json({ error: '账号不存在' }); return; }
+    if (account.role === 'SUPER_ADMIN') { res.status(400).json({ error: '不能删除超级管理员' }); return; }
+    store.accounts = store.accounts.filter(a => a.id !== req.params.id);
+    saveAdminAccounts(store);
+    res.json({ ok: true });
+  });
+
   app.get('/api/auth/me', (req, res) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -500,7 +650,8 @@ async function startServer() {
       res.status(401).json({ error: 'SSO 会话未认证或已过期' });
       return;
     }
-    const member = findMember(claims.sub);
+    const member = findMember(claims.sub)
+      || (() => { const a = loadAdminAccounts().accounts.find(x => x.id === claims.sub); return a ? adminToMember(a) : undefined; })();
     if (!member) {
       res.status(401).json({ error: '身份目录记录不存在' });
       return;

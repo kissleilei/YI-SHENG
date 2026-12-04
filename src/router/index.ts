@@ -90,7 +90,7 @@ const router = createRouter({
       redirect: '/admin/overview'
     },
     {
-      path: '/admin/:section(overview|content|culture|tasks|moderation|audit|banners|operations|activities|mall-items|mall-orders|users|honors|rbac|settings|logs)',
+      path: '/admin/:section(overview|content|culture|tasks|accounts|moderation|audit|banners|operations|activities|mall-items|mall-orders|users|honors|rbac|settings|logs)',
       name: 'admin',
       component: AdminView,
       meta: {

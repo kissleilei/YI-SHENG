@@ -25,6 +25,7 @@ import AdminDashboardPanel from '@/components/admin/AdminDashboardPanel.vue';
 import AdminContentTopicPanel from '@/components/admin/AdminContentTopicPanel.vue';
 import AdminCulturePanel from '@/components/admin/AdminCulturePanel.vue';
 import AdminTaskPanel from '@/components/admin/AdminTaskPanel.vue';
+import AdminAccountPanel from '@/components/admin/AdminAccountPanel.vue';
 import AdminModerationWorkbench from '@/components/admin/AdminModerationWorkbench.vue';
 import AdminUsersCreatorsPanel from '@/components/admin/AdminUsersCreatorsPanel.vue';
 import AdminOperationsCampaignsPanel from '@/components/admin/AdminOperationsCampaignsPanel.vue';
@@ -66,6 +67,7 @@ const sectionPermissionMap: Record<string, PermissionCode> = {
   content: 'community:moderate',
   culture: 'system:config',
   tasks: 'activity:publish',
+  accounts: 'iam:org:manage',
   moderation: 'community:moderate',
   audit: 'community:moderate',
   users: 'admin:console:enter',
@@ -526,6 +528,11 @@ function handleToggleModule(key: any, value: boolean) {
     <!-- ==================== 成长任务管理 ==================== -->
     <template v-else-if="activeSection === 'tasks'">
       <AdminTaskPanel />
+    </template>
+
+    <!-- ==================== 管理员账号管理 ==================== -->
+    <template v-else-if="activeSection === 'accounts'">
+      <AdminAccountPanel />
     </template>
 
     <!-- ==================== 企业文化内容管理 ==================== -->
