@@ -2,6 +2,9 @@ import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  loadOpsStore, saveOpsStore, loadAuditLog, appendAudit, requireRole
+} from './src/server/opsCore.ts';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -691,6 +694,53 @@ async function startServer() {
     store.accounts = store.accounts.filter(a => a.id !== req.params.id);
     saveAdminAccounts(store);
     res.json({ ok: true });
+  });
+
+  // ===== 第一批四件套服务端 API（2026-12-04）=====
+  // 统一 requireRole：以服务端账号库/目录为准，不信 token.role 声明
+  const resolveOpsRole = (subjectId: string): { roles: string[]; name: string } | null => {
+    const admin = loadAdminAccounts().accounts.find(a => a.id === subjectId && a.enabled);
+    if (admin) return { roles: [admin.role], name: admin.displayName };
+    const member = findMember(subjectId);
+    if (member) return { roles: [member.primaryRole, member.role].filter(Boolean), name: member.name };
+    return null;
+  };
+  // 注意：目录里的 ADMIN 是员工角色（非后台管理员），不能放进 allowed
+  const opsGuard = requireRole(resolveOpsRole, ['CULTURE_ADMIN', 'SUPER_ADMIN', 'AUDITOR'], verifySessionToken);
+
+  // 四模块数据（审核处置/内容治理/触达下发）——落盘保存，重启存活
+  app.get('/api/admin/ops/store', opsGuard, (_req, res) => {
+    res.json({ store: loadOpsStore() });
+  });
+  app.post('/api/admin/ops/store', opsGuard, (req, res) => {
+    const patch = req.body?.patch;
+    if (!patch || typeof patch !== 'object') { res.status(400).json({ error: 'patch 必须是对象' }); return; }
+    const store = { ...loadOpsStore(), ...patch };
+    saveOpsStore(store);
+    res.json({ ok: true, store });
+  });
+
+  // 审计日志：先落库后返回（写盘失败直接 500，不返回成功）
+  app.post('/api/admin/ops/audit', opsGuard, (req, res) => {
+    const b = req.body || {};
+    if (typeof b.action !== 'string' || !b.action.trim()) {
+      res.status(400).json({ error: '审计动作不能为空' }); return;
+    }
+    try {
+      const entry = appendAudit({
+        action: b.action,
+        operator: (req as any).operator || 'unknown',
+        targetId: b.targetId, targetLabel: b.targetLabel,
+        reason: b.reason, before: b.before, after: b.after
+      });
+      res.json({ ok: true, entry });
+    } catch (e) {
+      res.status(500).json({ error: '审计落库失败，操作已中止' });
+    }
+  });
+  app.get('/api/admin/ops/audit', opsGuard, (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 100, 500);
+    res.json({ entries: loadAuditLog().slice(0, limit) });
   });
 
   app.get('/api/auth/me', (req, res) => {

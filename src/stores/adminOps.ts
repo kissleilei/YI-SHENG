@@ -48,6 +48,31 @@ const OPS_STORAGE_KEYS = {
   ENHANCED_AUDITS: 'yisheng_ops_enhanced_audits_v1'
 };
 
+/**
+ * 服务端权威落库（2026-12-04 第一批四件套）
+ * 前端 localStorage 作为即时缓存，关键动作额外上报后端：
+ * - 审计快照先落库后本地展示
+ * - 四模块数据 patch 落盘，重启存活
+ * 失败不阻断前端流程（演示态降级），但控制台留痕。
+ */
+async function reportToServer(path: string, body: unknown): Promise<boolean> {
+  try {
+    const token = sessionStorage.getItem('yisheng_session_v1');
+    const parsed = token ? JSON.parse(token) : null;
+    const auth = parsed?.token ? { Authorization: `Bearer ${parsed.token}` } : {};
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth },
+      body: JSON.stringify(body)
+    });
+    return res.ok;
+  } catch (e) {
+    console.warn('[opsStore] 服务端落库失败（演示态降级）', e);
+    return false;
+  }
+}
+
+
 const DEFAULT_TOPICS: TopicConfig[] = [
   {
     id: 'top_01',
@@ -688,6 +713,15 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
 
     enhancedAudits.value.unshift(entry);
     setStored(OPS_STORAGE_KEYS.ENHANCED_AUDITS, enhancedAudits.value);
+    // 审计先落库后返回：同步上报服务端
+    void reportToServer('/api/admin/ops/audit', {
+      action: params.action,
+      targetId: params.targetId,
+      targetLabel: params.targetLabel,
+      reason: params.reason,
+      before: params.beforeSnapshot,
+      after: params.afterSnapshot
+    });
     configStore.addAuditLog(params.action, `${params.targetLabel} (${params.targetId})`);
   }
 
@@ -1286,6 +1320,7 @@ function renderNoticeVars(text: string): string {
     };
     reachHistory.value.unshift(record);
     setStored(OPS_STORAGE_KEYS.REACH, reachHistory.value);
+    void reportToServer('/api/admin/ops/store', { patch: { reachHistory: reachHistory.value } });
 
     // 如果包含全员/当前成员，直接推送一条预览通知到站内信中心
     await messageStore.addNotice({
@@ -1324,6 +1359,16 @@ function renderNoticeVars(text: string): string {
       afterSnapshot: { topic: created.topicName, minLevel: created.minLevel }
     });
   }
+
+  // 第一批四件套：store 创建后把关键数据整体同步到服务端（异步、不阻塞、失败降级）
+  void reportToServer('/api/admin/ops/store', {
+    patch: {
+      moderationTasks: moderationQueue.value,
+      postMeta: postMetaMap.value,
+      topics: topics.value,
+      reachHistory: reachHistory.value
+    }
+  });
 
   return {
     postMetaMap,

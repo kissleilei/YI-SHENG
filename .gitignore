@@ -14,3 +14,5 @@ backups/
 src/data/directory.json
 src/data/adminAccounts.json
 src/data/revokedTokens.json
+src/data/opsStore.json
+src/data/auditLog.json
