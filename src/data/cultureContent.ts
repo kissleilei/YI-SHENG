@@ -8,75 +8,86 @@ import sceneHackathonImg from '@/assets/images/scene_hackathon_team_179560711993
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.jpg';
 import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.jpg';
 
-const STORAGE_KEY = 'yisheng_culture_content_v1';
+const STORAGE_KEY = 'yisheng_culture_content_v2';
 
 // ============ 默认内容（内置） ============
 export const DEFAULT_VALUES = [
   {
-    title: '客户第一 (Customer First)',
-    tagline: '客户成功是我们存在的唯一理由',
-    desc: '从客户视角出发审视产品与服务，不为短期利益牺牲长期信任；不仅解决眼前问题，更为客户创造超预期的战略价值。',
+    title: '1. 少计较、多担当、艰苦奋斗',
+    tagline: '遇事向前一步',
+    desc: '面对任务不推诿、不斤斤计较，主动担当、踏实奋斗，把问题向前推进。',
     rules: [
-      '倾听不反驳，第一时间响应客户真实痛点',
-      '在安全与合规红线内，全力以赴保障业务连续性',
-      '把客户赞扬当作鞭策，把客户批评当作最重要的创新源泉'
+      '遇事向前一步：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-blue-200 bg-blue-50/40 text-blue-900'
+    color: 'border-blue-200 bg-blue-50/40 text-slate-900'
   },
   {
-    title: '极致创新 (Radical Innovation)',
-    tagline: '突破边界，敢于重塑规则',
-    desc: '不盲从既有惯性，用第一性原理思考。在未知领域敢于下注，包容探索过程中的沉没成本，鼓励用更具智慧的方式解决复杂难题。',
+    title: '2. 充分协作与互信',
+    tagline: '拆掉部门墙',
+    desc: '跨部门之间充分信任、开放协作，以共同目标为导向打破职能边界。',
     rules: [
-      '每周自问：手头的工作是否有 10x 更优的解法',
-      '鼓励做实验、快速原型试错，容忍诚实试错的失败',
-      '杜绝机械重复，用自动化与智能化重构业务流程'
+      '拆掉部门墙：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-indigo-200 bg-indigo-50/40 text-indigo-900'
+    color: 'border-indigo-200 bg-indigo-50/40 text-slate-900'
   },
   {
-    title: '坦诚有爱 (Candor & Empathy)',
-    tagline: '真实、温情、对事不对人',
-    desc: '营造安全透明的信息场域，敢于表达不同意见；在同侪面临挑战时施以援手，用认可与赞美激活组织内在温暖。',
+    title: '3. 允许犯错，拒绝不作为',
+    tagline: '敢试错，不躺平',
+    desc: '鼓励探索中的合理试错，但绝不容忍消极观望、敷衍了事。',
     rules: [
-      '当面讲真话，背后不说闲话；建设性批评并附带解法',
-      '善于发现身边同事的闪光点，不吝惜你的赞誉感谢卡',
-      '主动分享踩坑教训，让组织避免在同一处跌倒'
+      '敢试错，不躺平：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-amber-200 bg-amber-50/40 text-amber-900'
+    color: 'border-amber-200 bg-amber-50/40 text-slate-900'
   },
   {
-    title: '敏捷协同 (Agile Synergy)',
-    tagline: '打破部门墙，以目标为唯一导向',
-    desc: '没有旁观者，只有同行者。跨越职能边界快速自组织，以最高效的决策链条交付高质量成果。',
+    title: '4. 要有战略意识，敢于授权',
+    tagline: '看方向，给空间',
+    desc: '既要有全局视野和战略判断，也要敢于放手授权，让团队在空间中成长。',
     rules: [
-      '不推诿跨界灰色地带，首问负责到底',
-      '文档清晰，沟通同频，避免信息孤岛',
-      '大局为重，局部利益永远服从全公司核心目标'
+      '看方向，给空间：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-emerald-200 bg-emerald-50/40 text-emerald-900'
+    color: 'border-emerald-200 bg-emerald-50/40 text-slate-900'
   },
   {
-    title: '追求卓越 (Excellence)',
-    tagline: '自我超越，向最高标准看齐',
-    desc: '拒绝平庸，以匠心对待每一个像素与每一行逻辑；不断复盘总结，在各自的专业领域精益求精。',
+    title: '5. 坚韧、正向、胜利导向',
+    tagline: '敢于面对困难，积极争取最终业务成功',
+    desc: '保持韧性与正面心态，直面困难，以结果为导向争取最终业务成功。',
     rules: [
-      '每次交付前完成全面的自测与代码重构',
-      '积极参与技术与专业分享，输出行业影响力',
-      '保持持续学习敏锐度，拥抱前沿工具与变革'
+      '敢于面对困难，积极争取最终业务成功：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-purple-200 bg-purple-50/40 text-purple-900'
+    color: 'border-rose-200 bg-rose-50/40 text-slate-900'
   },
   {
-    title: '担当共赢 (Accountability & Win-Win)',
-    tagline: '主人翁精神，让组织与个体共同繁荣',
-    desc: '把企业的事当成自己的事。在面对困难时不找借口，用担当赢得信任，用共赢实现长期价值。',
+    title: '6. 不拘一格选拔人才，晋升干部，树立标杆',
+    tagline: '让能者被看见',
+    desc: '以能力和贡献为标准选拔人才，让优秀者获得晋升与认可，树立组织标杆。',
     rules: [
-      '承诺必达，遇到阻碍及时预警并主动寻找替代方案',
-      '尊重合作伙伴，实现利益互惠互信',
-      '赋能团队新人，让每个人都有施展才华的土壤'
+      '让能者被看见：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
     ],
-    color: 'border-rose-200 bg-rose-50/40 text-rose-900'
+    color: 'border-violet-200 bg-violet-50/40 text-slate-900'
+  },
+  {
+    title: '7. 拒绝表演式工作',
+    tagline: '结果见真章',
+    desc: '不做表面文章、不搞形式主义，用真实结果和工作成效说话。',
+    rules: [
+      '结果见真章：把这一条落到日常工作中',
+      '主动对照检视，避免与之相悖的行为',
+      '发现身边践行者，及时给予认可与推广'
+    ],
+    color: 'border-cyan-200 bg-cyan-50/40 text-slate-900'
   }
 ];
 

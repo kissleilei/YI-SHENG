@@ -920,28 +920,54 @@ async function handlePublishPost() {
         <div class="bg-gradient-to-br from-blue-900 to-indigo-950 text-white rounded-xl p-5 shadow-xs space-y-3">
           <div class="flex items-center gap-2 text-amber-300 text-xs font-bold">
             <Sparkles class="w-4 h-4" />
-            <span>翼声六大核心价值观</span>
+            <span>翼声文化行为准则</span>
           </div>
-          <div class="grid grid-cols-2 gap-2 text-xs">
-            <div class="p-2 rounded bg-white/10 backdrop-blur-xs">
-              <div class="font-bold text-white">客户第一</div>
-              <div class="text-[10px] text-slate-300 mt-0.5">创造真实长远价值</div>
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">1</span>
+              <span class="text-slate-200 truncate">少计较、多担当、艰苦奋斗</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">遇事向前一步</span>
             </div>
-            <div class="p-2 rounded bg-white/10 backdrop-blur-xs">
-              <div class="font-bold text-white">极致创新</div>
-              <div class="text-[10px] text-slate-300 mt-0.5">突破边界追求卓越</div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">2</span>
+              <span class="text-slate-200 truncate">充分协作与互信</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">拆掉部门墙</span>
             </div>
-            <div class="p-2 rounded bg-white/10 backdrop-blur-xs">
-              <div class="font-bold text-white">坦诚有爱</div>
-              <div class="text-[10px] text-slate-300 mt-0.5">真诚沟通同侪互助</div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">3</span>
+              <span class="text-slate-200 truncate">允许犯错，拒绝不作为</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">敢试错，不躺平</span>
             </div>
-            <div class="p-2 rounded bg-white/10 backdrop-blur-xs">
-              <div class="font-bold text-white">敏捷协同</div>
-              <div class="text-[10px] text-slate-300 mt-0.5">打破壁垒高效交付</div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">4</span>
+              <span class="text-slate-200 truncate">要有战略意识，敢于授权</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">看方向，给空间</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">5</span>
+              <span class="text-slate-200 truncate">坚韧、正向、胜利导向</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">敢面对困难，争最终成功</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">6</span>
+              <span class="text-slate-200 truncate">不拘一格选拔人才，树立标杆</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">让能者被看见</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-[10px]">
+              <span class="w-4 h-4 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[9px] font-bold">7</span>
+              <span class="text-slate-200 truncate">拒绝表演式工作</span>
+              <span class="text-blue-300 shrink-0">&rarr;</span>
+              <span class="text-amber-200 font-semibold truncate">结果见真章</span>
             </div>
           </div>
           <router-link to="/culture" class="inline-flex items-center gap-1 text-[11px] text-blue-200 hover:text-white pt-1">
-            <span>了解价值观详细行为规范</span>
+            <span>了解准则详细行为规范</span>
             <span>&rarr;</span>
           </router-link>
         </div>

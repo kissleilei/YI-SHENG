@@ -172,10 +172,11 @@ function handleCommentAdded(nextCount: number) {
             class="rounded-lg overflow-hidden border border-slate-200 bg-slate-100"
             :class="post.images.length === 1 ? 'h-56' : 'h-36 sm:h-40'"
           >
-            <NImage
+            <img
               :src="img"
-              object-fit="cover"
-              class="w-full h-full"
+              :alt="`动态配图 ${idx + 1}`"
+              class="w-full h-full object-cover block"
+              loading="lazy"
             />
           </div>
         </div>
