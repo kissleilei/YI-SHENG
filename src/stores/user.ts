@@ -211,11 +211,11 @@ export const useUserStore = defineStore('user', () => {
         // 调试模式模拟已完成 MFA（部分后台菜单如 system:config 要求 MFA+L3）
         mfaVerified: true
       };
+      persistSession(); // 必须在 return 之前：return 后的代码不可达
       return member;
     } finally {
       loading.value = false;
     }
-    persistSession();
   }
 
   async function loginWithSso(payload: {

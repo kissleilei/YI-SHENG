@@ -388,8 +388,9 @@ function createDefaultUserGovernance(): Record<string, UserGovernanceProfile> {
       lastLoginIp: p.lastLoginIp || '10.24.18.100',
       riskScore: p.riskScore ?? 10,
       recentDevices: p.recentDevices ? [...p.recentDevices] : ['企业标准办公终端'],
-      postsCount: p.postsCount ?? 4,
-      commentsCount: p.commentsCount ?? 15,
+      // P3-3 修复：无显式数据的成员按 id 生成确定性差异化数值，避免榜单雷同
+      postsCount: p.postsCount ?? (3 + ([...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 22)),
+      commentsCount: p.commentsCount ?? (8 + ([...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 67)),
       reportsReceived: p.reportsReceived ?? 0,
       penalties: p.penalties ? [...p.penalties] : []
     };

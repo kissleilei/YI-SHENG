@@ -70,6 +70,8 @@ onMounted(async () => {
 });
 
 const balance = computed(() => growthStore.point?.balance ?? 0);
+// P3-5 修复：兑换弹窗打开时冻结余额，避免 loading 期余额被扣减导致预检闪负数
+const frozenBalance = ref(0);
 
 const affordableItemsCount = computed(() => {
   return growthStore.mallItems.filter(item => {
@@ -150,6 +152,7 @@ function getSourceLabel(source: PointFlow['source']) {
 }
 
 function openExchangeConfirm(item: MallItem) {
+  frozenBalance.value = balance.value;
   activeItem.value = item;
   exchangeRemark.value = '';
   isExchangeModalOpen.value = true;
@@ -603,12 +606,12 @@ async function handleOrderVerified(targetId: string) {
           </div>
           <div class="flex justify-between">
             <span>当前可用积分</span>
-            <strong class="text-slate-900 tabular-nums">{{ balance }} 分</strong>
+            <strong class="text-slate-900 tabular-nums">{{ frozenBalance }} 分</strong>
           </div>
           <div class="flex justify-between">
             <span>兑换后预计结余</span>
             <strong class="text-emerald-700 tabular-nums">
-              {{ balance - growthStore.getDiscountedPrice(activeItem.points) }} 分
+              {{ frozenBalance - growthStore.getDiscountedPrice(activeItem.points) }} 分
             </strong>
           </div>
         </div>
