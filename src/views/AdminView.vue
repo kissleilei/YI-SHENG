@@ -408,7 +408,7 @@ const isHonorModalOpen = ref(false);
 const honorForm = reactive({
   title: '',
   recipientName: '',
-  recipientDept: '平台研发中心',
+  recipientDept: '',
   year: '2026',
   category: 'CULTURE_AMBASSADOR' as Honor['category'],
   reason: '',
@@ -1227,7 +1227,7 @@ function handleToggleModule(key: any, value: boolean) {
           </div>
           <div>
             <label class="font-semibold text-slate-700 block mb-1">所属部门</label>
-            <NInput v-model:value="honorForm.recipientDept" placeholder="平台研发中心" />
+            <NInput v-model:value="honorForm.recipientDept" placeholder="请输入获奖人所属部门" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">

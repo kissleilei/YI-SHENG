@@ -6,6 +6,7 @@ import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
+import { useUserStore } from './stores/user';
 import './index.css';
 
 const app = createApp(App);
@@ -21,6 +22,11 @@ app.config.errorHandler = (err, instance, info) => {
 };
 
 app.use(pinia);
+
+// BUG-3 修复（2026-12-04）：首次导航前恢复会话，避免刷新即掉登录
+const userStore = useUserStore(pinia);
+userStore.restoreSession();
+
 app.use(router);
 
 app.mount('#app');

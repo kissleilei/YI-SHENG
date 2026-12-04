@@ -30,6 +30,7 @@ import { ORG_MEMBERS } from '@/data/iamCatalog';
 import { useFeedStore } from './feed';
 import { useConfigStore } from './config';
 import { useUserStore } from './user';
+import { useGrowthStore } from './growth';
 import { useMessageStore } from './message';
 
 const OPS_STORAGE_KEYS = {
@@ -1244,6 +1245,21 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     });
   }
 
+/**
+ * 统一消息变量渲染（BUG-2 修复 2026-12-04）
+ * 标题与正文走同一函数；所有变量按【当前读者真实数据】替换，禁止写入预览仿真值。
+ */
+function renderNoticeVars(text: string): string {
+  const userStore = useUserStore();
+  const growthStore = useGrowthStore();
+  const userName = userStore.user?.name || '同事';
+  const points = growthStore.point?.balance ?? 0;
+  return text
+    .replace(/\{\{userName\}\}/g, userName)
+    .replace(/\{\{topicName\}\}/g, '社区精选')
+    .replace(/\{\{points\}\}/g, String(points));
+}
+
   async function dispatchReachCampaign(payload: {
     channel: ReachCampaignRecord['channel'];
     title: string;
@@ -1273,11 +1289,8 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     // 如果包含全员/当前成员，直接推送一条预览通知到站内信中心
     await messageStore.addNotice({
       type: 'SYSTEM',
-      title: payload.title,
-      content: payload.templateBody
-        .replace(/\{\{userName\}\}/g, userStore.user?.name || '同事')
-        .replace(/\{\{topicName\}\}/g, '技术突破')
-        .replace(/\{\{points\}\}/g, '850'),
+      title: renderNoticeVars(payload.title),
+      content: renderNoticeVars(payload.templateBody),
       targetUrl: '/community'
     });
 

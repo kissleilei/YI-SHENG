@@ -34,6 +34,48 @@ export const useUserStore = defineStore('user', () => {
 
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
 
+  // ===== 会话持久化（BUG-3 修复 2026-12-04）=====
+  // 仅存 sessionStorage：关闭标签即失效，比 localStorage 安全；
+  // 公开预览站为演示恢复，内网完整版为刷新静默恢复。
+  const SESSION_KEY = 'yisheng_session_v1';
+  interface PersistedSession { token: string; member: User | null; authMethod: string; }
+  function persistSession(): void {
+    try {
+      const payload: PersistedSession = {
+        token: accessToken.value || '',
+        member: user.value,
+        authMethod: sessionContext.value?.authMethod || 'DEMO'
+      };
+      if (payload.token) sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    } catch { /* 隐私模式/配额限制时静默降级 */ }
+  }
+  function clearPersistedSession(): void {
+    try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+  }
+  /** 应用启动时调用：从 sessionStorage 恢复登录态 */
+  function restoreSession(): boolean {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw) as PersistedSession;
+      if (!saved.token || !saved.member) return false;
+      accessToken.value = saved.token;
+      user.value = saved.member;
+      // 演示登录无后端会话上下文，构造一个占位
+      if (!sessionContext.value) {
+        sessionContext.value = {
+          sessionId: `restored_${Date.now()}`,
+          authMethod: (saved.authMethod as any) || 'DEMO',
+          providerName: '会话恢复',
+          issuedAt: new Date().toLocaleString(),
+          expiresAt: ''
+        } as any;
+      }
+      return true;
+    } catch { return false; }
+  }
+
+
   const currentRole = computed<UserRole>(() => user.value?.role || 'EMPLOYEE');
 
   const currentRoleInfo = computed(() => {
@@ -133,7 +175,7 @@ export const useUserStore = defineStore('user', () => {
   async function parseApiJson(res: Response): Promise<any> {
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
-      throw new Error('公开预览站不支持登录，请使用内网完整版（http://10.6.197.78:3000）');
+      throw new Error('公开预览站仅支持演示登录，请使用公司内网的完整版本');
     }
     return res.json();
   }
@@ -173,6 +215,7 @@ export const useUserStore = defineStore('user', () => {
     } finally {
       loading.value = false;
     }
+    persistSession();
   }
 
   async function loginWithSso(payload: {
@@ -196,6 +239,7 @@ export const useUserStore = defineStore('user', () => {
       accessToken.value = data.token;
       sessionContext.value = data.session;
       await syncScopedAccountState(data.member);
+      persistSession();
       return data;
     } finally {
       loading.value = false;
@@ -222,6 +266,7 @@ export const useUserStore = defineStore('user', () => {
       accessToken.value = data.token;
       sessionContext.value = data.session;
       await syncScopedAccountState(data.member);
+      persistSession();
       return data;
     } finally {
       loading.value = false;
@@ -239,6 +284,7 @@ export const useUserStore = defineStore('user', () => {
         // Ignore network disconnect on logout
       }
     }
+    clearPersistedSession();
     accessToken.value = null;
     sessionContext.value = null;
     user.value = null;
@@ -334,6 +380,7 @@ export const useUserStore = defineStore('user', () => {
     loginWithCredential,
     logout,
     fetchUser,
+    restoreSession,
     syncFromDirectoryMember,
     equipBadge,
     updatePreferences,

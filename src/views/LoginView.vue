@@ -30,7 +30,7 @@ const iamStore = useIamStore();
 
 const activeAuthTab = ref<'OIDC' | 'QR' | 'CREDENTIAL'>('CREDENTIAL');
 const identifier = ref('admin'); // 管理员账号
-const qrSelectedMemberId = ref('usr_21931125'); // 钉钉同步首人
+const qrSelectedMemberId = ref('usr_21931125'); // 演示账号（可切换）
 const passcodeInput = ref('123456'); // 默认口令，后台可改
 const newPasscodeSetup = ref('');
 const requiresFirstRunSetup = ref(false);
@@ -118,7 +118,7 @@ function resolvePostLoginDestination(): string {
 async function handleSsoSubmit(customIdentifier?: string) {
   const targetId = (customIdentifier || identifier.value).trim();
   if (!targetId) {
-    message.warning('请输入企业邮箱、工号或从下方组织目录选择账号');
+    message.warning('请输入管理员账号');
     return;
   }
   isSubmitting.value = true;
@@ -397,14 +397,20 @@ function getRoleScopeTag(member: OrgMember): string {
           </NButton>
         </div>
       </div>
-        <!-- 调试模式登录（保留入口，演示用） -->
-        <div class="pt-4 border-t border-slate-100">
-          <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
-            <template #icon><Fingerprint class="w-4 h-4" /></template>
-            调试模式登录（预览用）
-          </NButton>
-          <p class="text-[10px] text-slate-400 text-center mt-2">使用演示账号直接进入，无需后端认证</p>
-        </div>
+      <!-- 调试模式登录（保留入口，演示用） -->
+      <div class="pt-4 border-t border-slate-100 space-y-2.5">
+        <div class="text-[11px] font-semibold text-slate-500">演示账号（可选）</div>
+        <NSelect
+          v-model:value="qrSelectedMemberId"
+          size="small"
+          :options="iamStore.members.map((m: any) => ({ label: `${m.name} · ${m.primaryRole} · ${getRoleScopeTag(m)}`, value: m.id }))"
+        />
+        <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
+          <template #icon><Fingerprint class="w-4 h-4" /></template>
+          调试模式登录（预览用）
+        </NButton>
+        <p class="text-[10px] text-slate-400 text-center">使用所选演示账号直接进入，无需后端认证</p>
+      </div>
 
     </main>
   </div>
