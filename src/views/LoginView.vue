@@ -24,10 +24,10 @@ const logoUrl = `${import.meta.env.BASE_URL}logo-wing.png`;
 const userStore = useUserStore();
 const iamStore = useIamStore();
 
-const activeAuthTab = ref<'OIDC' | 'QR' | 'CREDENTIAL'>('OIDC');
-const identifier = ref('1000006'); // 钉钉真实人员工号（演示脱敏邮箱，故用工号登录）
+const activeAuthTab = ref<'OIDC' | 'QR' | 'CREDENTIAL'>('CREDENTIAL');
+const identifier = ref('admin'); // 管理员账号
 const qrSelectedMemberId = ref('usr_21931125'); // 钉钉同步首人
-const passcodeInput = ref('');
+const passcodeInput = ref('123456'); // 默认口令，后台可改
 const newPasscodeSetup = ref('');
 const requiresFirstRunSetup = ref(false);
 const isSubmitting = ref(false);
@@ -51,7 +51,7 @@ onMounted(async () => {
     const res = await fetch('/api/auth/status');
     if (res.ok) {
       const data = await res.json();
-      requiresFirstRunSetup.value = Boolean(data.requiresFirstRunSetup);
+      requiresFirstRunSetup.value = false; // 管理员账号库已替代全局共享口令
     }
   } catch {
     // Fallback silently if status endpoint unavailable
@@ -323,46 +323,6 @@ function getRoleScopeTag(member: OrgMember): string {
           </span>
         </div>
 
-        <!-- 认证模式切换器 -->
-        <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 text-xs">
-          <button
-            type="button"
-            @click="activeAuthTab = 'OIDC'"
-            class="py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            :class="activeAuthTab === 'OIDC' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-          >
-            <Fingerprint class="w-3.5 h-3.5" />
-            <span>企业 SSO</span>
-          </button>
-          <button
-            type="button"
-            @click="activeAuthTab = 'QR'"
-            class="py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            :class="activeAuthTab === 'QR' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-          >
-            <QrCode class="w-3.5 h-3.5" />
-            <span>扫码认证</span>
-          </button>
-          <button
-            type="button"
-            @click="activeAuthTab = 'CREDENTIAL'"
-            class="py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            :class="activeAuthTab === 'CREDENTIAL' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
-          >
-            <KeyRound class="w-3.5 h-3.5" />
-            <span>口令登录</span>
-          </button>
-        </div>
-
-        <!-- 调试模式登录（公开预览站用，无后端） -->
-        <div class="pt-4 border-t border-slate-100">
-          <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
-            <template #icon><Fingerprint class="w-4 h-4" /></template>
-            调试模式登录（预览用）
-          </NButton>
-          <p class="text-[10px] text-slate-400 text-center mt-2">使用演示账号直接进入，无需后端认证</p>
-        </div>
-
         <!-- 钉钉 OAuth2 真登录（凭证配置后显示） -->
         <div v-if="dingtalkEnabled" class="pt-4 border-t border-slate-100">
           <NButton type="primary" block size="large" @click="handleDingtalkLogin">
@@ -370,122 +330,6 @@ function getRoleScopeTag(member: OrgMember): string {
             钉钉一键登录
           </NButton>
           <p class="text-[10px] text-slate-400 text-center mt-2">使用钉钉企业身份授权，无需输入口令</p>
-        </div>
-
-        <!-- Tab 1: OIDC 企业单点登录 -->
-        <div v-if="activeAuthTab === 'OIDC'" class="space-y-5">
-          <div class="space-y-3 text-xs">
-            <div>
-              <label class="font-semibold text-slate-700 block mb-1.5">企业邮箱 / 工号</label>
-              <NInput
-                v-model:value="identifier"
-                placeholder="例如：工号 1000006 或姓名"
-                @keyup.enter="handleSsoSubmit()"
-              />
-            </div>
-
-            <!-- ABAC 环境上下文配置 -->
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
-              <div class="flex items-center justify-between">
-                <span class="font-semibold text-slate-800">ABAC 登录环境与设备上下文</span>
-                <span class="text-[11px] text-slate-500">用于动态策略鉴权</span>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                <div>
-                  <label class="text-[11px] text-slate-500 block mb-1">接入网络区域</label>
-                  <NSelect
-                    v-model:value="ssoContextForm.networkZone"
-                    :options="networkZoneOptions"
-                    size="small"
-                  />
-                </div>
-                <div class="flex items-center justify-between pt-3 sm:pt-4">
-                  <span class="text-[11px] font-medium text-slate-700">MFA 二次认证已核验</span>
-                  <NSwitch v-model:value="ssoContextForm.mfaVerified" size="small" />
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              :disabled="isSubmitting"
-              @click="handleSsoSubmit()"
-              class="w-full h-10 rounded-xl bg-slate-900 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer group"
-            >
-              <span>{{ isSubmitting ? '正在校验 SSO 凭证...' : '统一身份单点登录 (OIDC SSO)' }}</span>
-              <ArrowRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-            </button>
-          </div>
-
-          <!-- 统一组织身份目录账号直连（严格绑定各自真实角色与 RBAC/ABAC 权限边界） -->
-          <div class="pt-4 border-t border-slate-100 space-y-2.5">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold text-slate-800 flex items-center gap-1.5">
-                <UserCheck class="w-3.5 h-3.5 text-blue-600" />
-                <span>统一组织账号 SSO 登录</span>
-              </span>
-              <span class="text-[11px] text-slate-400">各账号严格按对应角色与密级鉴权</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                v-for="m in iamStore.members"
-                :key="m.id"
-                type="button"
-                @click="handleSsoSubmit(m.id)"
-                class="p-2.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 text-left flex items-center gap-2.5 transition-colors cursor-pointer group"
-              >
-                <NAvatar round size="small" :src="m.avatar" class="shrink-0 border border-slate-200" />
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center justify-between gap-1 text-xs">
-                    <span class="font-bold text-slate-900 group-hover:text-blue-700 truncate">
-                      {{ m.name }}
-                    </span>
-                    <span class="text-[10px] font-semibold text-slate-500 tabular-nums shrink-0">
-                      {{ m.securityLevel }} · {{ m.employmentType === 'INTERN' ? '实习' : '正式' }}
-                    </span>
-                  </div>
-                  <div class="text-[11px] text-slate-500 truncate mt-0.5">
-                    {{ getRoleName(m) }} · {{ getRoleScopeTag(m) }}
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab 2: 企业扫码认证 -->
-        <div v-else-if="activeAuthTab === 'QR'" class="py-4 flex flex-col items-center text-center space-y-4">
-          <div class="p-4 rounded-2xl border border-slate-200 bg-white shadow-2xs">
-            <svg viewBox="0 0 120 120" class="w-36 h-36 text-slate-900">
-              <rect width="120" height="120" fill="#ffffff" />
-              <path
-                d="M12 12h30v30H12zm6 6v18h18V18zm6 6h6v6h-6zM78 12h30v30H78zm6 6v18h18V18zm6 6h6v6h-6zM12 78h30v30H12zm6 6v18h18V84zm6 6h6v6h-6zM52 16h8v8h-8zm12 8h8v8h-8zm-12 12h12v8H52zm-36 16h12v8H16zm20 4h12v8H36zm20-8h8v16h-8zm16 4h16v8H72zm24-4h12v16H96zM48 72h16v8H48zm24 4h12v12H72zm18-4h18v8H90zm-38 18h12v18H52zm20 10h14v8H72zm20-6h16v14H92z"
-                fill="currentColor"
-              />
-            </svg>
-          </div>
-
-          <div class="space-y-1 text-xs">
-            <div class="font-bold text-slate-900">请使用飞书 / 企业微信 / 钉钉工作台扫码</div>
-            <p class="text-slate-500">扫码后将自动同步统一组织架构身份与可信终端属性</p>
-          </div>
-
-          <div class="w-full max-w-xs space-y-2.5 pt-1 text-left text-xs">
-            <div>
-              <label class="text-[11px] text-slate-500 block mb-1">扫码授权账号选择</label>
-              <NSelect
-                v-model:value="qrSelectedMemberId"
-                size="small"
-                :options="iamStore.members.map(m => ({ label: `${m.name} (${getRoleName(m)})`, value: m.id }))"
-              />
-            </div>
-            <NButton type="primary" block :loading="isSubmitting" @click="handleQrSimulateLogin">
-              <template #icon><CheckCircle2 class="w-4 h-4" /></template>
-              模拟移动端确认授权登录
-            </NButton>
-          </div>
         </div>
 
         <!-- Tab 3: 安全凭证登录 -->
@@ -515,20 +359,20 @@ function getRoleScopeTag(member: OrgMember): string {
           </div>
 
           <div>
-            <label class="font-semibold text-slate-700 block mb-1.5">企业邮箱 / 工号</label>
+            <label class="font-semibold text-slate-700 block mb-1.5">管理员账号</label>
             <NInput
               v-model:value="identifier"
-              placeholder="例如：工号 1000006 或姓名"
+              placeholder="请输入管理员账号，如 admin"
             />
           </div>
 
           <div>
-            <label class="font-semibold text-slate-700 block mb-1.5">企业安全口令</label>
+            <label class="font-semibold text-slate-700 block mb-1.5">密码</label>
             <NInput
               v-model:value="passcodeInput"
               type="password"
               show-password-on="click"
-              placeholder="输入服务端核验的安全口令"
+              placeholder="请输入密码，默认 123456"
               @keyup.enter="handleCredentialSubmit"
             />
           </div>
@@ -545,10 +389,19 @@ function getRoleScopeTag(member: OrgMember): string {
             :disabled="requiresFirstRunSetup"
             @click="handleCredentialSubmit"
           >
-            验证安全凭证并登录
+            账号密码登录
           </NButton>
         </div>
       </div>
+        <!-- 调试模式登录（保留入口，演示用） -->
+        <div class="pt-4 border-t border-slate-100">
+          <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
+            <template #icon><Fingerprint class="w-4 h-4" /></template>
+            调试模式登录（预览用）
+          </NButton>
+          <p class="text-[10px] text-slate-400 text-center mt-2">使用演示账号直接进入，无需后端认证</p>
+        </div>
+
     </main>
   </div>
 </template>
