@@ -288,8 +288,14 @@ function adminToMember(account: AdminAccount): DirectoryIdentity {
   return {
     id: account.id, empNo: account.employeeNo || account.username,
     name: account.displayName, email: `${account.username}@yisheng.local`,
-    department: '综合管理部', jobTitle: account.displayName,
-    role: account.role, clearance: 'L3'
+    avatar: `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="#2563EB"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="42" font-weight="700">${account.displayName.slice(0, 1)}</text></svg>`)}`,
+    department: '综合管理部', deptId: 'dept_arch', deptPath: '恒翼能 / 综合管理部',
+    jobTitle: account.displayName,
+    role: account.role, primaryRole: account.role,
+    roles: [account.role],
+    securityLevel: 'L3', employmentType: 'REGULAR',
+    workLocation: '园区', joinedAt: account.createdAt.slice(0, 10),
+    clearance: 'L3'
   } as DirectoryIdentity;
 }
 
