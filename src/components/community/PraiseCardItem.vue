@@ -23,7 +23,7 @@ async function handleToggleLike() {
   // message 读到的是点击前的旧 isLiked，导致提示与操作相反。
   // 用服务端返回的权威状态 res.isLiked 判断。
   const res = await feedStore.toggleLikePraise(props.card.id);
-  message.success(res?.isLiked ? '为这份真诚致谢点赞！' : '已取消点赞');
+  // 不弹全局 toast（连点会堆叠）；卡片点赞图标变色即为反馈
 }
 </script>
 

@@ -147,7 +147,7 @@ async function toggleDetailLike() {
   // store 更新后同步到弹窗引用
   const fresh = feedStore.praiseCards.find(c => c.id === activeCardDetail.value?.id);
   if (fresh) activeCardDetail.value = { ...fresh };
-  message.success(res?.isLiked ? '为这份真诚致谢点赞！' : '已取消点赞');
+  // 不弹全局 toast（连点会堆叠）；按钮双态变化本身就是反馈
 }
 
 /** ESC 关闭弹窗 */
@@ -1115,8 +1115,8 @@ async function handlePublishPost() {
               <button type="button" @click="toggleDetailLike"
                 class="px-4 h-9 rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 text-[12px] font-semibold"
                 :class="activeCardDetail.isLiked
-                  ? 'bg-orange-700 border-orange-700 text-white'
-                  : 'bg-orange-600 border-orange-600 text-white hover:bg-orange-700'">
+                  ? 'bg-orange-600 border-orange-600 text-white hover:bg-orange-700'
+                  : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-50'">
                 <ThumbsUp class="w-3.5 h-3.5" /> 点赞致敬（{{ activeCardDetail.likesCount }}）
               </button>
               <button type="button" @click="isCardDetailOpen = false"
