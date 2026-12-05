@@ -967,16 +967,18 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
       setStored(OPS_STORAGE_KEYS.USER_GOV, userGovernanceMap.value);
     }
 
-    if (params.notifyUser && task.authorId === userStore.user?.id) {
+    // 审核结果通知作者（2026-12-05 修复）：
+    // 原条件 task.authorId === userStore.user?.id 把"通知作者"错写成"通知审核员自己"，永远不成立。
+    if (params.notifyUser && task.authorId) {
+      const rejected = params.decision !== 'APPROVED';
       await messageStore.addNotice({
         type: 'AUDIT',
-        title: params.decision === 'APPROVED' ? '内容审核已通过' : '社区合规处置通知',
-        content:
-          params.decision === 'APPROVED'
-            ? `您发布的「${task.title}」已通过人工复核并正常展示。`
-            : `您发布的「${task.title}」因【${params.reason}】已被处置（信用分 -${params.creditDeduction || 0}）。`,
+        title: rejected ? '内容审核未通过' : '内容审核已通过',
+        content: rejected
+          ? `您发布的「${task.title}」未通过审核。原因：${params.reason || '内容不符合社区规范'}。信用分 -${deduct}。如有疑问可联系综合管理部。`
+          : `您发布的「${task.title}」已通过人工复核并正常展示。`,
         targetUrl: '/community'
-      });
+      }, task.authorId); // 关键：发给作者，不是当前审核员
     }
 
     recordAuditSnapshot({

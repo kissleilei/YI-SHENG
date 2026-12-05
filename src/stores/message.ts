@@ -40,8 +40,11 @@ export const useMessageStore = defineStore('message', () => {
     notices.value = await cultureApi.markAllNoticesRead();
   }
 
-  async function addNotice(notice: Omit<NoticeMessage, 'id' | 'isRead' | 'createdAt'>) {
-    notices.value = await cultureApi.addNotice(notice);
+  async function addNotice(
+    notice: Omit<NoticeMessage, 'id' | 'isRead' | 'createdAt'>,
+    uid?: string
+  ) {
+    notices.value = await cultureApi.addNotice(notice, uid);
   }
 
   return {
