@@ -807,15 +807,13 @@ async function handlePublishPost() {
                 发现同事在践行“客户第一、极致创新、坦诚有爱”时的闪光时刻，附赠心意积分与勋章。
               </p>
             </div>
-            <NButton
-              secondary
-              type="default"
-              size="medium"
-              class="bg-white font-bold text-amber-900 shrink-0"
+            <button
+              type="button"
+              class="bg-white text-orange-700 font-bold text-[13px] px-5 h-9 rounded-lg border border-white/70 shadow-sm hover:bg-orange-50 hover:shadow-md transition-all cursor-pointer shrink-0"
               @click="isPraiseModalOpen = true"
             >
               立即写感谢卡
-            </NButton>
+            </button>
           </div>
 
           <!-- 夸夸卡瀑布流网格 -->
