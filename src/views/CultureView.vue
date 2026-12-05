@@ -19,6 +19,8 @@ import {
   Play,
   FileText,
   Eye
+,
+  CircleX
 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
@@ -305,13 +307,15 @@ function playVideo(video: any) {
         </div>
 
         <div class="pt-3 border-t border-slate-200/60 space-y-1.5">
-          <div class="text-[11px] font-bold text-slate-800">行为践行红黑线：</div>
+          <div class="text-[11px] font-bold text-slate-800">行为指引：</div>
           <div
             v-for="(rule, idx) in val.rules"
             :key="idx"
-            class="text-[11px] text-slate-600 flex items-start gap-1.5"
+            class="text-[11px] flex items-start gap-1.5"
+            :class="rule.startsWith('禁止') ? 'text-rose-700' : 'text-slate-600'"
           >
-            <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+            <CircleX v-if="rule.startsWith('禁止')" class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+            <CheckCircle2 v-else class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span>{{ rule }}</span>
           </div>
         </div>
