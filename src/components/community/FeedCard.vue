@@ -92,6 +92,13 @@ function handleCommentAdded(nextCount: number) {
     target.commentsCount = nextCount;
   }
 }
+/** 评论列表加载后，用真实条数校正显示（修复 mock 写死数字与实际不符） */
+function handleCommentsLoaded(realCount: number) {
+  const target = feedStore.posts.find(p => p.id === props.post.id);
+  if (target && target.commentsCount !== realCount) {
+    target.commentsCount = realCount;
+  }
+}
 </script>
 
 <template>
@@ -267,6 +274,7 @@ function handleCommentAdded(nextCount: number) {
       :post-id="post.id"
       :initial-count="post.commentsCount"
       @added="handleCommentAdded"
+      @loaded="handleCommentsLoaded"
     />
 
     <!-- 举报违规动态 Modal -->

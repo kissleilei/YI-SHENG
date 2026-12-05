@@ -12,6 +12,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'added', count: number): void;
+  (e: 'loaded', count: number): void;
 }>();
 
 const message = useMessage();
@@ -23,6 +24,7 @@ const submitting = ref(false);
 
 onMounted(async () => {
   comments.value = await cultureApi.getComments(props.postId);
+  emit('loaded', comments.value.length);
 });
 
 async function handleSendComment() {

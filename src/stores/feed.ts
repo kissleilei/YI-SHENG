@@ -61,6 +61,13 @@ export const useFeedStore = defineStore('feed', () => {
         selectedChannel.value = channel;
       }
       posts.value = await cultureApi.getPosts('全部');
+      // 评论数校正（2026-12-05）：显示值必须等于真实评论列表条数，不用 mock 写死数字
+      await Promise.all(posts.value.map(async (post) => {
+        try {
+          const real = await cultureApi.getComments(post.id);
+          post.commentsCount = real.length;
+        } catch { /* 单条校正失败不影响列表 */ }
+      }));
     } finally {
       loading.value = false;
     }
