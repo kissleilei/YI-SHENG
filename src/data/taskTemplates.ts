@@ -13,7 +13,7 @@ function writeJSON(key: string, value: unknown): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 配额满则忽略 */ }
 }
 
-const STORAGE_KEY = 'yisheng_task_templates_v1';
+const STORAGE_KEY = 'yisheng_task_templates_v2';
 
 export const DEFAULT_TASK_TEMPLATES: Task[] = [
   {
@@ -23,9 +23,9 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     type: 'DAILY',
     expReward: 20,
     pointReward: 10,
-    progress: 1,
+    progress: 0,
     target: 1,
-    status: 'CLAIMABLE',
+    status: 'TODO',
     icon: 'BookOpen',
     trigger: 'READ'
   },
@@ -62,9 +62,9 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     type: 'WEEKLY',
     expReward: 100,
     pointReward: 50,
-    progress: 1,
+    progress: 0,
     target: 1,
-    status: 'DONE',
+    status: 'TODO',
     icon: 'CalendarCheck',
     trigger: 'ACTIVITY'
   },
@@ -75,9 +75,9 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     type: 'ACHIEVEMENT',
     expReward: 300,
     pointReward: 150,
-    progress: 42,
+    progress: 0,
     target: 50,
-    status: 'DOING',
+    status: 'TODO',
     icon: 'Award',
     trigger: 'RECEIVE_PRAISE'
   }

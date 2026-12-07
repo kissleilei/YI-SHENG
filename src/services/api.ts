@@ -442,7 +442,7 @@ function getFlowsFor(uid: string): PointFlow[] {
 
 function getTasksFor(uid: string): Task[] {
   const seed = getSeedForUser(uid);
-  return getStored<Task[]>(userKey('tasks', uid), seed.tasks);
+  return getStored<Task[]>(userKey('tasks_v2', uid), seed.tasks);
 }
 
 /** 通用任务推进：行为发生时按 trigger 匹配任务并推进（不再写死任务ID）
@@ -815,7 +815,7 @@ export const cultureApi = {
 
     setStored(userKey('growth', uid), growth);
     setStored(userKey('point_v2', uid), point);
-    setStored(userKey('tasks', uid), tasks);
+    setStored(userKey('tasks_v2', uid), tasks);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
 
@@ -1141,7 +1141,7 @@ export const cultureApi = {
     const prevLevel = growth.level;
     task.status = 'DONE';
     task.progress = task.target;
-    setStored(userKey('tasks', uid), tasks);
+    setStored(userKey('tasks_v2', uid), tasks);
 
     growth.currentExp += task.expReward;
     recalculateLevel(growth);
@@ -1192,7 +1192,7 @@ export const cultureApi = {
     if (task && task.status !== 'DONE') {
       task.progress = task.target;
       task.status = 'CLAIMABLE';
-      setStored(userKey('tasks', uid), tasks);
+      setStored(userKey('tasks_v2', uid), tasks);
     }
     return tasks;
   },
@@ -1272,7 +1272,7 @@ export const cultureApi = {
     const tasks = getTasksFor(uid);
     if (!isFull) {
       advanceTasksByTrigger(tasks, 'ACTIVITY');
-      setStored(userKey('tasks', uid), tasks);
+      setStored(userKey('tasks_v2', uid), tasks);
     }
 
     pushNoticeFor(uid, {
@@ -1407,7 +1407,7 @@ export const cultureApi = {
     setStored(userKey('growth', uid), growth);
     setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
-    setStored(userKey('tasks', uid), tasks);
+    setStored(userKey('tasks_v2', uid), tasks);
     setStored(userKey('growth_records', uid), records);
 
     pushNoticeFor(uid, {

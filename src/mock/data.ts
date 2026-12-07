@@ -214,9 +214,9 @@ export const INITIAL_TASKS: Task[] = [
     type: 'DAILY',
     expReward: 20,
     pointReward: 10,
-    progress: 1,
+    progress: 0,
     target: 1,
-    status: 'CLAIMABLE',
+    status: 'TODO',
     icon: 'BookOpen'
   },
   {
@@ -250,9 +250,9 @@ export const INITIAL_TASKS: Task[] = [
     type: 'WEEKLY',
     expReward: 100,
     pointReward: 50,
-    progress: 1,
+    progress: 0,
     target: 1,
-    status: 'DONE',
+    status: 'TODO',
     icon: 'CalendarCheck'
   },
   {
@@ -262,9 +262,9 @@ export const INITIAL_TASKS: Task[] = [
     type: 'ACHIEVEMENT',
     expReward: 300,
     pointReward: 150,
-    progress: 42,
+    progress: 0,
     target: 50,
-    status: 'DOING',
+    status: 'TODO',
     icon: 'Award'
   }
 ];
