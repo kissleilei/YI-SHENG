@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import {
   NButton,
   NInput,
@@ -36,12 +36,15 @@ import PointsMallGrid, {
 } from '@/components/mall/PointsMallGrid.vue';
 
 const router = useRouter();
+const route = useRoute();
 const message = useMessage();
 const growthStore = useGrowthStore();
 const userStore = useUserStore();
 const messageStore = useMessageStore();
 
-const activeMainTab = ref<'ITEMS' | 'ORDERS' | 'COUPONS' | 'LEDGER'>('ITEMS');
+const activeMainTab = ref<'ITEMS' | 'ORDERS' | 'COUPONS' | 'LEDGER'>(
+  route.query.tab === 'LEDGER' ? 'LEDGER' : 'ITEMS'
+); // 个人中心积分卡片可直达账本
 const selectedCategory = ref<MallCategoryFilter>('ALL');
 const searchKeyword = ref('');
 const sortBy = ref<MallSortOption>('DEFAULT');

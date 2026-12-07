@@ -361,7 +361,7 @@ const tabs = [
 
         <!-- 3. 可用福利积分 -->
         <button
-          @click="router.push('/mall')"
+          @click="router.push('/mall?tab=LEDGER')"
           class="bg-white hover:bg-slate-50/90 rounded-2xl border border-slate-200/90 shadow-xs px-5 py-4 text-left transition-all hover:shadow-sm cursor-pointer group flex flex-col justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
           <div class="flex items-center justify-between gap-2 w-full">
@@ -390,7 +390,7 @@ const tabs = [
               <span class="truncate">
                 {{ growthStore.wishlistItem ? `心愿进度 ${wishlistProgressPct}%` : '可兑换内部福利' }}
               </span>
-              <span class="group-hover:text-blue-700 transition-colors shrink-0">前往兑换</span>
+              <span class="group-hover:text-blue-700 transition-colors shrink-0">查看明细</span>
             </div>
           </div>
         </button>
