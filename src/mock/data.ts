@@ -119,10 +119,10 @@ export const INITIAL_GROWTH_RECORDS: GrowthRecord[] = [
 // 积分账户（Point 可增可减）
 export const INITIAL_POINT: PointAccount = {
   userId: 'usr_001',
-  balance: 850,
+  balance: 0,
   frozen: 0,
-  totalEarned: 2400,
-  totalSpent: 1550
+  totalEarned: 0,
+  totalSpent: 0
 };
 
 // 积分流水明细

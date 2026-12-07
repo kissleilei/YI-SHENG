@@ -374,7 +374,7 @@ const tabs = [
 
           <div class="flex items-baseline gap-1.5">
             <span class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {{ growthStore.point?.balance ?? 850 }}
+              {{ growthStore.point?.balance ?? 0 }}
             </span>
             <span class="text-xs text-slate-500">分</span>
           </div>

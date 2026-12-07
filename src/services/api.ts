@@ -246,9 +246,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       exp: 5420,
       badgesCount: 11,
       streak: 21,
-      balance: 1450,
-      totalEarned: 3820,
-      totalSpent: 2370,
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
       praiseCount: 38,
       praiseSentCount: 44,
       equippedBadge: '极致创新践行者',
@@ -260,9 +260,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       exp: 3650,
       badgesCount: 8,
       streak: 18,
-      balance: 1120,
-      totalEarned: 2960,
-      totalSpent: 1840,
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
       praiseCount: 46,
       praiseSentCount: 52,
       equippedBadge: '同侪致谢达人',
@@ -274,9 +274,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       exp: 3310,
       badgesCount: 7,
       streak: 12,
-      balance: 920,
-      totalEarned: 2450,
-      totalSpent: 1530,
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
       praiseCount: 31,
       praiseSentCount: 29,
       equippedBadge: '价值观布道使者',
@@ -288,9 +288,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       exp: 8600,
       badgesCount: 14,
       streak: 35,
-      balance: 2680,
-      totalEarned: 5800,
-      totalSpent: 3120,
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
       praiseCount: 64,
       praiseSentCount: 71,
       equippedBadge: '极致创新践行者',
@@ -302,9 +302,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       exp: 160,
       badgesCount: 0,
       streak: 3,
-      balance: 180,
-      totalEarned: 220,
-      totalSpent: 40,
+      balance: 0,
+      totalEarned: 0,
+      totalSpent: 0,
       praiseCount: 4,
       praiseSentCount: 2,
       equippedBadge: '',
@@ -318,8 +318,8 @@ function getSeedForUser(uid: string): AccountSeedBundle {
     exp: 500,
     badgesCount: 1,
     streak: 1,
-    balance: 200,
-    totalEarned: 200,
+    balance: 0,
+    totalEarned: 0,
     totalSpent: 0,
     praiseCount: 3,
     praiseSentCount: 2,
@@ -432,7 +432,7 @@ function getGrowthFor(uid: string): GrowthAccount {
 
 function getPointFor(uid: string): PointAccount {
   const seed = getSeedForUser(uid);
-  return getStored<PointAccount>(userKey('point', uid), seed.point);
+  return getStored<PointAccount>(userKey('point_v2', uid), seed.point);
 }
 
 function getFlowsFor(uid: string): PointFlow[] {
@@ -658,7 +658,7 @@ export const cultureApi = {
     }
 
     setStored(userKey('growth', uid), growth);
-    setStored(userKey('point', uid), point);
+    setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
 
@@ -814,7 +814,7 @@ export const cultureApi = {
     }
 
     setStored(userKey('growth', uid), growth);
-    setStored(userKey('point', uid), point);
+    setStored(userKey('point_v2', uid), point);
     setStored(userKey('tasks', uid), tasks);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
@@ -1179,7 +1179,7 @@ export const cultureApi = {
     }
 
     setStored(userKey('growth', uid), growth);
-    setStored(userKey('point', uid), point);
+    setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
 
@@ -1405,7 +1405,7 @@ export const cultureApi = {
     advanceTasksByTrigger(tasks, 'ACTIVITY');
 
     setStored(userKey('growth', uid), growth);
-    setStored(userKey('point', uid), point);
+    setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('tasks', uid), tasks);
     setStored(userKey('growth_records', uid), records);
@@ -1624,7 +1624,7 @@ export const cultureApi = {
 
     setStored(SHARED_KEYS.MALL, mall);
     setStored(userKey('orders', uid), orders);
-    setStored(userKey('point', uid), point);
+    setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
 
     if (deliveryType === 'HR_APPROVAL') {
