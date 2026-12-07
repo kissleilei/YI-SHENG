@@ -9,6 +9,11 @@ export default defineConfig(({ command }) => {
     // 否则构建后去站点根找 /assets → 404 白屏
     base: '/YI-SHENG/',
     plugins: [vue(), tailwindcss()],
+    build: {
+      // 图片内联（2026-12-07）：公开站访问 GitHub Pages 时独立图片请求易失败，
+      // 把 <200KB 的图片转 base64 内联进 JS，零额外请求、永不 404
+      assetsInlineLimit: 200 * 1024
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
