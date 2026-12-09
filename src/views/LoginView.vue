@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { NInput, NSelect, NSwitch, NButton, NAvatar, useMessage } from 'naive-ui';
+import { NInput, NSelect, NButton, NAvatar, useMessage } from 'naive-ui';
 import { useUserStore } from '@/stores/user';
 import { useIamStore } from '@/stores/iam';
 import type { NetworkZone, OrgMember } from '@/types';
@@ -45,7 +45,7 @@ const dingtalkAuthUrl = ref('');
 const ssoContextForm = reactive({
   networkZone: 'INTRANET' as NetworkZone,
   deviceTrust: 'TRUSTED_CORP' as 'TRUSTED_CORP' | 'BYOD',
-  mfaVerified: true
+  mfaVerified: true // 取消UI开关，内网安全域默认通过MFA标记(2026-12-09)
 });
 
 const networkZoneOptions = [
@@ -391,11 +391,6 @@ function getRoleScopeTag(member: OrgMember): string {
             >
               <template #prefix><KeyRound class="w-4 h-4 text-slate-400" /></template>
             </NInput>
-          </div>
-
-          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-            <span class="font-medium text-slate-700">通过 MFA 二次身份核验</span>
-            <NSwitch v-model:value="ssoContextForm.mfaVerified" size="small" />
           </div>
 
           <NButton
