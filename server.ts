@@ -20,10 +20,10 @@ const ENABLE_FAKE_SSO = process.env.ENABLE_FAKE_SSO === 'true';
 // 内部测试登录白名单（2026-12-09）：仅内网测试环境开启，工号+123456
 const ENABLE_TEST_LOGIN = process.env.ENABLE_TEST_LOGIN === 'true';
 const TEST_LOGIN_EMPLOYEES = new Set([
-  '053011560126318295', // 李洁雪
-  '14564347789941',     // 张裕
-  '28362221281221216',  // 雷婷
-  '59163533451035072'   // 罗德
+  '1004601', // 李洁雪
+  '1004780', // 张裕
+  '1006739', // 雷婷
+  '1004638'  // 罗德
 ]);
 const TEST_LOGIN_PASSCODE = '123456';
 
