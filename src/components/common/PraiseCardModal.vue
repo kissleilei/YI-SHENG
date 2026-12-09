@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { 
   NModal, 
   NCard, 
@@ -16,6 +16,7 @@ import { useFeedStore } from '@/stores/feed';
 import { useGrowthStore } from '@/stores/growth';
 import { useCultureTheme } from '@/composables/useCultureTheme';
 import type { PraiseCard } from '@/types';
+import { ORG_MEMBERS } from '@/data/iamCatalog';
 
 const props = defineProps<{
   show: boolean;
@@ -39,17 +40,28 @@ const pointGift = ref(30);
 const cardTheme = ref<PraiseCard['cardTheme']>('amber');
 const isSubmitting = ref(false);
 
-const colleagues = [
-  { name: '陈峻峰', dept: '基础架构部 · 技术专家' },
-  { name: '苏曼宁', dept: '人力资源与文化部 · 运营专家' },
-  { name: '黄展博', dept: '客户成功部 · 华南区经理' },
-  { name: '韩筱婷', dept: '体验设计组 · 资深UI设计师' },
-  { name: '吴思涵', dept: '数据工程团队 · 资深开发' }
-];
+// 快捷选择：从组织目录动态取（不再硬编码，内部测试员工也能被选到）
+const colleagues = computed(() => ORG_MEMBERS.slice(0, 6).map(m => ({
+  name: m.name,
+  dept: `${m.department} · ${m.jobTitle || m.primaryRole}`
+})));
+
+// 工号/姓名搜索（2026-12-09）：输入即过滤组织目录
+const memberMatches = computed(() => {
+  const q = recipientName.value.trim().toLowerCase();
+  if (!q) return [];
+  return ORG_MEMBERS
+    .filter(m => m.empNo.toLowerCase().includes(q) || m.name.toLowerCase().includes(q))
+    .slice(0, 8);
+});
 
 function selectColleague(c: { name: string; dept: string }) {
   recipientName.value = c.name;
   recipientDept.value = c.dept;
+}
+function selectMember(m: (typeof ORG_MEMBERS)[number]) {
+  recipientName.value = m.name;
+  recipientDept.value = `${m.department} · ${m.jobTitle || m.primaryRole}`;
 }
 
 async function handleSubmit() {
@@ -103,9 +115,25 @@ async function handleSubmit() {
         <label class="font-bold text-slate-800">致谢同事</label>
         <NInput
           v-model:value="recipientName"
-          placeholder="输入同事姓名（例如：张伟）"
+          placeholder="输入同事姓名或工号搜索（例如：李洁雪 / 1004601）"
           size="medium"
         />
+        <div
+          v-if="memberMatches.length"
+          class="rounded-lg border border-slate-200 bg-white shadow-sm max-h-40 overflow-y-auto divide-y divide-slate-100"
+        >
+          <button
+            v-for="m in memberMatches"
+            :key="m.id"
+            type="button"
+            class="w-full px-3 py-2 text-left hover:bg-blue-50 transition-colors"
+            @click="selectMember(m)"
+          >
+            <span class="font-semibold text-slate-900">{{ m.name }}</span>
+            <span class="text-slate-500 ml-2 tabular-nums">工号 {{ m.empNo }}</span>
+            <span class="block text-[11px] text-slate-500">{{ m.department }} · {{ m.jobTitle }}</span>
+          </button>
+        </div>
         <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-slate-600">
           <span>快捷选择：</span>
           <NTag
