@@ -17,6 +17,16 @@ const SESSION_SECRET =
 // P0-1 修复（2026-12-04）：伪造 SSO 登录默认禁用，仅演示环境显式开启
 const ENABLE_FAKE_SSO = process.env.ENABLE_FAKE_SSO === 'true';
 
+// 内部测试登录白名单（2026-12-09）：仅内网测试环境开启，工号+123456
+const ENABLE_TEST_LOGIN = process.env.ENABLE_TEST_LOGIN === 'true';
+const TEST_LOGIN_EMPLOYEES = new Set([
+  '053011560126318295', // 李洁雪
+  '14564347789941',     // 张裕
+  '28362221281221216',  // 雷婷
+  '59163533451035072'   // 罗德
+]);
+const TEST_LOGIN_PASSCODE = '123456';
+
 // P1 修复（2026-12-04）：登录失败限速（同一账号+IP，5 次失败锁 15 分钟）
 interface LoginFailState { count: number; lockedUntil: number; }
 const loginFailStates = new Map<string, LoginFailState>();
@@ -562,6 +572,17 @@ async function startServer() {
       const store = loadAdminAccounts();
       const target = store.accounts.find(a => a.id === admin.id);
       if (target) { target.lastLoginAt = new Date().toISOString(); saveAdminAccounts(store); }
+    } else if (
+      ENABLE_TEST_LOGIN &&
+      TEST_LOGIN_EMPLOYEES.has(identifier) &&
+      constantTimeEquals(passcode, TEST_LOGIN_PASSCODE)
+    ) {
+      // 内部测试：白名单员工用工号+123456 登录（仅 ENABLE_TEST_LOGIN=true 生效）
+      member = findMember(identifier);
+      if (!member) {
+        recordLoginFail(failKey); res.status(401).json({ error: '测试账号未同步到组织目录' });
+        return;
+      }
     } else {
       // 兼容：旧的全局企业安全口令（未建管理员账号时）
       member = findMember(identifier);

@@ -10,4 +10,5 @@ rm -rf "$ROOT/node_modules/.vite" "$ROOT/node_modules/.vite-temp" 2>/dev/null
 cd "$ROOT"
 # DISABLE_HMR=true 关闭热更新，避免缓存反复重建
 # ENABLE_FAKE_SSO=true：内网演示环境保留 mock SSO（正式环境禁止设置）
-PORT=3000 DISABLE_HMR=true ENABLE_FAKE_SSO=true ./node_modules/.bin/tsx server.ts
+# ENABLE_TEST_LOGIN=true：内部测试员工工号+123456登录（正式环境禁止设置）
+PORT=3000 DISABLE_HMR=true ENABLE_FAKE_SSO=true ENABLE_TEST_LOGIN=true ./node_modules/.bin/tsx server.ts
