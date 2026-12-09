@@ -43,6 +43,36 @@ const feedStore = useFeedStore();
 
 const activeTab = ref<'PROFILE' | 'ARCHIVES' | 'POSTS' | 'SETTINGS'>('PROFILE');
 
+// ===== 修改密码（测试员工自助）=====
+const pwdOld = ref('');
+const pwdNew = ref('');
+const pwdConfirm = ref('');
+const pwdSaving = ref(false);
+async function handleChangePassword() {
+  if (!pwdOld.value || !pwdNew.value || !pwdConfirm.value) {
+    message.warning('请填写完整密码信息'); return;
+  }
+  if (pwdNew.value.length < 6) { message.warning('新密码至少 6 位'); return; }
+  if (pwdNew.value !== pwdConfirm.value) { message.warning('两次输入的新密码不一致'); return; }
+  if (pwdNew.value === pwdOld.value) { message.warning('新密码不能与旧密码相同'); return; }
+  pwdSaving.value = true;
+  try {
+    let token = '';
+    try { token = JSON.parse(sessionStorage.getItem('yisheng_session_v1') || '{}').token || ''; } catch { /* noop */ }
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ oldPassword: pwdOld.value, newPassword: pwdNew.value })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '密码修改失败');
+    message.success('密码修改成功，下次登录请使用新密码');
+    pwdOld.value = ''; pwdNew.value = ''; pwdConfirm.value = '';
+  } catch (e: any) {
+    message.error(e?.message || '密码修改失败');
+  } finally { pwdSaving.value = false; }
+}
+
 const DEFAULT_BIO = '保持对代码的敬畏，践行第一性原理；热衷敏捷架构与同侪文化。';
 
 // 编辑资料表单
@@ -756,6 +786,22 @@ const tabs = [
               <span>通知与隐私偏好设置</span>
             </h3>
             <p class="text-xs text-slate-500 mt-0.5">配置文化互动提醒方式与组织内可见范围</p>
+          </div>
+
+          <!-- 修改密码（测试员工自助） -->
+          <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+            <div class="flex items-center gap-1.5">
+              <RotateCcw class="w-4 h-4 text-slate-700" />
+              <span class="text-xs font-bold text-slate-900">修改登录密码</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <NInput v-model:value="pwdOld" type="password" show-password-on="click" size="small" placeholder="当前密码" />
+              <NInput v-model:value="pwdNew" type="password" show-password-on="click" size="small" placeholder="新密码（至少6位）" />
+              <NInput v-model:value="pwdConfirm" type="password" show-password-on="click" size="small" placeholder="确认新密码" />
+            </div>
+            <div class="flex justify-end">
+              <NButton size="small" type="primary" :loading="pwdSaving" @click="handleChangePassword">确认修改</NButton>
+            </div>
           </div>
 
           <div class="divide-y divide-slate-100 text-xs">

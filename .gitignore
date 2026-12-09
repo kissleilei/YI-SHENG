@@ -16,3 +16,4 @@ src/data/adminAccounts.json
 src/data/revokedTokens.json
 src/data/opsStore.json
 src/data/auditLog.json
+src/data/testPasscodes.json

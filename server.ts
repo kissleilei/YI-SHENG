@@ -25,7 +25,16 @@ const TEST_LOGIN_EMPLOYEES = new Set([
   '1006739', // 雷婷
   '1004638'  // 罗德
 ]);
-const TEST_LOGIN_PASSCODE = '123456';
+// 测试员工独立密码库（scrypt+salt，不存明文；初始 123456）
+const TEST_PASSCODES_FILE = path.resolve(__dirname, 'src/data/testPasscodes.json');
+interface TestPasscodeRecord { salt: string; hash: string; changedAt: string | null; }
+function loadTestPasscodes(): Record<string, TestPasscodeRecord> {
+  try { return JSON.parse(fs.readFileSync(TEST_PASSCODES_FILE, 'utf8')); }
+  catch { return {}; }
+}
+function saveTestPasscodes(data: Record<string, TestPasscodeRecord>): void {
+  fs.writeFileSync(TEST_PASSCODES_FILE, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
 
 // P1 修复（2026-12-04）：登录失败限速（同一账号+IP，5 次失败锁 15 分钟）
 interface LoginFailState { count: number; lockedUntil: number; }
@@ -572,15 +581,17 @@ async function startServer() {
       const store = loadAdminAccounts();
       const target = store.accounts.find(a => a.id === admin.id);
       if (target) { target.lastLoginAt = new Date().toISOString(); saveAdminAccounts(store); }
-    } else if (
-      ENABLE_TEST_LOGIN &&
-      TEST_LOGIN_EMPLOYEES.has(identifier) &&
-      constantTimeEquals(passcode, TEST_LOGIN_PASSCODE)
-    ) {
-      // 内部测试：白名单员工用工号+123456 登录（仅 ENABLE_TEST_LOGIN=true 生效）
+    } else if (ENABLE_TEST_LOGIN && TEST_LOGIN_EMPLOYEES.has(identifier)) {
+      // 内部测试：白名单员工用工号+独立密码登录（仅 ENABLE_TEST_LOGIN=true 生效）
       member = findMember(identifier);
       if (!member) {
         recordLoginFail(failKey); res.status(401).json({ error: '测试账号未同步到组织目录' });
+        return;
+      }
+      const store = loadTestPasscodes();
+      const rec = store[identifier];
+      if (!rec || !constantTimeEquals(hashPasscode(passcode, rec.salt), rec.hash)) {
+        recordLoginFail(failKey); res.status(401).json({ error: '账号或密码校验失败' });
         return;
       }
     } else {
@@ -622,6 +633,35 @@ async function startServer() {
       mfaVerified
     });
     res.json(bundle);
+  });
+
+  // 测试员工自助改密：只认 token.sub（当前登录人），不接受请求体传工号，防越权改他人密码
+  app.post('/api/auth/change-password', (req, res) => {
+    if (!ENABLE_TEST_LOGIN) { res.status(403).json({ error: '测试改密功能未启用' }); return; }
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = verifySessionToken(token);
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    // token.sub 是内部 usr_  ID，需映射回工号再查白名单
+    const self = findMember(claims.sub);
+    const empNo = self?.empNo || '';
+    if (!TEST_LOGIN_EMPLOYEES.has(empNo)) {
+      res.status(403).json({ error: '当前账号不支持自助改密' }); return;
+    }
+    const oldPass = typeof req.body?.oldPassword === 'string' ? req.body.oldPassword : '';
+    const newPass = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (newPass.length < 6) { res.status(400).json({ error: '新密码至少 6 位' }); return; }
+    if (newPass === oldPass) { res.status(400).json({ error: '新密码不能与旧密码相同' }); return; }
+    const store = loadTestPasscodes();
+    const rec = store[empNo];
+    if (!rec || !constantTimeEquals(hashPasscode(oldPass, rec.salt), rec.hash)) {
+      res.status(401).json({ error: '当前密码不正确' }); return;
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    store[empNo] = { salt, hash: hashPasscode(newPass, salt), changedAt: new Date().toISOString() };
+    saveTestPasscodes(store);
+    clearLoginFail(loginFailKey(empNo, clientIp(req)));
+    res.json({ ok: true, changedAt: store[empNo].changedAt });
   });
 
   // ===== 管理员账号管理 API（仅 SUPER_ADMIN，token 验证） =====
