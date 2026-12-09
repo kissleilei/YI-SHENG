@@ -11,8 +11,33 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const SESSION_SECRET =
-  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+/**
+ * 会话签名密钥（2026-12-09）：
+ * 原来每次启动随机生成，导致「服务一重启，所有人被强制登出」——
+ * 内网服务是隔夜常挂/手动拉起的，这个行为很伤体验。
+ * 现在落盘持久化（.session-secret，已 gitignore），重启不再失效。
+ */
+function loadSessionSecret(): string {
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  const secretFile = path.resolve(__dirname, 'src/data/.session-secret');
+  try {
+    const saved = fs.readFileSync(secretFile, 'utf8').trim();
+    if (saved.length >= 32) return saved;
+  } catch {
+    /* 首次启动，下面生成 */
+  }
+  const generated = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.writeFileSync(secretFile, generated, { mode: 0o600 });
+  } catch {
+    /* 只读环境降级为内存密钥（重启仍会登出，但服务可用） */
+  }
+  return generated;
+}
+
+const SESSION_SECRET = loadSessionSecret();
 
 // P0-1 修复（2026-12-04）：伪造 SSO 登录默认禁用，仅演示环境显式开启
 const ENABLE_FAKE_SSO = process.env.ENABLE_FAKE_SSO === 'true';
