@@ -28,6 +28,29 @@ export const useIamStore = defineStore('iam', () => {
   const departments = ref<OrgDepartment[]>([...ORG_DEPARTMENTS]);
   const members = ref<OrgMember[]>(ORG_MEMBERS.map(m => ({ ...m, roles: [...m.roles] })));
   const abacPolicies = ref<AbacPolicyRule[]>(INITIAL_ABAC_POLICIES.map(p => ({ ...p })));
+
+  // RBAC 权限矩阵（2026-12-09）：改成可编辑 + localStorage 持久化
+  const RBAC_PERM_KEY = 'yisheng_rbac_role_permissions_v1';
+  function loadRbacPermissions(): Record<string, string[]> {
+    try {
+      const raw = localStorage.getItem(RBAC_PERM_KEY);
+      if (raw) return JSON.parse(raw) as Record<string, string[]>;
+    } catch { /* 降级用默认 */ }
+    return JSON.parse(JSON.stringify(RBAC_ROLE_PERMISSIONS));
+  }
+  const rbacRolePermissions = ref<Record<string, string[]>>(loadRbacPermissions());
+  function saveRbacPermissions(): void {
+    try { localStorage.setItem(RBAC_PERM_KEY, JSON.stringify(rbacRolePermissions.value)); }
+    catch { /* 配额满忽略 */ }
+  }
+  function toggleRolePermission(role: string, code: string, enabled: boolean): void {
+    const list = rbacRolePermissions.value[role] || [];
+    const idx = list.indexOf(code);
+    if (enabled && idx < 0) list.push(code);
+    if (!enabled && idx >= 0) list.splice(idx, 1);
+    rbacRolePermissions.value[role] = [...list];
+    saveRbacPermissions();
+  }
   const selectedDeptId = ref<string>('dept_root');
 
   const selectedDepartment = computed(
@@ -93,7 +116,8 @@ export const useIamStore = defineStore('iam', () => {
     selectedDepartment,
     filteredMembers,
     permissionDefinitions: PERMISSION_DEFINITIONS,
-    rbacRolePermissions: RBAC_ROLE_PERMISSIONS,
+    rbacRolePermissions,
+    toggleRolePermission,
     selectDepartment,
     updateMemberRoleAndLevel,
     toggleAbacPolicy,

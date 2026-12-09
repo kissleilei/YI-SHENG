@@ -352,7 +352,7 @@ function adminToMember(account: AdminAccount): DirectoryIdentity {
     jobTitle: account.displayName,
     role: account.role, primaryRole: account.role,
     roles: [account.role],
-    securityLevel: 'L3', employmentType: 'REGULAR',
+    securityLevel: 'L4', employmentType: 'REGULAR', // 2026-12-09: SUPER_ADMIN升L4，解锁RBAC策略管理面板
     workLocation: '园区', joinedAt: account.createdAt.slice(0, 10),
     clearance: 'L3'
   } as DirectoryIdentity;

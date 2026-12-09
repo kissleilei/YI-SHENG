@@ -145,6 +145,23 @@ const pendingRoleChange = reactive({
   reason: ''
 });
 
+/** 权限矩阵格子点击（2026-12-09）：toggle 角色权限码 + 审计留痕 */
+function handleTogglePermission(role: UserRole, permCode: string, currentlyEnabled: boolean) {
+  const decision = userStore.evaluatePermission('iam:policy:manage');
+  if (!decision.allowed) { message.error(decision.reason); return; }
+  const next = !currentlyEnabled;
+  iamStore.toggleRolePermission(role, permCode, next);
+  adminOps.recordAuditSnapshot({
+    action: next ? '授予角色权限码' : '收回角色权限码',
+    targetId: `${role}:${permCode}`,
+    targetLabel: permCode,
+    reason: 'RBAC 权限矩阵可视化配置',
+    beforeSnapshot: { role, code: permCode, enabled: currentlyEnabled },
+    afterSnapshot: { role, code: permCode, enabled: next }
+  });
+  message.success(`已${next ? '授予' : '收回'}权限：${permCode}`);
+}
+
 function requestMemberRoleChange(
   memberId: string,
   nextRole: UserRole,
@@ -339,7 +356,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
         <div>
           <h3 class="text-sm font-bold text-slate-900">按钮级操作权限矩阵 (Action / Button Level)</h3>
           <p class="text-[11px] text-slate-500 mt-0.5">
-            精准控制每个后台按钮、高危审批操作及配置修改入口的 RBAC 角色授权边界
+            点击 ✓/— 格子即可授予或收回对应角色权限，所有变更自动留痕（建议仅在联调环境调整）
           </p>
         </div>
 
@@ -373,13 +390,17 @@ function openDiffModal(item: EnhancedAuditDiff) {
                   :key="`${perm.code}-${r.key}`"
                   class="py-2.5 px-2 text-center"
                 >
-                  <span
-                    v-if="(iamStore.rbacRolePermissions[r.key] || []).includes(perm.code)"
-                    class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-700 font-bold"
+                  <button
+                    type="button"
+                    class="inline-flex items-center justify-center w-6 h-6 rounded-md font-bold transition-colors cursor-pointer"
+                    :class="(iamStore.rbacRolePermissions[r.key] || []).includes(perm.code)
+                      ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'text-slate-300 hover:bg-slate-100 hover:text-slate-500'"
+                    :title="`点击${(iamStore.rbacRolePermissions[r.key] || []).includes(perm.code) ? '收回' : '授予'} ${r.name} 的 ${perm.code} 权限`"
+                    @click="handleTogglePermission(r.key, perm.code, (iamStore.rbacRolePermissions[r.key] || []).includes(perm.code))"
                   >
-                    ✓
-                  </span>
-                  <span v-else class="text-slate-300">—</span>
+                    {{ (iamStore.rbacRolePermissions[r.key] || []).includes(perm.code) ? '✓' : '—' }}
+                  </button>
                 </td>
               </tr>
             </tbody>

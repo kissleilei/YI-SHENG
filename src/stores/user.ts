@@ -38,13 +38,14 @@ export const useUserStore = defineStore('user', () => {
   // 仅存 sessionStorage：关闭标签即失效，比 localStorage 安全；
   // 公开预览站为演示恢复，内网完整版为刷新静默恢复。
   const SESSION_KEY = 'yisheng_session_v1';
-  interface PersistedSession { token: string; member: User | null; authMethod: string; }
+  interface PersistedSession { token: string; member: User | null; authMethod: string; context?: SsoSessionContext | null; }
   function persistSession(): void {
     try {
       const payload: PersistedSession = {
         token: accessToken.value || '',
         member: user.value,
-        authMethod: sessionContext.value?.authMethod || 'DEMO'
+        authMethod: sessionContext.value?.authMethod || 'DEMO',
+        context: sessionContext.value // 保存完整会话上下文(MFA/网络域/设备信任)，否则刷新后权限判定失真
       };
       if (payload.token) sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
     } catch { /* 隐私模式/配额限制时静默降级 */ }
@@ -61,9 +62,9 @@ export const useUserStore = defineStore('user', () => {
       if (!saved.token || !saved.member) return false;
       accessToken.value = saved.token;
       user.value = saved.member;
-      // 演示登录无后端会话上下文，构造一个占位
+      // 恢复完整会话上下文（含 mfaVerified/networkZone/deviceTrust）；老缓存无 context 时构造占位
       if (!sessionContext.value) {
-        sessionContext.value = {
+        sessionContext.value = saved.context || {
           sessionId: `restored_${Date.now()}`,
           authMethod: (saved.authMethod as any) || 'DEMO',
           providerName: '会话恢复',
