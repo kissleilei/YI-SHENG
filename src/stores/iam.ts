@@ -1,11 +1,20 @@
 /**
  * @license
- * 翼声 (Yisheng) - 统一组织架构与权限中心 (IAM: Org + RBAC + ABAC) Store
+ * 翼声 (Yisheng) - 统一组织架构与权限中心 (IAM: Org + RBAC + ABAC)
+ *
+ * 2026-12-09 重构：后台权限从「固定的 5 个角色 × 只读矩阵」升级为
+ *  ① 角色模板（可新建自定义角色、可编辑每个角色的权限点与数据范围）
+ *  ② 成员授权（给现有用户逐个分配角色 / 直接加权限 / 显式收回权限 / 设有效期）
+ *  ③ 权限点目录（按模块分组，三态：继承 · 直接授予 · 显式拒绝）
+ * 参考飞书管理后台「管理员角色」模型 + AWS IAM policy 直接附加语义。
  */
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type {
   AbacPolicyRule,
+  AdminRoleDef,
+  DataScope,
+  MemberGrant,
   NetworkZone,
   OrgDepartment,
   OrgMember,
@@ -20,44 +29,369 @@ import {
   ORG_DEPARTMENTS,
   ORG_MEMBERS,
   PERMISSION_DEFINITIONS,
+  PERMISSION_MODULE_ORDER,
   RBAC_ROLE_PERMISSIONS
 } from '@/data/iamCatalog';
 import { evaluateAccess, getSubtreeDeptIds } from '@/utils/iam';
+
+const ROLE_DEFS_KEY = 'yisheng_iam_role_defs_v2';
+const MEMBER_GRANTS_KEY = 'yisheng_iam_member_grants_v2';
+
+/** 内置角色元信息（对齐飞书「管理员角色」命名，便于业务方理解） */
+const BUILTIN_ROLE_META: Array<{
+  key: string;
+  name: string;
+  bTitle: string;
+  desc: string;
+  dataScope: DataScope;
+}> = [
+  {
+    key: 'SUPER_ADMIN',
+    name: '超级管理员',
+    bTitle: '超级管理员',
+    desc: '全域按钮操作权、组织架构与策略控制权、明文审计权；仅限应急使用，日常不常驻。',
+    dataScope: 'ALL_ORG'
+  },
+  {
+    key: 'CULTURE_ADMIN',
+    name: '内容审核员 / 文化主编',
+    bTitle: '文化内容管理员',
+    desc: '先审后发、举报池处置、话题频道与首页资源位运营，不含成员权限变更。',
+    dataScope: 'ALL_ORG'
+  },
+  {
+    key: 'HR_OPERATOR',
+    name: '社区运营 / 福利专员',
+    bTitle: '活动与福利运营',
+    desc: '官方活动、积分商城库存核销、定向消息触达与荣誉授勋。',
+    dataScope: 'ALL_ORG'
+  },
+  {
+    key: 'DEPT_LEADER',
+    name: '数据分析师 / 部门主管',
+    bTitle: '部门主管',
+    desc: '仅可查阅本部门活跃度看板、发起部门活动，敏感字段默认脱敏。',
+    dataScope: 'DEPT_SCOPED'
+  },
+  {
+    key: 'EMPLOYEE',
+    name: '普通社区成员',
+    bTitle: '普通员工',
+    desc: '仅员工社区前台访问权，后台全路由受 RBAC + ABAC 零信任拦截。',
+    dataScope: 'SELF_ONLY'
+  }
+];
+
+function defaultRoleDefs(): AdminRoleDef[] {
+  return BUILTIN_ROLE_META.map(meta => ({
+    ...meta,
+    builtin: true,
+    permissionCodes: [
+      ...((RBAC_ROLE_PERMISSIONS as Record<string, PermissionCode[]>)[meta.key] || [])
+    ]
+  }));
+}
+
+function scopeOfRole(roleKey: string): DataScope {
+  const found = BUILTIN_ROLE_META.find(r => r.key === roleKey);
+  return found?.dataScope || 'SELF_ONLY';
+}
+
+/** 历史数据里的非标准角色键做一次规范化（钉钉侧 'ADMIN' → CULTURE_ADMIN） */
+function normalizeRoleKeys(keys: string[]): string[] {
+  const alias: Record<string, string> = { ADMIN: 'CULTURE_ADMIN', ADMINISTRATOR: 'SUPER_ADMIN' };
+  return [...new Set([...keys.map(k => alias[k] || k), 'EMPLOYEE'])];
+}
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T;
+  } catch {
+    /* 解析失败降级默认 */
+  }
+  return fallback;
+}
 
 export const useIamStore = defineStore('iam', () => {
   const departments = ref<OrgDepartment[]>([...ORG_DEPARTMENTS]);
   const members = ref<OrgMember[]>(ORG_MEMBERS.map(m => ({ ...m, roles: [...m.roles] })));
   const abacPolicies = ref<AbacPolicyRule[]>(INITIAL_ABAC_POLICIES.map(p => ({ ...p })));
+  const selectedDeptId = ref<string>('dept_root');
 
-  // RBAC 权限矩阵（2026-12-09）：改成可编辑 + localStorage 持久化
-  const RBAC_PERM_KEY = 'yisheng_rbac_role_permissions_v1';
-  function loadRbacPermissions(): Record<string, string[]> {
+  // ================== ① 角色模板 ==================
+  const roleDefs = ref<AdminRoleDef[]>(
+    loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, []).length
+      ? loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, [])
+      : defaultRoleDefs()
+  );
+
+  function saveRoleDefs(): void {
     try {
-      const raw = localStorage.getItem(RBAC_PERM_KEY);
-      if (raw) return JSON.parse(raw) as Record<string, string[]>;
-    } catch { /* 降级用默认 */ }
-    return JSON.parse(JSON.stringify(RBAC_ROLE_PERMISSIONS));
+      localStorage.setItem(ROLE_DEFS_KEY, JSON.stringify(roleDefs.value));
+    } catch {
+      /* 配额满忽略 */
+    }
   }
-  const rbacRolePermissions = ref<Record<string, string[]>>(loadRbacPermissions());
-  function saveRbacPermissions(): void {
-    try { localStorage.setItem(RBAC_PERM_KEY, JSON.stringify(rbacRolePermissions.value)); }
-    catch { /* 配额满忽略 */ }
+
+  /** 角色 → 权限码清单（鉴权引擎读取此 map，改这里立即生效） */
+  const rolePermissionMap = computed<Record<string, PermissionCode[]>>(() => {
+    const map: Record<string, PermissionCode[]> = {};
+    for (const role of roleDefs.value) map[role.key] = [...role.permissionCodes];
+    return map;
+  });
+
+  /** 兼容旧调用方的视图（角色 → 权限码） */
+  const rbacRolePermissions = rolePermissionMap;
+
+  // ================== ② 成员授权 ==================
+  function buildDefaultGrant(member: OrgMember): MemberGrant {
+    // 所有员工都保留 EMPLOYEE 兜底角色（前台访问权），再叠加目录里的其他角色
+    const roleKeys = [...new Set([...(member.roles?.length ? member.roles : [member.primaryRole]), 'EMPLOYEE'])];
+    return {
+      memberId: member.id,
+      roleKeys,
+      extraPermissions: [],
+      deniedPermissions: [],
+      dataScope: scopeOfRole(member.primaryRole),
+      expiresAt: '',
+      updatedAt: ''
+    };
   }
-  function toggleRolePermission(role: string, code: string, enabled: boolean): void {
-    const list = rbacRolePermissions.value[role] || [];
+
+  const memberGrants = ref<Record<string, MemberGrant>>(
+    (() => {
+      const saved = loadJSON<Record<string, MemberGrant>>(MEMBER_GRANTS_KEY, {});
+      const map: Record<string, MemberGrant> = {};
+      for (const m of members.value) {
+        const base = buildDefaultGrant(m);
+        const prev = saved[m.id];
+        map[m.id] = prev
+          ? {
+              ...base,
+              ...prev,
+              roleKeys: normalizeRoleKeys(prev.roleKeys?.length ? prev.roleKeys : base.roleKeys),
+              extraPermissions: [...(prev.extraPermissions || [])],
+              deniedPermissions: [...(prev.deniedPermissions || [])]
+            }
+          : base;
+      }
+      return map;
+    })()
+  );
+
+  function saveMemberGrants(): void {
+    try {
+      localStorage.setItem(MEMBER_GRANTS_KEY, JSON.stringify(memberGrants.value));
+    } catch {
+      /* 配额满忽略 */
+    }
+  }
+
+  // 清掉历史版本遗留的目录外授权记录（旧逻辑会给管理员账号写一条 EMPLOYEE 授权）
+  saveMemberGrants();
+
+  /** 角色卡片统计用：每个角色被分配给了多少成员 */
+  const roleUsage = computed<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const role of roleDefs.value) counts[role.key] = 0;
+    for (const grant of Object.values(memberGrants.value)) {
+      for (const key of grant.roleKeys) counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  });
+
+  function grantOf(memberId: string): MemberGrant {
+    const existing = memberGrants.value[memberId];
+    if (existing) return existing;
+    const member = members.value.find(m => m.id === memberId);
+    if (member) {
+      const g = buildDefaultGrant(member);
+      memberGrants.value[memberId] = g;
+      saveMemberGrants();
+      return g;
+    }
+    // 目录外账号（管理员账号库 / 未同步进组织目录的人）不生成授权记录，
+    // 否则会凭空造出一个 EMPLOYEE 默认角色，把超管锁死在后台之外。
+    // 这类账号的权限由其登录身份（token 角色）决定。
+    return {
+      memberId,
+      roleKeys: [],
+      extraPermissions: [],
+      deniedPermissions: [],
+      dataScope: 'SELF_ONLY',
+      expiresAt: '',
+      updatedAt: ''
+    };
+  }
+
+  /** 该 id 是否为组织目录内成员（只有目录成员才走成员级授权） */
+  function isDirectoryMember(memberId: string): boolean {
+    return members.value.some(m => m.id === memberId);
+  }
+
+  /** 权限来源三分：角色继承 / 直接授予 / 显式拒绝 */
+  interface PermissionEntry {
+    code: PermissionCode;
+    effective: boolean;
+    source: 'ROLE' | 'DIRECT' | 'DENIED';
+    roles: string[];
+  }
+
+  function permissionEntriesOf(memberId: string): PermissionEntry[] {
+    const grant = grantOf(memberId);
+    const denied = new Set<string>(grant.deniedPermissions || []);
+    const direct = new Set<string>(grant.extraPermissions || []);
+    const fromRoles = new Map<string, string[]>();
+
+    for (const roleKey of grant.roleKeys || []) {
+      const role = roleDefs.value.find(r => r.key === roleKey);
+      for (const code of role?.permissionCodes || []) {
+        const arr = fromRoles.get(code) || [];
+        arr.push(role?.bTitle || roleKey);
+        fromRoles.set(code, arr);
+      }
+    }
+
+    const entries: PermissionEntry[] = [];
+    for (const perm of PERMISSION_DEFINITIONS) {
+      const code = perm.code;
+      if (denied.has(code)) {
+        entries.push({ code, effective: false, source: 'DENIED', roles: fromRoles.get(code) || [] });
+        continue;
+      }
+      if (direct.has(code)) {
+        entries.push({ code, effective: true, source: 'DIRECT', roles: fromRoles.get(code) || [] });
+        continue;
+      }
+      const roles = fromRoles.get(code);
+      if (roles?.length) {
+        entries.push({ code, effective: true, source: 'ROLE', roles });
+      }
+    }
+    return entries;
+  }
+
+  function effectivePermissionsOf(memberId: string): PermissionCode[] {
+    return permissionEntriesOf(memberId)
+      .filter(e => e.effective)
+      .map(e => e.code);
+  }
+
+  /** 保存成员授权（只提交变更后的完整快照，调用方负责审计） */
+  function saveMemberGrant(
+    memberId: string,
+    patch: Partial<Omit<MemberGrant, 'memberId'>>
+  ): void {
+    const current = grantOf(memberId);
+    const next: MemberGrant = {
+      ...current,
+      ...patch,
+      memberId,
+      roleKeys: [...(patch.roleKeys ?? current.roleKeys)],
+      extraPermissions: [...(patch.extraPermissions ?? current.extraPermissions)],
+      deniedPermissions: [...(patch.deniedPermissions ?? current.deniedPermissions)],
+      updatedAt: new Date().toISOString()
+    };
+    memberGrants.value[memberId] = next;
+    saveMemberGrants();
+
+    // 主角色同步到组织目录（保证前台导航/徽章与授权一致）
+    const member = members.value.find(m => m.id === memberId);
+    if (member && next.roleKeys.length) {
+      const primary = next.roleKeys.includes(member.primaryRole)
+        ? member.primaryRole
+        : (next.roleKeys.find(k => BUILTIN_ROLE_META.some(b => b.key === k)) as UserRole) ||
+          member.primaryRole;
+      member.primaryRole = primary;
+      member.roles = [...new Set([...next.roleKeys, 'EMPLOYEE'])] as UserRole[];
+    }
+  }
+
+  /** 谁拥有某个权限码（飞书式反向查询） */
+  function membersWithPermission(code: PermissionCode): Array<{
+    member: OrgMember;
+    source: string;
+  }> {
+    const result: Array<{ member: OrgMember; source: string }> = [];
+    for (const member of members.value) {
+      const entry = permissionEntriesOf(member.id).find(e => e.code === code && e.effective);
+      if (entry) {
+        result.push({
+          member,
+          source:
+            entry.source === 'DIRECT'
+              ? '直接授予'
+              : `角色继承：${entry.roles.join(' / ')}`
+        });
+      }
+    }
+    return result;
+  }
+
+  // ================== ③ 角色模板维护 ==================
+  function toggleRolePermission(roleKey: string, code: PermissionCode, enabled: boolean): void {
+    const role = roleDefs.value.find(r => r.key === roleKey);
+    if (!role) return;
+    const list = role.permissionCodes;
     const idx = list.indexOf(code);
     if (enabled && idx < 0) list.push(code);
     if (!enabled && idx >= 0) list.splice(idx, 1);
-    rbacRolePermissions.value[role] = [...list];
-    saveRbacPermissions();
+    role.permissionCodes = [...list];
+    saveRoleDefs();
   }
-  const selectedDeptId = ref<string>('dept_root');
 
+  function createCustomRole(payload: {
+    bTitle: string;
+    desc: string;
+    dataScope: DataScope;
+    permissionCodes: PermissionCode[];
+  }): AdminRoleDef {
+    const key = `CUSTOM_${Date.now().toString(36).toUpperCase()}`;
+    const role: AdminRoleDef = {
+      key,
+      name: payload.bTitle,
+      bTitle: payload.bTitle,
+      desc: payload.desc,
+      builtin: false,
+      dataScope: payload.dataScope,
+      permissionCodes: [...payload.permissionCodes]
+    };
+    roleDefs.value.push(role);
+    saveRoleDefs();
+    return role;
+  }
+
+  function updateRoleMeta(
+    roleKey: string,
+    patch: Partial<Pick<AdminRoleDef, 'bTitle' | 'desc' | 'dataScope'>>
+  ): void {
+    const role = roleDefs.value.find(r => r.key === roleKey);
+    if (!role) return;
+    Object.assign(role, patch);
+    saveRoleDefs();
+  }
+
+  function deleteRole(roleKey: string): boolean {
+    const role = roleDefs.value.find(r => r.key === roleKey);
+    if (!role || role.builtin) return false;
+    // 自动从所有成员的授权里摘掉该角色，避免悬空授权
+    for (const grant of Object.values(memberGrants.value)) {
+      if (grant.roleKeys.includes(roleKey)) {
+        grant.roleKeys = grant.roleKeys.filter(k => k !== roleKey);
+      }
+    }
+    roleDefs.value = roleDefs.value.filter(r => r.key !== roleKey);
+    saveRoleDefs();
+    saveMemberGrants();
+    return true;
+  }
+
+  // ================== 组织树 / 兼容旧 API ==================
   const selectedDepartment = computed(
     () => departments.value.find(d => d.id === selectedDeptId.value) || departments.value[0]
   );
 
-  // 按选中的组织树节点（含子部门）过滤成员目录
   const filteredMembers = computed(() => {
     const allowedDepts = getSubtreeDeptIds(selectedDeptId.value, departments.value);
     return members.value.filter(m => allowedDepts.includes(m.deptId));
@@ -67,6 +401,7 @@ export const useIamStore = defineStore('iam', () => {
     selectedDeptId.value = deptId;
   }
 
+  /** 兼容旧入口：直接改主角色 + 密级（内部转成成员授权） */
   function updateMemberRoleAndLevel(
     memberId: string,
     primaryRole: UserRole,
@@ -77,15 +412,18 @@ export const useIamStore = defineStore('iam', () => {
     target.primaryRole = primaryRole;
     target.roles = primaryRole === 'EMPLOYEE' ? ['EMPLOYEE'] : [primaryRole, 'EMPLOYEE'];
     target.securityLevel = securityLevel;
+    saveMemberGrant(memberId, {
+      roleKeys: [...target.roles],
+      dataScope: scopeOfRole(primaryRole)
+    });
   }
 
   function toggleAbacPolicy(policyId: string) {
     const target = abacPolicies.value.find(p => p.id === policyId);
-    if (target) {
-      target.enabled = !target.enabled;
-    }
+    if (target) target.enabled = !target.enabled;
   }
 
+  /** 用某成员的真实授权做一次策略仿真 */
   function simulateAccess(params: {
     memberId: string;
     action: PermissionCode;
@@ -95,8 +433,15 @@ export const useIamStore = defineStore('iam', () => {
     resourceDeptId?: string;
   }): PolicyEvaluationResult {
     const member = members.value.find(m => m.id === params.memberId) || members.value[0];
+    const grant = grantOf(member.id);
     return evaluateAccess(
-      member,
+      {
+        roles: grant.roleKeys,
+        primaryRole: member.primaryRole,
+        securityLevel: member.securityLevel,
+        employmentType: member.employmentType,
+        deptId: member.deptId
+      },
       {
         mfaVerified: params.mfaVerified,
         networkZone: params.networkZone,
@@ -104,7 +449,14 @@ export const useIamStore = defineStore('iam', () => {
       },
       params.action,
       abacPolicies.value,
-      params.resourceDeptId
+      params.resourceDeptId,
+      {
+        rolePermissions: rolePermissionMap.value,
+        overrides: {
+          granted: grant.extraPermissions,
+          denied: grant.deniedPermissions
+        }
+      }
     );
   }
 
@@ -116,8 +468,22 @@ export const useIamStore = defineStore('iam', () => {
     selectedDepartment,
     filteredMembers,
     permissionDefinitions: PERMISSION_DEFINITIONS,
+    permissionModuleOrder: PERMISSION_MODULE_ORDER,
+    roleDefs,
+    roleUsage,
+    rolePermissionMap,
     rbacRolePermissions,
+    memberGrants,
+    grantOf,
+    isDirectoryMember,
+    permissionEntriesOf,
+    effectivePermissionsOf,
+    saveMemberGrant,
+    membersWithPermission,
     toggleRolePermission,
+    createCustomRole,
+    updateRoleMeta,
+    deleteRole,
     selectDepartment,
     updateMemberRoleAndLevel,
     toggleAbacPolicy,

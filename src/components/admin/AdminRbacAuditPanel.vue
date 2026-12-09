@@ -14,6 +14,7 @@ import { useIamStore } from '@/stores/iam';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import type { EnhancedAuditDiff } from '@/types/adminOps';
 import type {
+  DataScope,
   NetworkZone,
   PermissionCode,
   PolicyEvaluationResult,
@@ -29,7 +30,16 @@ import {
   Search,
   Eye,
   AlertTriangle,
-  Database
+  Database,
+  Plus,
+  Trash2,
+  Users,
+  Lock,
+  Check,
+  X,
+  UserCog,
+  Layers3,
+  ShieldAlert
 } from 'lucide-vue-next';
 
 const props = withDefaults(
@@ -44,181 +54,416 @@ const userStore = useUserStore();
 const iamStore = useIamStore();
 const adminOps = useAdminOpsStore();
 
-const activeTab = ref<'RBAC_MATRIX' | 'DIRECTORY' | 'ABAC' | 'AUDIT_LOGS'>(
-  props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'RBAC_MATRIX'
-);
+type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'AUDIT_LOGS';
+const activeTab = ref<TabKey>(props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'MEMBER_GRANT');
 
 watch(
   () => props.mode,
   nextMode => {
-    if (nextMode === 'LOGS') {
-      activeTab.value = 'AUDIT_LOGS';
-    } else if (activeTab.value === 'AUDIT_LOGS') {
-      activeTab.value = 'RBAC_MATRIX';
-    }
+    if (nextMode === 'LOGS') activeTab.value = 'AUDIT_LOGS';
+    else if (activeTab.value === 'AUDIT_LOGS') activeTab.value = 'MEMBER_GRANT';
   }
 );
 
-// B 端标准角色别名与数据行级作用域（Row-Level Scope）映射
-const bSideRoleMeta: Record<
-  UserRole,
-  {
-    bTitle: string;
-    rowScope: '全站数据 (ALL_ORG)' | '本部门数据 (DEPT_SCOPED)' | '脱敏只读 (MASKED_READONLY)';
-    scopeBadgeClass: string;
-    desc: string;
-  }
-> = {
-  SUPER_ADMIN: {
-    bTitle: '超级管理员',
-    rowScope: '全站数据 (ALL_ORG)',
-    scopeBadgeClass: 'bg-slate-900 text-white',
-    desc: '拥有全域按钮操作权、组织架构与 RBAC/ABAC 策略控制权及明文日志审计权。'
-  },
-  CULTURE_ADMIN: {
-    bTitle: '内容审核员 / 文化主编',
-    rowScope: '全站数据 (ALL_ORG)',
-    scopeBadgeClass: 'bg-blue-50 text-blue-700 border border-blue-200',
-    desc: '负责先审后发/AI初筛/举报池处置、话题频道运营及全站资源位投放。'
-  },
-  HR_OPERATOR: {
-    bTitle: '社区运营 / 福利专员',
-    rowScope: '全站数据 (ALL_ORG)',
-    scopeBadgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    desc: '负责官方活动、积分商城库存核销、定向消息触达与荣誉勋章授勋。'
-  },
-  DEPT_LEADER: {
-    bTitle: '数据分析师 / 部门主管',
-    rowScope: '本部门数据 (DEPT_SCOPED)',
-    scopeBadgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
-    desc: '仅可查阅本部门活跃度看板及部门活动发起，敏感用户设备指纹默认脱敏。'
-  },
-  EMPLOYEE: {
-    bTitle: '普通社区成员',
-    rowScope: '脱敏只读 (MASKED_READONLY)',
-    scopeBadgeClass: 'bg-slate-100 text-slate-600',
-    desc: '仅具备员工社区前台访问权限，后台全路由均受 RBAC + ABAC 零信任拦截。'
-  }
-};
-
-// 数据行级权限域矩阵
-const rowLevelMatrix = [
-  {
-    domain: '内容与审核池 (posts / moderation_tasks)',
-    SUPER_ADMIN: '全站读写 + 永久封禁',
-    CULTURE_ADMIN: '全站审核 + 删帖限流',
-    HR_OPERATOR: '只读预览',
-    DEPT_LEADER: '仅本部门发帖统计'
-  },
-  {
-    domain: '用户设备与 IP 指纹 (user_risk_profiles)',
-    SUPER_ADMIN: '明文可见 + 设备拉黑',
-    CULTURE_ADMIN: '风险分可见（IP末段脱敏）',
-    HR_OPERATOR: '仅基础部门工号可见',
-    DEPT_LEADER: '禁止访问 (DENY)'
-  },
-  {
-    domain: '积分流水与福利核销 (point_ledger / orders)',
-    SUPER_ADMIN: '全站读写 + 专项发放',
-    CULTURE_ADMIN: '仅文化活动奖励发放',
-    HR_OPERATOR: '全站核销 + 库存调拨',
-    DEPT_LEADER: '仅本部门积分汇总'
-  },
-  {
-    domain: '不可变审计日志 (admin_audit_snapshots)',
-    SUPER_ADMIN: '全站日志 + 状态Diff对比',
-    CULTURE_ADMIN: '仅内容与运营域日志',
-    HR_OPERATOR: '仅活动与商城域日志',
-    DEPT_LEADER: '禁止访问 (DENY)'
-  }
+const scopeOptions: { label: string; value: DataScope }[] = [
+  { label: '全站数据（可写）', value: 'ALL_ORG' },
+  { label: '全站数据（只读）', value: 'ALL_ORG_READONLY' },
+  { label: '本部门及下级', value: 'DEPT_SCOPED' },
+  { label: '仅本人数据', value: 'SELF_ONLY' }
 ];
 
-// ================== 成员角色与密级变更（带二次确认 + 必填原因） ==================
-const isRoleConfirmOpen = ref(false);
-const pendingRoleChange = reactive({
-  memberId: '',
-  memberName: '',
-  prevRole: 'EMPLOYEE' as UserRole,
-  nextRole: 'EMPLOYEE' as UserRole,
-  prevLevel: 'L1' as SecurityLevel,
-  nextLevel: 'L1' as SecurityLevel,
-  reason: ''
+const scopeLabel = (scope: DataScope) =>
+  scopeOptions.find(s => s.value === scope)?.label || scope;
+
+const roleDef = (key: string) =>
+  iamStore.roleDefs.find(r => r.key === key) || {
+    key,
+    bTitle: key,
+    desc: '',
+    builtin: false,
+    dataScope: 'SELF_ONLY' as DataScope,
+    permissionCodes: [] as PermissionCode[],
+    name: key
+  };
+
+/** 权限点按模块分组，成员授权页与角色模板页共用 */
+const permissionGroups = computed(() => {
+  const order = iamStore.permissionModuleOrder;
+  const groups = new Map<string, typeof iamStore.permissionDefinitions>();
+  for (const perm of iamStore.permissionDefinitions) {
+    const list = groups.get(perm.module) || [];
+    list.push(perm);
+    groups.set(perm.module, list);
+  }
+  const sorted = [...groups.entries()].sort(
+    (a, b) =>
+      (order.indexOf(a[0]) < 0 ? 99 : order.indexOf(a[0])) -
+      (order.indexOf(b[0]) < 0 ? 99 : order.indexOf(b[0]))
+  );
+  return sorted.map(([module, items]) => ({ module, items }));
 });
 
-/** 权限矩阵格子点击（2026-12-09）：toggle 角色权限码 + 审计留痕 */
-function handleTogglePermission(role: UserRole, permCode: string, currentlyEnabled: boolean) {
-  const decision = userStore.evaluatePermission('iam:policy:manage');
-  if (!decision.allowed) { message.error(decision.reason); return; }
-  const next = !currentlyEnabled;
-  iamStore.toggleRolePermission(role, permCode, next);
-  adminOps.recordAuditSnapshot({
-    action: next ? '授予角色权限码' : '收回角色权限码',
-    targetId: `${role}:${permCode}`,
-    targetLabel: permCode,
-    reason: 'RBAC 权限矩阵可视化配置',
-    beforeSnapshot: { role, code: permCode, enabled: currentlyEnabled },
-    afterSnapshot: { role, code: permCode, enabled: next }
+// ==================== ① 成员授权（按人分配权限） ====================
+const memberSearch = ref('');
+const memberDeptFilter = ref<string>('ALL');
+const selectedMemberId = ref<string>(userStore.user?.id || iamStore.members[0]?.id || '');
+
+const deptOptions = computed(() => [
+  { label: '全部部门', value: 'ALL' },
+  ...iamStore.departments.map(d => ({
+    label: `${d.parentId ? '　' : ''}${d.name}`,
+    value: d.id
+  }))
+]);
+
+const memberList = computed(() => {
+  const q = memberSearch.value.trim().toLowerCase();
+  const deptId = memberDeptFilter.value;
+  return iamStore.members.filter(m => {
+    if (deptId !== 'ALL') {
+      // 含子部门匹配
+      const target = iamStore.departments.find(d => d.id === deptId);
+      if (target) {
+        const subtree = new Set<string>([deptId]);
+        let expanded = true;
+        while (expanded) {
+          expanded = false;
+          for (const d of iamStore.departments) {
+            if (d.parentId && subtree.has(d.parentId) && !subtree.has(d.id)) {
+              subtree.add(d.id);
+              expanded = true;
+            }
+          }
+        }
+        if (!subtree.has(m.deptId)) return false;
+      }
+    }
+    if (!q) return true;
+    return (
+      m.name.toLowerCase().includes(q) ||
+      m.empNo.toLowerCase().includes(q) ||
+      (m.jobTitle || '').toLowerCase().includes(q)
+    );
   });
-  message.success(`已${next ? '授予' : '收回'}权限：${permCode}`);
+});
+
+const selectedMember = computed(
+  () => iamStore.members.find(m => m.id === selectedMemberId.value) || null
+);
+
+const adminCapableCount = computed(
+  () =>
+    memberList.value.filter(m => {
+      const g = iamStore.grantOf(m.id);
+      return g.roleKeys.some(k => k !== 'EMPLOYEE') || g.extraPermissions.length > 0;
+    }).length
+);
+
+/** 该成员是否已被授予后台权限（角色或单独授权） */
+function isMemberGranted(memberId: string): boolean {
+  const g = iamStore.grantOf(memberId);
+  return g.roleKeys.some(k => k !== 'EMPLOYEE') || g.extraPermissions.length > 0;
 }
 
-function requestMemberRoleChange(
-  memberId: string,
-  nextRole: UserRole,
-  nextLevel: SecurityLevel
-) {
+/** 列表徽章文案：用两字短标，避免窄列里被截断 */
+const ROLE_SHORT_TAG: Record<string, string> = {
+  SUPER_ADMIN: '超管',
+  CULTURE_ADMIN: '内容',
+  HR_OPERATOR: '福利',
+  DEPT_LEADER: '主管',
+  EMPLOYEE: '员工'
+};
+
+function memberRoleTag(memberId: string): string {
+  const g = iamStore.grantOf(memberId);
+  const main = g.roleKeys.find(k => k !== 'EMPLOYEE');
+  if (main) return ROLE_SHORT_TAG[main] || roleDef(main).bTitle.slice(0, 2);
+  return g.extraPermissions.length ? '授权' : '';
+}
+
+// ---- 编辑草稿（选中成员时载入，保存时才写回 store） ----
+const draft = reactive({
+  roleKeys: [] as string[],
+  extraPermissions: [] as PermissionCode[],
+  deniedPermissions: [] as PermissionCode[],
+  dataScope: 'SELF_ONLY' as DataScope,
+  expiresAt: ''
+});
+
+function loadDraft(memberId: string) {
+  const g = iamStore.grantOf(memberId);
+  draft.roleKeys = [...g.roleKeys];
+  draft.extraPermissions = [...g.extraPermissions];
+  draft.deniedPermissions = [...g.deniedPermissions];
+  draft.dataScope = g.dataScope;
+  draft.expiresAt = g.expiresAt || '';
+}
+
+watch(selectedMemberId, loadDraft, { immediate: true });
+
+/** 草稿态的实际生效权限（保存前即可预览，不依赖 store 落库） */
+const draftEntries = computed(() => {
+  const denied = new Set<string>(draft.deniedPermissions);
+  const direct = new Set<string>(draft.extraPermissions);
+  const fromRoles = new Map<string, string[]>();
+  for (const key of draft.roleKeys) {
+    const role = roleDef(key);
+    for (const code of role.permissionCodes) {
+      const arr = fromRoles.get(code) || [];
+      arr.push(role.bTitle);
+      fromRoles.set(code, arr);
+    }
+  }
+  return iamStore.permissionDefinitions.map(perm => {
+    const code = perm.code;
+    if (denied.has(code)) {
+      return { code, effective: false, source: 'DENIED' as const, roles: fromRoles.get(code) || [] };
+    }
+    if (direct.has(code)) {
+      return { code, effective: true, source: 'DIRECT' as const, roles: fromRoles.get(code) || [] };
+    }
+    const roles = fromRoles.get(code) || [];
+    return {
+      code,
+      effective: roles.length > 0,
+      source: roles.length ? ('ROLE' as const) : ('NONE' as const),
+      roles
+    };
+  });
+});
+
+const draftEffective = computed(() =>
+  draftEntries.value.filter(e => e.effective).map(e => e.code)
+);
+
+const permState = (code: PermissionCode): 'INHERIT' | 'GRANT' | 'DENY' => {
+  if (draft.deniedPermissions.includes(code)) return 'DENY';
+  if (draft.extraPermissions.includes(code)) return 'GRANT';
+  return 'INHERIT';
+};
+
+function setPermState(code: PermissionCode, state: 'INHERIT' | 'GRANT' | 'DENY') {
+  draft.extraPermissions = draft.extraPermissions.filter(c => c !== code);
+  draft.deniedPermissions = draft.deniedPermissions.filter(c => c !== code);
+  if (state === 'GRANT') draft.extraPermissions.push(code);
+  if (state === 'DENY') draft.deniedPermissions.push(code);
+}
+
+function toggleDraftRole(roleKey: string) {
+  if (draft.roleKeys.includes(roleKey)) {
+    draft.roleKeys = draft.roleKeys.filter(k => k !== roleKey);
+  } else {
+    draft.roleKeys = [...draft.roleKeys, roleKey];
+  }
+}
+
+const draftDirty = computed(() => {
+  if (!selectedMember.value) return false;
+  const g = iamStore.grantOf(selectedMemberId.value);
+  const same = (a: string[], b: string[]) =>
+    a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  return !(
+    same(draft.roleKeys, g.roleKeys) &&
+    same(draft.extraPermissions, g.extraPermissions) &&
+    same(draft.deniedPermissions, g.deniedPermissions) &&
+    draft.dataScope === g.dataScope &&
+    (draft.expiresAt || '') === (g.expiresAt || '')
+  );
+});
+
+const canGrant = computed(() => draftEffective.value.includes('admin:console:enter'));
+
+// ---- 保存确认 ----
+const isGrantConfirmOpen = ref(false);
+const grantReason = ref('');
+
+function requestSaveGrant() {
+  if (!selectedMember.value) return;
   const decision = userStore.evaluatePermission('iam:org:manage');
   if (!decision.allowed) {
     message.error(decision.reason);
     return;
   }
-  const member = iamStore.members.find(m => m.id === memberId);
-  if (!member) return;
-  if (member.primaryRole === nextRole && member.securityLevel === nextLevel) return;
-
-  pendingRoleChange.memberId = member.id;
-  pendingRoleChange.memberName = member.name;
-  pendingRoleChange.prevRole = member.primaryRole;
-  pendingRoleChange.nextRole = nextRole;
-  pendingRoleChange.prevLevel = member.securityLevel;
-  pendingRoleChange.nextLevel = nextLevel;
-  pendingRoleChange.reason = '';
-  isRoleConfirmOpen.value = true;
-}
-
-function confirmMemberRoleChange() {
-  if (pendingRoleChange.reason.trim().length < 4) {
-    message.warning('变更后台角色或安全密级必须填写不少于 4 个字的审批理由');
+  if (!draftDirty.value) {
+    message.info('授权没有任何变化');
     return;
   }
-  iamStore.updateMemberRoleAndLevel(
-    pendingRoleChange.memberId,
-    pendingRoleChange.nextRole,
-    pendingRoleChange.nextLevel
-  );
-  const member = iamStore.members.find(m => m.id === pendingRoleChange.memberId);
-  if (member) {
-    userStore.syncFromDirectoryMember(member);
-  }
-  adminOps.recordAuditSnapshot({
-    action: '变更成员 RBAC 角色与密级',
-    targetId: pendingRoleChange.memberId,
-    targetLabel: `${pendingRoleChange.memberName}`,
-    reason: pendingRoleChange.reason.trim(),
-    beforeSnapshot: {
-      primaryRole: pendingRoleChange.prevRole,
-      securityLevel: pendingRoleChange.prevLevel
-    },
-    afterSnapshot: {
-      primaryRole: pendingRoleChange.nextRole,
-      securityLevel: pendingRoleChange.nextLevel
-    }
-  });
-  isRoleConfirmOpen.value = false;
-  message.success(`已更新「${pendingRoleChange.memberName}」的权限角色与密级，并留存状态 Diff`);
+  grantReason.value = '';
+  isGrantConfirmOpen.value = true;
 }
 
-// ================== ABAC 策略开关与仿真器 ==================
+function confirmSaveGrant() {
+  if (!selectedMember.value) return;
+  if (grantReason.value.trim().length < 4) {
+    message.warning('保存授权必须填写不少于 4 个字的变动事由（用于审计追溯）');
+    return;
+  }
+  const member = selectedMember.value;
+  const before = iamStore.grantOf(member.id);
+  const beforeSnapshot = {
+    roleKeys: [...before.roleKeys],
+    extraPermissions: [...before.extraPermissions],
+    deniedPermissions: [...before.deniedPermissions],
+    dataScope: before.dataScope,
+    expiresAt: before.expiresAt || ''
+  };
+  const afterSnapshot = {
+    roleKeys: [...draft.roleKeys],
+    extraPermissions: [...draft.extraPermissions],
+    deniedPermissions: [...draft.deniedPermissions],
+    dataScope: draft.dataScope,
+    expiresAt: draft.expiresAt || ''
+  };
+
+  iamStore.saveMemberGrant(member.id, {
+    roleKeys: afterSnapshot.roleKeys,
+    extraPermissions: afterSnapshot.extraPermissions,
+    deniedPermissions: afterSnapshot.deniedPermissions,
+    dataScope: afterSnapshot.dataScope,
+    expiresAt: afterSnapshot.expiresAt,
+    reason: grantReason.value.trim()
+  });
+
+  const updated = iamStore.members.find(m => m.id === member.id);
+  if (updated && userStore.user?.id === member.id) {
+    userStore.syncFromDirectoryMember(updated);
+  }
+
+  adminOps.recordAuditSnapshot({
+    action: '变更成员后台权限',
+    targetId: member.id,
+    targetLabel: `${member.name}（${member.empNo}）`,
+    reason: grantReason.value.trim(),
+    beforeSnapshot,
+    afterSnapshot
+  });
+
+  isGrantConfirmOpen.value = false;
+  loadDraft(member.id);
+  message.success(`已保存「${member.name}」的后台权限，变更快照已写入审计`);
+}
+
+function resetDraft() {
+  if (selectedMember.value) loadDraft(selectedMemberId.value);
+}
+
+// ---- 权限点反查：谁拥有这个权限 ----
+const lookupCode = ref<PermissionCode>('iam:org:manage');
+const lookupResult = computed(() => iamStore.membersWithPermission(lookupCode.value));
+
+// ==================== ② 角色模板 ====================
+const roleEditKey = ref<string>('CULTURE_ADMIN');
+const editingRole = computed(() => roleDef(roleEditKey.value));
+
+const isCreateRoleOpen = ref(false);
+const newRole = reactive({
+  bTitle: '',
+  desc: '',
+  dataScope: 'ALL_ORG' as DataScope,
+  baseFrom: '' as string
+});
+
+function openCreateRole() {
+  newRole.bTitle = '';
+  newRole.desc = '';
+  newRole.dataScope = 'ALL_ORG';
+  newRole.baseFrom = '';
+  isCreateRoleOpen.value = true;
+}
+
+function confirmCreateRole() {
+  if (newRole.bTitle.trim().length < 2) {
+    message.warning('角色名称至少 2 个字');
+    return;
+  }
+  if (iamStore.roleDefs.some(r => r.bTitle === newRole.bTitle.trim())) {
+    message.warning('已存在同名角色');
+    return;
+  }
+  const base = newRole.baseFrom ? roleDef(newRole.baseFrom) : null;
+  const created = iamStore.createCustomRole({
+    bTitle: newRole.bTitle.trim(),
+    desc: newRole.desc.trim() || '自定义管理员角色',
+    dataScope: newRole.dataScope,
+    permissionCodes: base ? [...base.permissionCodes] : ['admin:console:enter']
+  });
+  adminOps.recordAuditSnapshot({
+    action: '新建自定义管理员角色',
+    targetId: created.key,
+    targetLabel: created.bTitle,
+    reason: '后台角色模板维护',
+    beforeSnapshot: null,
+    afterSnapshot: {
+      bTitle: created.bTitle,
+      dataScope: created.dataScope,
+      permissionCodes: created.permissionCodes
+    }
+  });
+  roleEditKey.value = created.key;
+  isCreateRoleOpen.value = false;
+  message.success(`角色「${created.bTitle}」已创建，请继续勾选它的权限点`);
+}
+
+/** 角色模板里勾选权限（立即生效，持有该角色的所有成员同步变化） */
+function toggleRoleTemplatePermission(roleKey: string, code: PermissionCode, current: boolean) {
+  const decision = userStore.evaluatePermission('iam:policy:manage');
+  if (!decision.allowed) {
+    message.error(decision.reason);
+    return;
+  }
+  iamStore.toggleRolePermission(roleKey, code, !current);
+  adminOps.recordAuditSnapshot({
+    action: !current ? '角色模板授予权限点' : '角色模板收回权限点',
+    targetId: `${roleKey}:${code}`,
+    targetLabel: `${roleDef(roleKey).bTitle} · ${code}`,
+    reason: '后台角色模板维护',
+    beforeSnapshot: { role: roleKey, code, enabled: current },
+    afterSnapshot: { role: roleKey, code, enabled: !current }
+  });
+  message.success(
+    `角色「${roleDef(roleKey).bTitle}」已${!current ? '授予' : '收回'} ${code}，持有者立即生效`
+  );
+}
+
+function handleDeleteRole(roleKey: string) {
+  const role = roleDef(roleKey);
+  if (role.builtin) {
+    message.warning('内置角色不可删除，可清空其权限点使其失效');
+    return;
+  }
+  const usedBy = iamStore.roleUsage[roleKey] || 0;
+  if (usedBy > 0 && !window.confirm(`该角色仍被 ${usedBy} 名成员持有，删除后会自动摘除授权，确认？`)) {
+    return;
+  }
+  const decision = userStore.evaluatePermission('iam:policy:manage');
+  if (!decision.allowed) {
+    message.error(decision.reason);
+    return;
+  }
+  adminOps.recordAuditSnapshot({
+    action: '删除自定义管理员角色',
+    targetId: roleKey,
+    targetLabel: role.bTitle,
+    reason: '后台角色模板维护',
+    beforeSnapshot: { bTitle: role.bTitle, permissionCodes: role.permissionCodes },
+    afterSnapshot: null
+  });
+  iamStore.deleteRole(roleKey);
+  if (roleEditKey.value === roleKey) roleEditKey.value = 'CULTURE_ADMIN';
+  message.success(`角色「${role.bTitle}」已删除，相关成员的授权已同步摘除`);
+}
+
+function patchEditingRole(patch: { bTitle?: string; desc?: string; dataScope?: DataScope }) {
+  const decision = userStore.evaluatePermission('iam:policy:manage');
+  if (!decision.allowed) {
+    message.error(decision.reason);
+    return;
+  }
+  iamStore.updateRoleMeta(roleEditKey.value, patch);
+  message.success('角色信息已更新');
+}
+
+// ==================== ③ ABAC 策略引擎 ====================
 function handleToggleAbacRule(policyId: string, policyName: string) {
   const policyDecision = userStore.evaluatePermission('iam:policy:manage');
   if (!policyDecision.allowed) {
@@ -240,9 +485,9 @@ function handleToggleAbacRule(policyId: string, policyName: string) {
 }
 
 const simulatorForm = reactive({
-  memberId: 'usr_001',
+  memberId: userStore.user?.id || iamStore.members[0]?.id || '',
   action: 'honor:grant' as PermissionCode,
-  mfaVerified: false,
+  mfaVerified: true,
   networkZone: 'INTRANET' as NetworkZone,
   deviceTrust: 'TRUSTED_CORP' as 'TRUSTED_CORP' | 'BYOD'
 });
@@ -258,7 +503,7 @@ function runPolicySimulator() {
   });
 }
 
-// ================== 操作审计快照与 Diff 弹窗 ==================
+// ==================== ④ 操作审计快照与 Diff ====================
 const auditSearch = ref('');
 const auditRoleFilter = ref<string>('ALL');
 const auditPage = ref(1);
@@ -301,26 +546,26 @@ function openDiffModal(item: EnhancedAuditDiff) {
 
 <template>
   <div class="space-y-5">
-    <!-- 顶部子标签导航 -->
-    <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <!-- 顶部导航 -->
+    <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-slate-900">统一权限治理与操作审计中心 (RBAC + ABAC + Audit Diff)</h2>
+        <h2 class="text-base font-bold text-slate-900">后台权限划分中心</h2>
         <p class="text-xs text-slate-500 mt-0.5">
-          覆盖按钮级权限码、数据行级访问域、组织架构授权以及高敏变更前后状态快照溯源
+          给现有员工逐个分配后台管理权限：先选人 → 勾角色 / 单独授权 → 保存留痕；角色权限改动立即对该角色全部持有者生效
         </p>
       </div>
 
-      <div class="inline-flex flex-wrap p-1 bg-slate-100 rounded-lg text-xs shrink-0">
+      <div class="inline-flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg text-xs shrink-0">
         <button
           v-for="tab in [
-            { key: 'RBAC_MATRIX', label: '角色与行级矩阵', icon: KeyRound },
-            { key: 'DIRECTORY', label: `组织授权 (${iamStore.filteredMembers.length})`, icon: Building2 },
-            { key: 'ABAC', label: 'ABAC 策略引擎', icon: ShieldCheck },
-            { key: 'AUDIT_LOGS', label: `操作审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
+            { key: 'MEMBER_GRANT', label: '成员权限分配', icon: UserCog },
+            { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
+            { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
+            { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
           ]"
           :key="tab.key"
           type="button"
-          @click="activeTab = tab.key as any"
+          @click="activeTab = tab.key as TabKey"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === tab.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'"
         >
@@ -330,220 +575,606 @@ function openDiffModal(item: EnhancedAuditDiff) {
       </div>
     </div>
 
-    <!-- ==================== 1. RBAC 按钮级 + 行级权限矩阵 ==================== -->
-    <template v-if="activeTab === 'RBAC_MATRIX'">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div
-          v-for="r in userStore.roles.filter(role => role.key !== 'EMPLOYEE')"
-          :key="r.key"
-          class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5"
-        >
+    <!-- ==================== ① 成员权限分配 ==================== -->
+    <template v-if="activeTab === 'MEMBER_GRANT'">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- 成员列表 -->
+        <aside class="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold text-slate-900">{{ bSideRoleMeta[r.key].bTitle }}</span>
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded" :class="bSideRoleMeta[r.key].scopeBadgeClass">
-              {{ bSideRoleMeta[r.key].rowScope.split(' ')[0] }}
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Users class="w-4 h-4 text-blue-600" />
+              <span>选择要授权的成员</span>
+            </h3>
+            <span class="text-[11px] text-slate-500 tabular-nums">
+              {{ adminCapableCount }} 人已有后台权限
             </span>
           </div>
-          <p class="text-[11px] text-slate-500 leading-relaxed">{{ bSideRoleMeta[r.key].desc }}</p>
-          <div class="text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-100">
-            授权权限码：{{ (iamStore.rbacRolePermissions[r.key] || []).length }} 项
+
+          <div class="space-y-2">
+            <NInput v-model:value="memberSearch" size="small" clearable placeholder="输入姓名 / 工号 / 岗位搜索">
+              <template #prefix><Search class="w-3.5 h-3.5 text-slate-400" /></template>
+            </NInput>
+            <NSelect
+              v-model:value="memberDeptFilter"
+              size="small"
+              :options="deptOptions"
+              placeholder="按部门筛选"
+            />
           </div>
-        </div>
-      </div>
 
-      <!-- 按钮级权限码矩阵 -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <div>
-          <h3 class="text-sm font-bold text-slate-900">按钮级操作权限矩阵 (Action / Button Level)</h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">
-            点击 ✓/— 格子即可授予或收回对应角色权限，所有变更自动留痕（建议仅在联调环境调整）
-          </p>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-slate-200 text-slate-500 font-medium">
-                <th class="py-2.5 px-3">功能模块 / 按钮权限码</th>
-                <th v-for="r in userStore.roles" :key="r.key" class="py-2.5 px-2 text-center whitespace-nowrap">
-                  <div>{{ bSideRoleMeta[r.key].bTitle }}</div>
-                  <div class="text-[10px] font-normal text-slate-400">{{ r.name }}</div>
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="perm in iamStore.permissionDefinitions" :key="perm.code" class="hover:bg-slate-50/70">
-                <td class="py-2.5 px-3">
-                  <div class="flex items-center gap-2">
-                    <span class="font-semibold text-slate-900">{{ perm.label }}</span>
-                    <span
-                      class="text-[10px] px-1.5 py-0.5 rounded font-semibold"
-                      :class="perm.sensitivity === 'HIGH' ? 'bg-rose-50 text-rose-700' : perm.sensitivity === 'MEDIUM' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'"
-                    >
-                      {{ perm.sensitivity }}
-                    </span>
-                  </div>
-                  <div class="text-[10px] font-mono text-slate-400 mt-0.5">{{ perm.module }} · {{ perm.code }}</div>
-                </td>
-                <td
-                  v-for="r in userStore.roles"
-                  :key="`${perm.code}-${r.key}`"
-                  class="py-2.5 px-2 text-center"
-                >
-                  <button
-                    type="button"
-                    class="inline-flex items-center justify-center w-6 h-6 rounded-md font-bold transition-colors cursor-pointer"
-                    :class="(iamStore.rbacRolePermissions[r.key] || []).includes(perm.code)
-                      ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      : 'text-slate-300 hover:bg-slate-100 hover:text-slate-500'"
-                    :title="`点击${(iamStore.rbacRolePermissions[r.key] || []).includes(perm.code) ? '收回' : '授予'} ${r.name} 的 ${perm.code} 权限`"
-                    @click="handleTogglePermission(r.key, perm.code, (iamStore.rbacRolePermissions[r.key] || []).includes(perm.code))"
-                  >
-                    {{ (iamStore.rbacRolePermissions[r.key] || []).includes(perm.code) ? '✓' : '—' }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 数据行级权限域矩阵 -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <div>
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Database class="w-4 h-4 text-blue-600" />
-            <span>数据行级可见域控制矩阵 (Row-Level Scope)</span>
-          </h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">
-            不同角色访问同一业务表时自动注入 dept_id 范围过滤与敏感字段掩码规则
-          </p>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-slate-200 text-slate-500 font-medium">
-                <th class="py-2.5 px-3">核心数据实体</th>
-                <th class="py-2.5 px-3">超级管理员</th>
-                <th class="py-2.5 px-3">内容审核员</th>
-                <th class="py-2.5 px-3">社区运营</th>
-                <th class="py-2.5 px-3">数据分析师</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="row in rowLevelMatrix" :key="row.domain" class="hover:bg-slate-50/70">
-                <td class="py-3 px-3 font-semibold text-slate-900">{{ row.domain }}</td>
-                <td class="py-3 px-3 text-emerald-700 font-medium">{{ row.SUPER_ADMIN }}</td>
-                <td class="py-3 px-3 text-blue-700">{{ row.CULTURE_ADMIN }}</td>
-                <td class="py-3 px-3 text-slate-700">{{ row.HR_OPERATOR }}</td>
-                <td class="py-3 px-3 text-amber-800">{{ row.DEPT_LEADER }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </template>
-
-    <!-- ==================== 2. 统一组织架构与成员授权 ==================== -->
-    <template v-else-if="activeTab === 'DIRECTORY'">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <aside class="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 space-y-3 h-fit">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Building2 class="w-4 h-4 text-blue-600" />
-              <span>统一组织架构树</span>
-            </h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">按组织节点筛选后台管理人员与业务汇报线</p>
-          </div>
-          <div class="space-y-1">
-            <button
-              v-for="dept in iamStore.departments"
-              :key="dept.id"
-              type="button"
-              @click="iamStore.selectDepartment(dept.id)"
-              class="w-full text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-between gap-2 text-xs"
-              :class="[
-                iamStore.selectedDeptId === dept.id
-                  ? 'bg-blue-50 border-blue-200 text-blue-800 font-semibold'
-                  : 'border-transparent hover:bg-slate-50 text-slate-700',
-                dept.parentId === 'dept_root' ? 'pl-5' : dept.parentId ? 'pl-8' : ''
-              ]"
+          <div class="max-h-[560px] overflow-y-auto space-y-1 pr-1">
+            <div
+              v-if="memberList.length === 0"
+              class="py-8 text-center text-xs text-slate-400"
             >
-              <div class="min-w-0 truncate">
-                <div class="truncate">{{ dept.name }}</div>
-                <div class="text-[10px] text-slate-400 font-normal truncate">
-                  负责人: {{ dept.leaderName }} · {{ dept.costCenter }}
-                </div>
-              </div>
-              <span class="text-[11px] font-semibold tabular-nums text-slate-500 shrink-0">{{ dept.headcount }}人</span>
+              没有匹配的成员
+            </div>
+            <button
+              v-for="m in memberList"
+              :key="m.id"
+              type="button"
+              @click="selectedMemberId = m.id"
+              class="relative w-full text-left pl-3 pr-2 py-2 rounded-lg border transition-colors cursor-pointer flex items-center gap-2.5"
+              :class="
+                selectedMemberId === m.id
+                  ? 'bg-blue-50/70 border-blue-200'
+                  : 'border-transparent hover:bg-slate-50'
+              "
+            >
+              <span
+                v-if="selectedMemberId === m.id"
+                class="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-blue-600"
+              />
+              <span
+                class="w-9 h-9 rounded-full shrink-0 grid place-items-center text-[11px] font-bold"
+                :class="
+                  isMemberGranted(m.id)
+                    ? 'bg-blue-100 text-blue-700'
+                    : 'bg-slate-100 text-slate-500'
+                "
+              >
+                {{ (m.name || '?').slice(-2) }}
+              </span>
+              <span class="min-w-0 flex-1 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-900 truncate">{{ m.name }}</span>
+                  <span
+                    v-if="memberRoleTag(m.id)"
+                    class="text-[9px] px-1 py-0.5 rounded bg-blue-600 text-white font-semibold shrink-0"
+                  >
+                    {{ memberRoleTag(m.id) }}
+                  </span>
+                </span>
+                <span class="block text-[10px] text-slate-400 font-mono truncate mt-1">
+                  {{ m.empNo }} · {{ m.department || m.deptPath }}
+                </span>
+              </span>
+              <span class="text-[10px] font-bold text-slate-400 shrink-0 ml-1">{{ m.securityLevel }}</span>
             </button>
           </div>
         </aside>
 
-        <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div>
-            <h3 class="text-sm font-bold text-slate-900">{{ iamStore.selectedDepartment.name }} — 后台角色与密级授权</h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">
-              任意角色或密级变更均需经二次确认弹窗并填写审批理由，变更前后的快照将不可篡改写入审计表
-            </p>
+        <!-- 授权面板 -->
+        <div v-if="selectedMember" class="lg:col-span-8 space-y-4">
+          <!-- 成员信息 + 生效结果 -->
+          <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="w-11 h-11 rounded-xl bg-slate-900 text-white grid place-items-center text-sm font-bold">
+                  {{ (selectedMember.name || '?').slice(-2) }}
+                </span>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">{{ selectedMember.name }}</span>
+                    <span class="text-[10px] font-mono text-slate-400">{{ selectedMember.empNo }}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                      密级 {{ selectedMember.securityLevel }}
+                    </span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      {{ selectedMember.employmentType }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">
+                    {{ selectedMember.jobTitle }} · {{ selectedMember.department || selectedMember.deptPath }}
+                  </div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div
+                  class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg"
+                  :class="
+                    canGrant ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                  "
+                >
+                  <component :is="canGrant ? Check : Lock" class="w-3.5 h-3.5" />
+                  {{ canGrant ? '可进入运营后台' : '无后台访问权' }}
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 tabular-nums">
+                  生效权限 {{ draftEffective.length }} / {{ iamStore.permissionDefinitions.length }} 项
+                </div>
+              </div>
+            </div>
+
+            <!-- 角色分配 -->
+            <div class="pt-3 border-t border-slate-100 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold text-slate-900">① 分配角色（可叠加多个）</h4>
+                <span class="text-[10px] text-slate-400">角色权限打包，改动角色模板会同步影响此人</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  v-for="role in iamStore.roleDefs"
+                  :key="role.key"
+                  type="button"
+                  @click="toggleDraftRole(role.key)"
+                  class="text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
+                  :class="
+                    draft.roleKeys.includes(role.key)
+                      ? 'bg-blue-50/70 border-blue-300'
+                      : 'border-slate-200 hover:border-slate-300'
+                  "
+                >
+                  <span
+                    class="mt-0.5 w-4 h-4 rounded border grid place-items-center shrink-0"
+                    :class="
+                      draft.roleKeys.includes(role.key)
+                        ? 'bg-blue-600 border-blue-600 text-white'
+                        : 'border-slate-300'
+                    "
+                  >
+                    <Check v-if="draft.roleKeys.includes(role.key)" class="w-3 h-3" />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="flex items-center gap-1.5">
+                      <span class="text-xs font-bold text-slate-900">{{ role.bTitle }}</span>
+                      <span
+                        v-if="!role.builtin"
+                        class="text-[9px] px-1 py-0.5 rounded bg-violet-100 text-violet-700 font-semibold"
+                      >
+                        自定义
+                      </span>
+                      <span class="text-[10px] text-slate-400 tabular-nums">
+                        {{ role.permissionCodes.length }} 权限 · {{ iamStore.roleUsage[role.key] || 0 }} 人
+                      </span>
+                    </span>
+                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
+                      {{ role.desc }}
+                    </span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 权限明细（三态） -->
+            <div class="pt-3 border-t border-slate-100 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-xs font-bold text-slate-900">② 权限点明细（按模块）</h4>
+                <div class="flex items-center gap-3 text-[10px] text-slate-500">
+                  <span class="inline-flex items-center gap-1"><Lock class="w-3 h-3" />继承角色</span>
+                  <span class="inline-flex items-center gap-1 text-emerald-700"><Plus class="w-3 h-3" />单独授予</span>
+                  <span class="inline-flex items-center gap-1 text-rose-600"><X class="w-3 h-3" />单独禁止</span>
+                </div>
+              </div>
+
+              <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                <div v-for="group in permissionGroups" :key="group.module" class="space-y-1">
+                  <div class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
+                    {{ group.module }}
+                  </div>
+                  <div
+                    v-for="perm in group.items"
+                    :key="perm.code"
+                    class="flex items-center justify-between gap-2 py-2 px-2.5 rounded-lg hover:bg-slate-50"
+                  >
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-medium text-slate-800">{{ perm.label }}</span>
+                        <span
+                          v-if="perm.sensitivity === 'HIGH'"
+                          class="text-[9px] px-1 rounded bg-rose-50 text-rose-600 font-semibold"
+                        >
+                          高敏
+                        </span>
+                      </div>
+                      <div class="text-[10px] font-mono text-slate-400 mt-0.5">
+                        {{ perm.code }}
+                        <span
+                          v-if="permState(perm.code) === 'INHERIT' && draftEntries.find(e => e.code === perm.code)?.roles.length"
+                          class="font-sans text-blue-600 ml-1"
+                        >
+                          ← {{ draftEntries.find(e => e.code === perm.code)?.roles.join(' / ') }}
+                        </span>
+                        <span
+                          v-else-if="permState(perm.code) === 'INHERIT'"
+                          class="font-sans text-slate-300 ml-1"
+                        >
+                          未授予
+                        </span>
+                      </div>
+                    </div>
+                    <div class="inline-flex p-0.5 rounded-md bg-slate-100 shrink-0">
+                      <button
+                        v-for="opt in [
+                          { key: 'INHERIT', label: '继承' },
+                          { key: 'GRANT', label: '授予' },
+                          { key: 'DENY', label: '禁止' }
+                        ]"
+                        :key="opt.key"
+                        type="button"
+                        @click="setPermState(perm.code, opt.key as any)"
+                        class="px-2.5 py-1.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer"
+                        :class="
+                          permState(perm.code) === opt.key
+                            ? opt.key === 'DENY'
+                              ? 'bg-rose-600 text-white'
+                              : opt.key === 'GRANT'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-white text-slate-700 shadow-sm'
+                            : 'text-slate-500 hover:text-slate-800'
+                        "
+                      >
+                        {{ opt.label }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 数据范围与有效期 -->
+            <div class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-700 block mb-1">③ 数据可见范围</label>
+                <NSelect v-model:value="draft.dataScope" size="small" :options="scopeOptions" />
+                <p class="text-[10px] text-slate-400 mt-1">
+                  决定他在后台能管理哪些部门的数据，不只是按钮权限
+                </p>
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-700 block mb-1">④ 授权有效期（留空=长期）</label>
+                <NInput v-model:value="draft.expiresAt" size="small" type="date" />
+                <p class="text-[10px] text-slate-400 mt-1">临时授权到期自动失效，适合代班/项目支持</p>
+              </div>
+            </div>
+
+            <!-- 生效预览 + 保存 -->
+            <div class="pt-3 border-t border-slate-100 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-xs font-bold text-slate-900">⑤ 保存后生效的权限（{{ draftEffective.length }} 项）</h4>
+                <span
+                  v-if="draftDirty"
+                  class="text-[10px] px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold"
+                >
+                  有未保存的改动
+                </span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="entry in draftEntries.filter(e => e.effective)"
+                  :key="entry.code"
+                  class="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                  :class="
+                    entry.source === 'DIRECT'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-slate-100 text-slate-600'
+                  "
+                >
+                  {{ entry.code }}
+                </span>
+                <span v-if="draftEffective.length === 0" class="text-[11px] text-slate-400">
+                  当前无任何后台权限，此人只能访问员工文化前台
+                </span>
+              </div>
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <span class="text-[10px] text-slate-400 mr-auto">
+                  变更即时影响该成员的前台导航与后台入口；服务端写操作仍校验登录令牌角色
+                </span>
+                <NButton size="small" :disabled="!draftDirty" @click="resetDraft">还原</NButton>
+                <NButton size="small" type="primary" :disabled="!draftDirty" @click="requestSaveGrant">
+                  保存权限配置
+                </NButton>
+              </div>
+            </div>
           </div>
 
+          <!-- 反查：谁有这个权限 -->
+          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <KeyRound class="w-4 h-4 text-blue-600" />
+                <span>权限反查：谁能操作这个功能</span>
+              </h3>
+              <NSelect
+                v-model:value="lookupCode"
+                size="small"
+                style="width: 280px;"
+                :options="iamStore.permissionDefinitions.map(p => ({ label: `${p.label} (${p.code})`, value: p.code }))"
+              />
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="item in lookupResult"
+                :key="item.member.id"
+                class="inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg border border-slate-200"
+                :title="item.source"
+              >
+                <span class="font-semibold text-slate-800">{{ item.member.name }}</span>
+                <span class="text-slate-400 font-mono text-[10px]">{{ item.member.empNo }}</span>
+                <span class="text-[10px] text-blue-600">{{ item.source }}</span>
+              </span>
+              <span v-if="lookupResult.length === 0" class="text-[11px] text-slate-400">
+                当前没有任何成员拥有该权限
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== ② 角色模板 ==================== -->
+    <template v-else-if="activeTab === 'ROLE_TEMPLATE'">
+      <div class="space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">角色模板（权限包）</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              把常见职责打包成角色，再在「成员权限分配」里把角色给人；勾选改动立即对所有持有者生效
+            </p>
+          </div>
+          <NButton size="small" type="primary" @click="openCreateRole">
+            <template #icon><Plus class="w-3.5 h-3.5" /></template>
+            新建自定义角色
+          </NButton>
+        </div>
+
+        <!-- 角色卡片 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            v-for="role in iamStore.roleDefs"
+            :key="role.key"
+            type="button"
+            @click="roleEditKey = role.key"
+            class="text-left bg-white rounded-xl border p-3.5 flex flex-col gap-2 transition-colors cursor-pointer h-full"
+            :class="
+              roleEditKey === role.key
+                ? 'border-blue-400 ring-1 ring-blue-200'
+                : 'border-slate-200 hover:border-slate-300'
+            "
+          >
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900">{{ role.bTitle }}</span>
+              <span
+                class="text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0"
+                :class="
+                  role.builtin
+                    ? 'bg-slate-100 text-slate-500'
+                    : 'bg-violet-100 text-violet-700'
+                "
+              >
+                {{ role.builtin ? '内置' : '自定义' }}
+              </span>
+            </div>
+            <div class="text-[10px] text-slate-500 leading-snug line-clamp-2 min-h-[26px] flex-1">
+              {{ role.desc }}
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1.5 border-t border-slate-100">
+              <span class="tabular-nums">{{ role.permissionCodes.length }} 个权限点</span>
+              <span class="tabular-nums">{{ iamStore.roleUsage[role.key] || 0 }} 人在用</span>
+            </div>
+            <div class="text-[10px] text-slate-400">{{ scopeLabel(role.dataScope) }}</div>
+          </button>
+        </div>
+
+        <!-- 角色编辑 -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">
+                编辑角色：{{ editingRole.bTitle }}
+                <span class="text-[10px] font-mono text-slate-400 ml-1">{{ editingRole.key }}</span>
+              </h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                勾选后该角色立即获得/失去对应权限，{{ iamStore.roleUsage[roleEditKey] || 0 }} 名持有成员同步生效
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <NButton
+                v-if="!editingRole.builtin"
+                size="tiny"
+                quaternary
+                type="error"
+                @click="handleDeleteRole(roleEditKey)"
+              >
+                <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+                删除角色
+              </NButton>
+              <span class="text-[10px] px-2 py-1 rounded bg-slate-100 text-slate-600">
+                {{ scopeLabel(editingRole.dataScope) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div class="lg:col-span-2 space-y-2.5">
+              <div
+                v-for="group in permissionGroups"
+                :key="group.module"
+                class="border border-slate-100 rounded-lg p-2.5"
+              >
+                <div class="text-[10px] font-bold text-slate-400 tracking-wider uppercase mb-1">
+                  {{ group.module }}
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                  <button
+                    v-for="perm in group.items"
+                    :key="perm.code"
+                    type="button"
+                    @click="
+                      toggleRoleTemplatePermission(
+                        roleEditKey,
+                        perm.code,
+                        editingRole.permissionCodes.includes(perm.code)
+                      )
+                    "
+                    class="flex items-center gap-2 px-2 py-1 rounded text-left transition-colors cursor-pointer"
+                    :class="
+                      editingRole.permissionCodes.includes(perm.code)
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'hover:bg-slate-50 text-slate-600'
+                    "
+                  >
+                    <span
+                      class="w-3.5 h-3.5 rounded border grid place-items-center shrink-0"
+                      :class="
+                        editingRole.permissionCodes.includes(perm.code)
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-slate-300'
+                      "
+                    >
+                      <Check
+                        v-if="editingRole.permissionCodes.includes(perm.code)"
+                        class="w-2.5 h-2.5"
+                      />
+                    </span>
+                    <span class="text-[11px] truncate">{{ perm.label }}</span>
+                    <span
+                      v-if="perm.sensitivity === 'HIGH'"
+                      class="text-[9px] text-rose-500 font-bold ml-auto shrink-0"
+                    >
+                      高敏
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <label class="text-[11px] font-semibold text-slate-700 block mb-1">角色名称</label>
+                <NInput
+                  :value="editingRole.bTitle"
+                  size="small"
+                  @update:value="val => patchEditingRole({ bTitle: val })"
+                />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-700 block mb-1">职责说明</label>
+                <NInput
+                  :value="editingRole.desc"
+                  size="small"
+                  type="textarea"
+                  :rows="3"
+                  @update:value="val => patchEditingRole({ desc: val })"
+                />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-slate-700 block mb-1">默认数据范围</label>
+                <NSelect
+                  :value="editingRole.dataScope"
+                  size="small"
+                  :options="scopeOptions"
+                  @update:value="val => patchEditingRole({ dataScope: val })"
+                />
+              </div>
+              <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-800 leading-relaxed">
+                <div class="font-bold flex items-center gap-1 mb-0.5">
+                  <ShieldAlert class="w-3 h-3" /> 权限集中度提醒
+                </div>
+                该角色拥有 {{ editingRole.permissionCodes.length }} / {{ iamStore.permissionDefinitions.length }} 个权限点，
+                {{ editingRole.permissionCodes.length > 12 ? '已超过 60%，建议拆分职责避免单点风险' : '处于合理范围' }}。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 总览矩阵 -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">角色 × 权限总览矩阵</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">一眼看清每个角色能做什么，✓ 可点，改动即时生效</p>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="border-b border-slate-200 text-slate-500 font-medium">
-                  <th class="py-2.5 px-2.5">工号 / 成员</th>
-                  <th class="py-2.5 px-2.5">部门岗位</th>
-                  <th class="py-2.5 px-2.5">安全密级</th>
-                  <th class="py-2.5 px-2.5">RBAC 主角色</th>
-                  <th class="py-2.5 px-2.5">行级作用域</th>
+                  <th class="py-2.5 px-3">权限点</th>
+                  <th
+                    v-for="role in iamStore.roleDefs"
+                    :key="role.key"
+                    class="py-2.5 px-2 text-center whitespace-nowrap"
+                  >
+                    <div class="text-[11px]">{{ role.bTitle }}</div>
+                    <div class="text-[10px] font-normal text-slate-400"> {{ role.permissionCodes.length }} 项 </div>
+                  </th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr v-for="m in iamStore.filteredMembers" :key="m.id" class="hover:bg-slate-50/70">
-                  <td class="py-3 px-2.5">
-                    <div class="font-bold text-slate-900">{{ m.name }}</div>
-                    <div class="text-[11px] font-mono text-slate-400">{{ m.empNo }}</div>
+                <tr v-for="perm in iamStore.permissionDefinitions" :key="perm.code" class="hover:bg-slate-50/70">
+                  <td class="py-2 px-3">
+                    <div class="font-semibold text-slate-900">{{ perm.label }}</div>
+                    <div class="text-[10px] font-mono text-slate-400">{{ perm.module }} · {{ perm.code }}</div>
                   </td>
-                  <td class="py-3 px-2.5">
-                    <div class="text-slate-800 font-medium">{{ m.jobTitle }}</div>
-                    <div class="text-[11px] text-slate-400 truncate max-w-[200px]">{{ m.department }}</div>
-                  </td>
-                  <td class="py-3 px-2.5">
-                    <NSelect
-                      size="tiny"
-                      style="width: 76px;"
-                      :value="m.securityLevel"
-                      :options="[
-                        { label: 'L1', value: 'L1' },
-                        { label: 'L2', value: 'L2' },
-                        { label: 'L3', value: 'L3' },
-                        { label: 'L4', value: 'L4' }
-                      ]"
-                      @update:value="val => requestMemberRoleChange(m.id, m.primaryRole, val)"
-                    />
-                  </td>
-                  <td class="py-3 px-2.5">
-                    <NSelect
-                      size="tiny"
-                      style="width: 148px;"
-                      :value="m.primaryRole"
-                      :options="userStore.roles.map(r => ({ label: `${bSideRoleMeta[r.key].bTitle} (${r.name})`, value: r.key }))"
-                      @update:value="val => requestMemberRoleChange(m.id, val, m.securityLevel)"
-                    />
-                  </td>
-                  <td class="py-3 px-2.5">
-                    <span class="text-[11px] text-slate-600">{{ bSideRoleMeta[m.primaryRole].rowScope }}</span>
+                  <td
+                    v-for="role in iamStore.roleDefs"
+                    :key="`${perm.code}-${role.key}`"
+                    class="py-2 px-2 text-center"
+                  >
+                    <button
+                      type="button"
+                      class="inline-flex items-center justify-center w-6 h-6 rounded-md font-bold transition-colors cursor-pointer"
+                      :class="
+                        role.permissionCodes.includes(perm.code)
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'text-slate-300 hover:bg-slate-100 hover:text-slate-500'
+                      "
+                      @click="
+                        toggleRoleTemplatePermission(
+                          role.key,
+                          perm.code,
+                          role.permissionCodes.includes(perm.code)
+                        )
+                      "
+                    >
+                      {{ role.permissionCodes.includes(perm.code) ? '✓' : '—' }}
+                    </button>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+
+        <!-- 行级数据域 -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Database class="w-4 h-4 text-blue-600" />
+            <span>数据行级可见范围规则</span>
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div
+              v-for="s in scopeOptions"
+              :key="s.value"
+              class="p-2.5 rounded-lg border border-slate-200 space-y-1"
+            >
+              <div class="text-[11px] font-bold text-slate-900">{{ s.label }}</div>
+              <div class="text-[10px] text-slate-500 leading-relaxed">
+                {{
+                  s.value === 'ALL_ORG'
+                    ? '可读写全公司后台数据，对应 SUPER_ADMIN / CULTURE_ADMIN / HR_OPERATOR'
+                    : s.value === 'ALL_ORG_READONLY'
+                      ? '全公司数据仅可查阅导出，不能改动，适合内控与审计岗'
+                      : s.value === 'DEPT_SCOPED'
+                        ? '仅本部门及下级部门数据，对应部门主管'
+                        : '仅本人发帖、积分、任务数据，对应普通员工'
+                }}
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </template>
 
-    <!-- ==================== 3. ABAC 策略引擎与仿真器 ==================== -->
+    <!-- ==================== ③ ABAC 策略引擎 ==================== -->
     <template v-else-if="activeTab === 'ABAC'">
       <div class="space-y-5">
         <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
@@ -553,7 +1184,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
               <span>ABAC 动态属性策略引擎</span>
             </h3>
             <p class="text-[11px] text-slate-500 mt-0.5">
-              在 RBAC 角色授权基础上叠加员工性质、密级、MFA 核验状态及接入网络区域限制
+              在角色授权基础上叠加员工性质、密级、MFA 核验状态与接入网络区域限制
             </p>
           </div>
           <div class="divide-y divide-slate-100">
@@ -572,11 +1203,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
                 <p class="text-[11px] text-slate-500">{{ rule.description }}</p>
                 <div class="font-mono text-[10px] text-blue-700">{{ rule.conditionSummary }}</div>
               </div>
-              <NSwitch
-                :value="rule.enabled"
-                size="small"
-                @update:value="() => handleToggleAbacRule(rule.id, rule.name)"
-              />
+              <NSwitch :value="rule.enabled" size="small" @update:value="() => handleToggleAbacRule(rule.id, rule.name)" />
             </div>
           </div>
         </div>
@@ -586,16 +1213,16 @@ function openDiffModal(item: EnhancedAuditDiff) {
             <div>
               <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <SlidersHorizontal class="w-4 h-4 text-slate-700" />
-                <span>RBAC + ABAC 实时鉴权决策仿真器</span>
+                <span>实时鉴权仿真器（用真实授权试算）</span>
               </h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">选择成员与会话上下文，模拟统一权限中心实时放行或拦截决策</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">选人和动作，直接按他当前的授权 + ABAC 策略判定放行/拦截</p>
             </div>
-            <NButton type="primary" size="small" @click="runPolicySimulator">执行策略评估</NButton>
+            <NButton type="primary" size="small" @click="runPolicySimulator">执行评估</NButton>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div>
-              <label class="text-[11px] text-slate-500 block mb-1">测试主体成员</label>
+              <label class="text-[11px] text-slate-500 block mb-1">测试主体</label>
               <NSelect
                 v-model:value="simulatorForm.memberId"
                 size="small"
@@ -631,11 +1258,15 @@ function openDiffModal(item: EnhancedAuditDiff) {
           <div
             v-if="simulatorResult"
             class="p-3.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            :class="simulatorResult.allowed ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'"
+            :class="
+              simulatorResult.allowed
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            "
           >
             <div class="space-y-0.5">
               <div class="font-bold">
-                决策结果：{{ simulatorResult.decision === 'ALLOW' ? 'ALLOW（允许放行）' : 'DENY（拦截拒绝）' }}
+                决策结果：{{ simulatorResult.allowed ? 'ALLOW（允许放行）' : 'DENY（拦截拒绝）' }}
               </div>
               <div class="text-[11px]">{{ simulatorResult.reason }}</div>
             </div>
@@ -645,14 +1276,14 @@ function openDiffModal(item: EnhancedAuditDiff) {
       </div>
     </template>
 
-    <!-- ==================== 4. 操作审计日志与状态快照 Diff ==================== -->
+    <!-- ==================== ④ 操作审计 ==================== -->
     <template v-else>
       <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 class="text-sm font-bold text-slate-900">全链路不可变操作审计快照</h3>
+            <h3 class="text-sm font-bold text-slate-900">权限变更审计快照</h3>
             <p class="text-[11px] text-slate-500 mt-0.5">
-              完整记录操作人、IP、目标对象 ID、审批事由以及动作前后的 JSON 状态变更快照
+              完整记录操作人、IP、目标对象、审批事由以及变更前后的权限快照
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -663,8 +1294,8 @@ function openDiffModal(item: EnhancedAuditDiff) {
               :options="[
                 { label: '全部管理员角色', value: 'ALL' },
                 { label: '超级管理员', value: 'SUPER_ADMIN' },
-                { label: '内容审核员', value: 'CULTURE_ADMIN' },
-                { label: '社区运营', value: 'HR_OPERATOR' }
+                { label: '文化内容管理员', value: 'CULTURE_ADMIN' },
+                { label: '活动与福利运营', value: 'HR_OPERATOR' }
               ]"
               @update:value="auditPage = 1"
             />
@@ -672,7 +1303,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
               v-model:value="auditSearch"
               size="small"
               clearable
-              placeholder="搜索操作人、目标 ID 或事由..."
+              placeholder="搜索操作人、目标或事由..."
               style="width: 240px;"
               @update:value="auditPage = 1"
             >
@@ -682,19 +1313,19 @@ function openDiffModal(item: EnhancedAuditDiff) {
         </div>
 
         <div v-if="pagedAudits.length === 0" class="py-12">
-          <NEmpty description="未检索到匹配的操作审计日志" />
+          <NEmpty description="未检索到匹配的审计日志" />
         </div>
 
         <div v-else class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="border-b border-slate-200 text-slate-500 font-medium">
-                <th class="py-3 px-3">操作时间 / 来源 IP</th>
+                <th class="py-3 px-3">时间 / IP</th>
                 <th class="py-3 px-3">操作人</th>
                 <th class="py-3 px-3">关键动作</th>
-                <th class="py-3 px-3">目标对象与 ID</th>
-                <th class="py-3 px-3">操作事由</th>
-                <th class="py-3 px-3 text-right">变更快照</th>
+                <th class="py-3 px-3">目标对象</th>
+                <th class="py-3 px-3">事由</th>
+                <th class="py-3 px-3 text-right">快照</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -709,9 +1340,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
                   <div class="text-slate-800 font-medium max-w-[220px] truncate">{{ log.targetLabel }}</div>
                   <div class="text-[10px] font-mono text-slate-400">{{ log.targetId }}</div>
                 </td>
-                <td class="py-3 px-3 text-slate-600 max-w-[200px] truncate">
-                  {{ log.reason || '—' }}
-                </td>
+                <td class="py-3 px-3 text-slate-600 max-w-[200px] truncate">{{ log.reason || '—' }}</td>
                 <td class="py-3 px-3 text-right whitespace-nowrap">
                   <NButton
                     size="tiny"
@@ -730,7 +1359,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
         </div>
 
         <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
-          <span class="tabular-nums">共 {{ filteredAudits.length }} 条审计记录，第 {{ auditPage }} / {{ auditTotalPages }} 页</span>
+          <span class="tabular-nums">共 {{ filteredAudits.length }} 条，第 {{ auditPage }} / {{ auditTotalPages }} 页</span>
           <div class="flex items-center gap-2">
             <NButton size="tiny" :disabled="auditPage <= 1" @click="auditPage--">上一页</NButton>
             <NButton size="tiny" :disabled="auditPage >= auditTotalPages" @click="auditPage++">下一页</NButton>
@@ -739,51 +1368,74 @@ function openDiffModal(item: EnhancedAuditDiff) {
       </div>
     </template>
 
-    <!-- ==================== 弹窗 1：角色/密级高危变更二次确认 ==================== -->
-    <NModal
-      v-model:show="isRoleConfirmOpen"
-      preset="card"
-      title="高危权限变更二次确认"
-      style="width: 460px; max-width: 95vw;"
-    >
-      <div class="space-y-3.5 text-xs">
+    <!-- 弹窗：保存成员授权 -->
+    <NModal v-model:show="isGrantConfirmOpen" preset="card" title="确认变更成员后台权限" style="width: 480px; max-width: 95vw;">
+      <div v-if="selectedMember" class="space-y-3.5 text-xs">
         <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5">
           <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <div class="space-y-1">
-            <div class="font-bold">正在变更「{{ pendingRoleChange.memberName }}」的后台访问权限</div>
-            <div class="font-mono text-[11px]">
-              {{ pendingRoleChange.prevRole }} ({{ pendingRoleChange.prevLevel }}) →
-              {{ pendingRoleChange.nextRole }} ({{ pendingRoleChange.nextLevel }})
+            <div class="font-bold">正在变更「{{ selectedMember.name }}」的后台权限</div>
+            <div class="text-[11px]">
+              角色：{{ draft.roleKeys.map(k => roleDef(k).bTitle).join(' + ') || '无' }}
+            </div>
+            <div class="text-[11px]">
+              单独授予 {{ draft.extraPermissions.length }} 项 · 单独禁止 {{ draft.deniedPermissions.length }} 项 ·
+              范围 {{ scopeLabel(draft.dataScope) }}
             </div>
           </div>
         </div>
-
         <div>
           <label class="font-semibold text-slate-700 block mb-1">
-            权限调整审批理由 <span class="text-rose-600">*</span>
+            变更事由 <span class="text-rose-600">*</span>
           </label>
           <NInput
-            v-model:value="pendingRoleChange.reason"
+            v-model:value="grantReason"
             type="textarea"
             :rows="2"
-            placeholder="请填写审批单号或权限调整原因（必填，最小 4 字）"
+            placeholder="例如：接任企业文化运营角色，需开通活动发布与内容审核（必填，最小 4 字）"
           />
         </div>
-
         <div class="pt-2 border-t border-slate-100 flex justify-end gap-2.5">
-          <NButton size="small" @click="isRoleConfirmOpen = false">取消</NButton>
-          <NButton size="small" type="primary" @click="confirmMemberRoleChange">确认变更并写入快照</NButton>
+          <NButton size="small" @click="isGrantConfirmOpen = false">取消</NButton>
+          <NButton size="small" type="primary" @click="confirmSaveGrant">确认保存并留痕</NButton>
         </div>
       </div>
     </NModal>
 
-    <!-- ==================== 弹窗 2：状态变更快照 Before/After Diff ==================== -->
-    <NModal
-      v-model:show="isDiffModalOpen"
-      preset="card"
-      title="操作前后状态变更快照 (State Snapshot Diff)"
-      style="width: 680px; max-width: 95vw;"
-    >
+    <!-- 弹窗：新建角色 -->
+    <NModal v-model:show="isCreateRoleOpen" preset="card" title="新建自定义管理员角色" style="width: 460px; max-width: 95vw;">
+      <div class="space-y-3.5 text-xs">
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">角色名称 <span class="text-rose-600">*</span></label>
+          <NInput v-model:value="newRole.bTitle" size="small" placeholder="例如：园区活动管理员、车间文化宣导员" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">职责说明</label>
+          <NInput v-model:value="newRole.desc" size="small" type="textarea" :rows="2" placeholder="这个角色负责什么、不该做什么" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">默认数据范围</label>
+          <NSelect v-model:value="newRole.dataScope" size="small" :options="scopeOptions" />
+        </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">复制现有角色权限（可选）</label>
+          <NSelect
+            v-model:value="newRole.baseFrom"
+            size="small"
+            clearable
+            placeholder="不复制，从空权限开始"
+            :options="iamStore.roleDefs.map(r => ({ label: `${r.bTitle}（${r.permissionCodes.length} 项）`, value: r.key }))"
+          />
+        </div>
+        <div class="pt-2 border-t border-slate-100 flex justify-end gap-2.5">
+          <NButton size="small" @click="isCreateRoleOpen = false">取消</NButton>
+          <NButton size="small" type="primary" @click="confirmCreateRole">创建并配置权限</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗：状态 Diff -->
+    <NModal v-model:show="isDiffModalOpen" preset="card" title="权限变更前后快照" style="width: 680px; max-width: 95vw;">
       <div v-if="selectedDiffAudit" class="space-y-4 text-xs">
         <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2.5">
           <div>
@@ -799,7 +1451,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
             <strong class="text-slate-900">{{ selectedDiffAudit.targetLabel }} ({{ selectedDiffAudit.targetId }})</strong>
           </div>
           <div>
-            <span class="text-slate-400 block text-[10px]">审批事由</span>
+            <span class="text-slate-400 block text-[10px]">事由</span>
             <strong class="text-slate-900">{{ selectedDiffAudit.reason || '常规操作记录' }}</strong>
           </div>
         </div>
@@ -807,7 +1459,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="border border-rose-200 rounded-xl overflow-hidden">
             <div class="px-3 py-2 bg-rose-50 text-rose-800 font-bold text-[11px] border-b border-rose-200">
-              Before（变更前状态）
+              Before（变更前）
             </div>
             <pre class="p-3 bg-white text-[11px] font-mono text-slate-700 overflow-x-auto leading-relaxed">{{
               selectedDiffAudit.beforeSnapshot
@@ -815,10 +1467,9 @@ function openDiffModal(item: EnhancedAuditDiff) {
                 : '// 初始创建，无变更前快照'
             }}</pre>
           </div>
-
           <div class="border border-emerald-200 rounded-xl overflow-hidden">
             <div class="px-3 py-2 bg-emerald-50 text-emerald-800 font-bold text-[11px] border-b border-emerald-200">
-              After（变更后状态）
+              After（变更后）
             </div>
             <pre class="p-3 bg-white text-[11px] font-mono text-slate-700 overflow-x-auto leading-relaxed">{{
               selectedDiffAudit.afterSnapshot

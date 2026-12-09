@@ -96,25 +96,47 @@ export const useUserStore = defineStore('user', () => {
   );
 
   // 构造当前用户与会话的统一权限主体
-  const currentSubject = computed(() => ({
-    roles: user.value?.roles?.length ? user.value.roles : [currentRole.value],
-    primaryRole: currentRole.value,
-    securityLevel: (user.value?.securityLevel || 'L2') as SecurityLevel,
-    employmentType: (user.value?.employmentType || 'REGULAR') as EmploymentType,
-    deptId: user.value?.deptId || 'dept_arch'
-  }));
+  // 2026-12-09：角色以「成员授权」为准（后台可给人加自定义角色/直接授权），
+  // 组织目录里的 primaryRole 仅作为兜底，避免后台改了授权前台不生效。
+  const currentSubject = computed(() => {
+    const iamStore = useIamStore();
+    const uid = user.value?.id;
+    // 只有组织目录内的成员才按成员授权判定；管理员账号库的账号（admin / 临时账号）
+    // 走自己登录身份的角色，避免被"默认 EMPLOYEE 授权"降级锁死后台。
+    const grant = uid && iamStore.isDirectoryMember(uid) ? iamStore.memberGrants[uid] : undefined;
+    return {
+      roles:
+        grant?.roleKeys?.length
+          ? [...grant.roleKeys]
+          : user.value?.roles?.length
+            ? [...user.value.roles]
+            : [currentRole.value],
+      primaryRole: currentRole.value,
+      securityLevel: (user.value?.securityLevel || 'L2') as SecurityLevel,
+      employmentType: (user.value?.employmentType || 'REGULAR') as EmploymentType,
+      deptId: user.value?.deptId || 'dept_arch'
+    };
+  });
 
   function evaluatePermission(
     action: PermissionCode,
     resourceDeptId?: string
   ): PolicyEvaluationResult {
     const iamStore = useIamStore();
+    const uid = user.value?.id;
+    const grant = uid && iamStore.isDirectoryMember(uid) ? iamStore.memberGrants[uid] : undefined;
     return evaluateAccess(
       currentSubject.value,
       sessionContext.value,
       action,
       iamStore.abacPolicies,
-      resourceDeptId
+      resourceDeptId,
+      {
+        rolePermissions: iamStore.rolePermissionMap,
+        overrides: grant
+          ? { granted: grant.extraPermissions, denied: grant.deniedPermissions }
+          : undefined
+      }
     );
   }
 
@@ -131,6 +153,13 @@ export const useUserStore = defineStore('user', () => {
       notifyPraise: true,
       publicProfile: true
     };
+    // 登录时以「后台权限划分」的配置为准：后台给此人配了角色/单独授权，
+    // 前台导航与后台入口立即按配置生效，不再被组织目录里的旧角色覆盖。
+    const iamStore = useIamStore();
+    const grant = iamStore.isDirectoryMember(member.id) ? iamStore.memberGrants[member.id] : undefined;
+    const grantedRoles = grant?.roleKeys?.length ? [...grant.roleKeys] : null;
+    const effectivePrimary =
+      (grantedRoles?.find(r => r !== 'EMPLOYEE') as UserRole | undefined) || member.primaryRole;
     user.value = {
       id: member.id,
       empNo: member.empNo,
@@ -140,8 +169,8 @@ export const useUserStore = defineStore('user', () => {
       department: member.department,
       deptId: member.deptId,
       deptPath: member.deptPath,
-      role: member.primaryRole,
-      roles: [...member.roles],
+      role: effectivePrimary,
+      roles: (grantedRoles || [...member.roles]) as UserRole[],
       securityLevel: member.securityLevel,
       employmentType: member.employmentType,
       workLocation: member.workLocation,

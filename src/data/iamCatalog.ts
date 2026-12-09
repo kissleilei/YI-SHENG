@@ -196,7 +196,23 @@ const MOCK_ORG_MEMBERS: OrgMember[] = [
  * 钉钉真实通讯录同步（2026-12-01）。
  * directory.json 由钉钉通讯录同步脚本生成（28 人试点，邮箱已脱敏）。
  * 字段缺失处留空，不编造；status 默认 ACTIVE，mfaEnforced 默认 false。
+ *
+ * 2026-12-09 角色规范化：钉钉侧把 12 人标成 'ADMIN'，但平台 RBAC 只认 5 个标准角色，
+ * 导致这批人「目录里有角色、系统里没权限」。这里统一映射为「文化内容管理员」，
+ * 之后可在后台「成员权限分配」里按人微调。
  */
+const ROLE_ALIAS: Record<string, UserRole> = {
+  ADMIN: 'CULTURE_ADMIN',
+  ADMINISTRATOR: 'SUPER_ADMIN',
+  MANAGER: 'DEPT_LEADER',
+  LEADER: 'DEPT_LEADER'
+};
+
+function normalizeRole(raw: unknown): UserRole {
+  const key = String(raw ?? '').toUpperCase();
+  return ROLE_ALIAS[key] || (key as UserRole) || 'EMPLOYEE';
+}
+
 export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<Record<string, unknown>>).map((r) => ({
   id: String(r.id ?? ''),
   empNo: String(r.empNo ?? ''),
@@ -207,8 +223,8 @@ export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<R
   deptId: String(r.deptId ?? ''),
   deptPath: String(r.deptPath ?? ''),
   department: String(r.department ?? ''),
-  roles: ((r.roles as UserRole[]) ?? ['EMPLOYEE']),
-  primaryRole: (r.primaryRole as UserRole) ?? 'EMPLOYEE',
+  roles: ((r.roles as string[]) ?? ['EMPLOYEE']).map(normalizeRole),
+  primaryRole: normalizeRole(r.primaryRole ?? (r.roles as string[] | undefined)?.[0]),
   securityLevel: (r.securityLevel as OrgMember['securityLevel']) ?? 'L2',
   employmentType: (r.employmentType as OrgMember['employmentType']) ?? 'REGULAR',
   workLocation: String(r.workLocation ?? ''),
@@ -227,26 +243,49 @@ export const PERMISSION_DEFINITIONS: {
   { code: 'portal:access', label: '员工文化前台访问', module: '工作台', sensitivity: 'LOW' },
   { code: 'admin:console:enter', label: '进入运营控制台后台', module: '控制台', sensitivity: 'MEDIUM' },
   { code: 'community:moderate', label: '社区动态置顶与下架', module: '内容审核', sensitivity: 'MEDIUM' },
+  { code: 'report:handle', label: '举报池处置与申诉裁决', module: '内容审核', sensitivity: 'MEDIUM' },
+  { code: 'content:publish', label: '文化故事/价值观内容发布', module: '文化内容', sensitivity: 'MEDIUM' },
+  { code: 'topic:manage', label: '话题频道创建与归档', module: '文化内容', sensitivity: 'MEDIUM' },
   { code: 'banner:manage', label: '首页 Banner 配置管理', module: '运营配置', sensitivity: 'MEDIUM' },
   { code: 'activity:publish', label: '文化活动发布与状态管理', module: '活动管理', sensitivity: 'MEDIUM' },
+  { code: 'message:broadcast', label: '全员消息与定向触达', module: '活动管理', sensitivity: 'HIGH' },
   { code: 'mall:inventory', label: '商城福利上架与库存调拨', module: '积分商城', sensitivity: 'MEDIUM' },
-  { code: 'mall:verify', label: '订单核销与专项积分发放', module: '积分商城', sensitivity: 'HIGH' },
+  { code: 'mall:verify', label: '订单核销与发货确认', module: '积分商城', sensitivity: 'HIGH' },
+  { code: 'point:grant', label: '专项积分发放与追扣', module: '积分商城', sensitivity: 'HIGH' },
   { code: 'honor:grant', label: '荣誉证书颁发与名人堂管理', module: '组织荣誉', sensitivity: 'HIGH' },
+  { code: 'user:risk:read', label: '用户风险画像与设备指纹查阅', module: '安全审计', sensitivity: 'HIGH' },
   { code: 'iam:org:manage', label: '统一组织架构与成员管理', module: '权限中心', sensitivity: 'HIGH' },
   { code: 'iam:policy:manage', label: 'RBAC/ABAC 策略引擎配置', module: '权限中心', sensitivity: 'HIGH' },
   { code: 'system:config', label: '前台模块显隐与皮肤配置', module: '系统设置', sensitivity: 'HIGH' },
   { code: 'audit:read', label: '后台操作审计日志查阅', module: '安全审计', sensitivity: 'HIGH' }
 ];
 
+/** 权限模块展示顺序（与后台菜单一致，用于成员授权页分组渲染） */
+export const PERMISSION_MODULE_ORDER = [
+  '工作台',
+  '控制台',
+  '内容审核',
+  '文化内容',
+  '运营配置',
+  '活动管理',
+  '积分商城',
+  '组织荣誉',
+  '权限中心',
+  '系统设置',
+  '安全审计'
+];
+
 export const RBAC_ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
   EMPLOYEE: ['portal:access'],
-  DEPT_LEADER: ['portal:access', 'activity:publish'],
+  DEPT_LEADER: ['portal:access', 'activity:publish', 'content:publish'],
   HR_OPERATOR: [
     'portal:access',
     'admin:console:enter',
     'activity:publish',
+    'message:broadcast',
     'mall:inventory',
     'mall:verify',
+    'point:grant',
     'honor:grant',
     'audit:read'
   ],
@@ -254,6 +293,9 @@ export const RBAC_ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
     'portal:access',
     'admin:console:enter',
     'community:moderate',
+    'report:handle',
+    'content:publish',
+    'topic:manage',
     'banner:manage',
     'activity:publish',
     'honor:grant',
@@ -264,11 +306,17 @@ export const RBAC_ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
     'portal:access',
     'admin:console:enter',
     'community:moderate',
+    'report:handle',
+    'content:publish',
+    'topic:manage',
     'banner:manage',
     'activity:publish',
+    'message:broadcast',
     'mall:inventory',
     'mall:verify',
+    'point:grant',
     'honor:grant',
+    'user:risk:read',
     'iam:org:manage',
     'iam:policy:manage',
     'system:config',

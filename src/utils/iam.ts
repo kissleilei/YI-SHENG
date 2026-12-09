@@ -40,21 +40,51 @@ export function getSubtreeDeptIds(
 }
 
 export function evaluateAccess(
-  subject: Pick<OrgMember, 'roles' | 'primaryRole' | 'securityLevel' | 'employmentType' | 'deptId'>,
+  subject: {
+    roles?: string[];
+    primaryRole?: string;
+    securityLevel: SecurityLevel;
+    employmentType: string;
+    deptId: string;
+  },
   sessionCtx: Pick<SsoSessionContext, 'mfaVerified' | 'networkZone' | 'deviceTrust'> | null,
   action: PermissionCode,
   policies: AbacPolicyRule[],
-  resourceDeptId?: string
+  resourceDeptId?: string,
+  /**
+   * 动态授权上下文（2026-12-09 新增）：
+   * rolePermissions —— 后台角色模板里实际配置的权限清单（不再读死常量，改一处立即生效）
+   * overrides —— 成员级直接授予 / 显式拒绝（拒绝优先于任何角色授权）
+   */
+  authz?: {
+    rolePermissions?: Record<string, PermissionCode[]>;
+    overrides?: { granted?: PermissionCode[]; denied?: PermissionCode[] };
+  }
 ): PolicyEvaluationResult {
-  const activeRoles: UserRole[] = subject.roles?.length
-    ? subject.roles
+  const activeRoles: string[] = subject.roles?.length
+    ? [...subject.roles]
     : [subject.primaryRole || 'EMPLOYEE'];
 
-  // 1. RBAC 角色权限判定
+  const rolePermissionMap = authz?.rolePermissions || (RBAC_ROLE_PERMISSIONS as Record<string, PermissionCode[]>);
+
+  // 1-A. 显式拒绝（Deny 优先，即便是超管角色也直接拦截，用于临时收回高危权限）
+  if (authz?.overrides?.denied?.includes(action)) {
+    return {
+      allowed: false,
+      decision: 'DENY',
+      rbacGranted: false,
+      matchedRoles: [],
+      failedPolicies: [],
+      reason: `成员级显式拒绝：该账号已被单独禁止权限码 ${action}（优先于角色授权）`
+    };
+  }
+
+  // 1-B. RBAC 角色权限判定（含成员级直接授予）
   const matchedRoles = activeRoles.filter(role =>
-    (RBAC_ROLE_PERMISSIONS[role] || []).includes(action)
+    (rolePermissionMap[role] || []).includes(action)
   );
-  const rbacGranted = matchedRoles.length > 0;
+  const directGranted = Boolean(authz?.overrides?.granted?.includes(action));
+  const rbacGranted = matchedRoles.length > 0 || directGranted;
 
   if (!rbacGranted) {
     return {

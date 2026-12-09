@@ -19,15 +19,47 @@ export type PermissionCode =
   | 'portal:access'
   | 'admin:console:enter'
   | 'community:moderate'
+  | 'content:publish'
+  | 'report:handle'
+  | 'topic:manage'
   | 'banner:manage'
   | 'activity:publish'
+  | 'message:broadcast'
   | 'mall:inventory'
   | 'mall:verify'
+  | 'point:grant'
   | 'honor:grant'
   | 'iam:org:manage'
   | 'iam:policy:manage'
+  | 'user:risk:read'
   | 'system:config'
   | 'audit:read';
+
+/** 后台数据范围（飞书式 scope），决定可管理的组织边界 */
+export type DataScope = 'ALL_ORG' | 'ALL_ORG_READONLY' | 'DEPT_SCOPED' | 'SELF_ONLY';
+
+/** 自定义管理员角色定义（内置角色 builtin=true 不可删除） */
+export interface AdminRoleDef {
+  key: string;
+  name: string;
+  bTitle: string;
+  desc: string;
+  builtin: boolean;
+  dataScope: DataScope;
+  permissionCodes: PermissionCode[];
+}
+
+/** 成员级授权（可直接给某个人加权限/收回权限，不依赖角色） */
+export interface MemberGrant {
+  memberId: string;
+  roleKeys: string[];
+  extraPermissions: PermissionCode[];
+  deniedPermissions: PermissionCode[];
+  dataScope: DataScope;
+  expiresAt: string;
+  updatedAt: string;
+  reason?: string;
+}
 
 export interface RoleInfo {
   key: UserRole;
@@ -102,7 +134,7 @@ export interface PolicyEvaluationResult {
   allowed: boolean;
   decision: 'ALLOW' | 'DENY';
   rbacGranted: boolean;
-  matchedRoles: UserRole[];
+  matchedRoles: string[];
   failedPolicies: { id: string; name: string; reason: string }[];
   reason: string;
 }
