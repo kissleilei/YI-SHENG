@@ -8,6 +8,7 @@ import type { NetworkZone, OrgMember } from '@/types';
 import {
   ShieldCheck,
   KeyRound,
+  User,
   QrCode,
   Building2,
   Fingerprint,
@@ -25,6 +26,7 @@ const route = useRoute();
 const router = useRouter();
 const message = useMessage();
 const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
+const isInternal = import.meta.env.DEV; // 内网完整版(dev)隐藏演示登录入口
 const userStore = useUserStore();
 const iamStore = useIamStore();
 
@@ -367,22 +369,28 @@ function getRoleScopeTag(member: OrgMember): string {
           </div>
 
           <div>
-            <label class="font-semibold text-slate-700 block mb-1.5">管理员账号</label>
+            <label class="font-semibold text-slate-700 block mb-1.5">账号 <span class="font-normal text-slate-400 text-[11px]">（工号 / 管理员账号）</span></label>
             <NInput
               v-model:value="identifier"
-              placeholder="请输入管理员账号，如 admin"
-            />
+              placeholder="请输入工号或管理员账号"
+              size="large"
+            >
+              <template #prefix><User class="w-4 h-4 text-slate-400" /></template>
+            </NInput>
           </div>
 
           <div>
-            <label class="font-semibold text-slate-700 block mb-1.5">密码</label>
+            <label class="font-semibold text-slate-700 block mb-1.5">登录密码</label>
             <NInput
               v-model:value="passcodeInput"
               type="password"
               show-password-on="click"
-              placeholder="请输入密码，默认 123456"
+              placeholder="请输入登录密码"
+              size="large"
               @keyup.enter="handleCredentialSubmit"
-            />
+            >
+              <template #prefix><KeyRound class="w-4 h-4 text-slate-400" /></template>
+            </NInput>
           </div>
 
           <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
@@ -401,19 +409,18 @@ function getRoleScopeTag(member: OrgMember): string {
           </NButton>
         </div>
 
-      <!-- 调试模式登录（保留入口，演示用） -->
-      <div class="pt-4 border-t border-slate-100 space-y-2.5">
-        <div class="text-[11px] font-semibold text-slate-500">演示账号（可选）</div>
-        <NSelect
-          v-model:value="qrSelectedMemberId"
-          size="small"
-          :options="iamStore.members.map((m: any) => ({ label: `${m.name} · ${m.primaryRole} · ${getRoleScopeTag(m)}`, value: m.id }))"
-        />
-        <NButton type="primary" ghost block size="large" :loading="isSubmitting" @click="handleDemoLogin">
-          <template #icon><Fingerprint class="w-4 h-4" /></template>
-          调试模式登录（预览用）
+      <p class="pt-4 text-center text-[10px] text-slate-400 leading-relaxed">
+        登录即代表已阅读并同意《用户协议》与《隐私政策》<br />
+        翼声企业文化平台 · 综合管理部
+      </p>
+
+      <!-- 演示登录：仅公开预览站保留(内网完整版用真实工号登录，不展示)；降级为低调入口 -->
+      <div v-if="!isInternal" class="pt-4 border-t border-slate-100 text-center">
+        <NButton text size="small" type="default" :loading="isSubmitting" @click="handleDemoLogin">
+          <template #icon><Fingerprint class="w-3.5 h-3.5" /></template>
+          使用演示账号进入预览
         </NButton>
-        <p class="text-[10px] text-slate-400 text-center">使用所选演示账号直接进入，无需后端认证</p>
+        <p class="text-[10px] text-slate-400 mt-1">公开预览站 · 数据为演示用途</p>
       </div>
       </div>
     </main>
