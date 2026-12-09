@@ -29,7 +29,9 @@ const userStore = useUserStore();
 const iamStore = useIamStore();
 
 const activeAuthTab = ref<'OIDC' | 'QR' | 'CREDENTIAL'>('CREDENTIAL');
-const identifier = ref('admin'); // 管理员账号
+const LAST_LOGIN_KEY = 'yisheng_last_login_id';
+// 记忆上次登录账号（只记账号不记密码，安全）
+const identifier = ref(localStorage.getItem(LAST_LOGIN_KEY) || 'admin');
 const qrSelectedMemberId = ref('usr_21931125'); // 演示账号（可切换）
 const passcodeInput = ref('123456'); // 默认口令，后台可改
 const newPasscodeSetup = ref('');
@@ -89,6 +91,7 @@ async function handleDemoLogin() {
   isSubmitting.value = true;
   try {
     const member = await userStore.loginWithDemo(qrSelectedMemberId.value);
+    localStorage.setItem(LAST_LOGIN_KEY, member.empNo || qrSelectedMemberId.value);
     message.success(`已进入调试模式：${member.name}（公开预览站，数据为演示账号）`);
     router.push(resolvePostLoginDestination());
   } catch (e: any) {
@@ -198,6 +201,7 @@ async function handleCredentialSubmit() {
       networkZone: ssoContextForm.networkZone,
       mfaVerified: ssoContextForm.mfaVerified
     });
+    localStorage.setItem(LAST_LOGIN_KEY, identifier.value.trim());
     message.success(`身份核验通过：欢迎 ${res.member.name}`);
     router.push(resolvePostLoginDestination());
   } catch (err: any) {
