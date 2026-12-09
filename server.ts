@@ -390,6 +390,94 @@ function constantTimeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+// ===== IAM 权限授权表（2026-12-09）=====
+// 权限配置从浏览器 localStorage 迁到服务端：登录时用授权表签发角色，
+// 否则「给人设了超管，他登录后能看页面但写接口 403」——token 里还是目录旧角色。
+const IAM_STORE_FILE = path.resolve(__dirname, 'src/data/iamPermissionStore.json');
+const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'CULTURE_ADMIN', 'HR_OPERATOR', 'AUDITOR'];
+
+interface IamRoleDef {
+  key: string;
+  name?: string;
+  bTitle: string;
+  desc?: string;
+  builtin?: boolean;
+  dataScope?: string;
+  permissionCodes: string[];
+}
+
+interface IamMemberGrant {
+  memberId: string;
+  roleKeys: string[];
+  extraPermissions?: string[];
+  deniedPermissions?: string[];
+  dataScope?: string;
+  expiresAt?: string;
+  updatedAt?: string;
+  reason?: string;
+}
+
+interface IamPermissionStore {
+  version: number;
+  updatedAt: string;
+  roleDefs: IamRoleDef[];
+  memberGrants: Record<string, IamMemberGrant>;
+}
+
+function emptyIamStore(): IamPermissionStore {
+  return { version: 1, updatedAt: '', roleDefs: [], memberGrants: {} };
+}
+
+function loadIamStore(): IamPermissionStore {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(IAM_STORE_FILE, 'utf8')) as Partial<IamPermissionStore>;
+    return {
+      version: parsed.version ?? 1,
+      updatedAt: parsed.updatedAt ?? '',
+      roleDefs: Array.isArray(parsed.roleDefs) ? parsed.roleDefs : [],
+      memberGrants:
+        parsed.memberGrants && typeof parsed.memberGrants === 'object' ? parsed.memberGrants : {}
+    };
+  } catch {
+    return emptyIamStore();
+  }
+}
+
+function saveIamStore(store: IamPermissionStore): void {
+  fs.writeFileSync(IAM_STORE_FILE, JSON.stringify(store, null, 2) + '\n', 'utf8');
+}
+
+/** 后台入口角色白名单：内置 4 个 + 授权表里含 admin:console:enter 的自定义角色 */
+function opsAllowedRoles(): string[] {
+  const store = loadIamStore();
+  const custom = store.roleDefs
+    .filter(r => Array.isArray(r.permissionCodes) && r.permissionCodes.includes('admin:console:enter'))
+    .map(r => r.key);
+  return [...new Set([...BUILTIN_BACKEND_ROLES, ...custom])];
+}
+
+/** 取该账号在授权表里的角色；null = 没有授权记录，沿用目录身份 */
+function grantedRolesFor(subjectId: string): string[] | null {
+  const grant = loadIamStore().memberGrants[subjectId];
+  if (!grant) return null;
+  if (grant.expiresAt) {
+    const t = Date.parse(grant.expiresAt);
+    if (Number.isFinite(t) && t < Date.now()) return null; // 过期授权自动失效
+  }
+  const keys = (grant.roleKeys || []).filter(k => typeof k === 'string' && k);
+  return keys.length ? keys : null;
+}
+
+/** 把授权表角色套到目录身份上：登录签发 / /api/auth/me / 后台守卫三处统一走这里 */
+function applyGrantToMember(member: DirectoryIdentity): DirectoryIdentity {
+  const keys = grantedRolesFor(member.id);
+  if (!keys) return member;
+  const backend = keys.filter(k => k !== 'EMPLOYEE');
+  const primary = keys.includes('SUPER_ADMIN') ? 'SUPER_ADMIN' : backend[0] || 'EMPLOYEE';
+  const roles = [...new Set([...keys, 'EMPLOYEE'])];
+  return { ...member, roles, primaryRole: primary, role: primary } as DirectoryIdentity;
+}
+
 function signSessionToken(payload: TokenPayload): string {
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const signature = crypto
@@ -447,10 +535,13 @@ function issueAuthBundle(
   const expiresAtMs = now + 8 * 60 * 60 * 1000;
   const sessionId = `sso_${crypto.randomUUID().slice(0, 12)}`;
 
+  // 关键：签发的角色取自 IAM 授权表（后台配的权限），不是目录里的旧角色
+  const effective = applyGrantToMember(member);
+
   const token = signSessionToken({
     jti: sessionId,
-    sub: member.id,
-    role: member.primaryRole,
+    sub: effective.id,
+    role: effective.primaryRole,
     authMethod: opts.authMethod,
     providerName: opts.providerName,
     networkZone: opts.networkZone,
@@ -462,7 +553,7 @@ function issueAuthBundle(
 
   return {
     token,
-    member,
+    member: effective,
     session: {
       sessionId,
       authMethod: opts.authMethod,
@@ -792,12 +883,65 @@ async function startServer() {
     const admin = loadAdminAccounts().accounts.find(a => a.id === subjectId && a.enabled);
     if (admin) return { roles: [admin.role], name: admin.displayName };
     const member = findMember(subjectId);
-    if (member) return { roles: [member.primaryRole, member.role].filter(Boolean), name: member.name };
+    if (member) {
+      // 2026-12-09：以 IAM 授权表为准（后台给此人配的角色），目录角色只做兜底
+      const applied = applyGrantToMember(member);
+      const roles = [...new Set([applied.primaryRole, applied.role, ...(applied.roles || [])].filter(Boolean))] as string[];
+      return { roles, name: applied.name };
+    }
     return null;
   };
-  // 注意：目录里的 ADMIN 是员工角色（非后台管理员），不能放进 allowed
-  // 2026-12-09：补入 HR_OPERATOR（活动/商城本就属其职责，之前建号会写接口 403）
-  const opsGuard = requireRole(resolveOpsRole, ['CULTURE_ADMIN', 'HR_OPERATOR', 'SUPER_ADMIN', 'AUDITOR'], verifySessionToken);
+  // 白名单动态化：内置 4 个后台角色 + 授权表里含 admin:console:enter 的自定义角色
+  const opsGuard = requireRole(resolveOpsRole, opsAllowedRoles, verifySessionToken);
+
+  // ===== IAM 权限授权表接口（2026-12-09）=====
+  // 自己的授权：任何登录用户可读（前端登录后同步，普通员工也能拿到自己被授予的角色）
+  app.get('/api/iam/me', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const store = loadIamStore();
+    res.json({
+      roleDefs: store.roleDefs,
+      grant: store.memberGrants[claims.sub] || null,
+      effectiveRoles: grantedRolesFor(claims.sub) || []
+    });
+  });
+
+  // 全量授权表：后台管理员可读（配置页展示所有人）——普通员工读不到别人的授权
+  app.get('/api/iam/permissions', opsGuard, (_req, res) => {
+    res.json(loadIamStore());
+  });
+
+  // 保存授权表：仅超级管理员（防越权给自己提权）
+  const iamWriteGuard = requireRole(resolveOpsRole, ['SUPER_ADMIN'], verifySessionToken);
+  app.put('/api/iam/permissions', iamWriteGuard, (req, res) => {
+    const body = req.body || {};
+    const roleDefs = Array.isArray(body.roleDefs) ? (body.roleDefs as IamRoleDef[]) : [];
+    const memberGrants =
+      body.memberGrants && typeof body.memberGrants === 'object'
+        ? (body.memberGrants as Record<string, IamMemberGrant>)
+        : {};
+    for (const role of roleDefs) {
+      if (!role || typeof role.key !== 'string' || !Array.isArray(role.permissionCodes)) {
+        res.status(400).json({ error: 'roleDefs 结构非法：每项需要 key 与 permissionCodes' }); return;
+      }
+    }
+    for (const [id, grant] of Object.entries(memberGrants)) {
+      if (!grant || !Array.isArray(grant.roleKeys)) {
+        res.status(400).json({ error: `成员 ${id} 的授权结构非法：需要 roleKeys 数组` }); return;
+      }
+    }
+    const next: IamPermissionStore = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      roleDefs,
+      memberGrants
+    };
+    saveIamStore(next);
+    res.json({ ok: true, updatedAt: next.updatedAt, members: Object.keys(memberGrants).length });
+  });
 
   // 四模块数据（审核处置/内容治理/触达下发）——落盘保存，重启存活
   app.get('/api/admin/ops/store', opsGuard, (_req, res) => {
@@ -842,8 +986,10 @@ async function startServer() {
       res.status(401).json({ error: 'SSO 会话未认证或已过期' });
       return;
     }
-    const member = findMember(claims.sub)
+    const rawMember = findMember(claims.sub)
       || (() => { const a = loadAdminAccounts().accounts.find(x => x.id === claims.sub); return a ? adminToMember(a) : undefined; })();
+    // 2026-12-09：/me 返回应用授权表后的身份，保证前后端角色一致
+    const member = rawMember ? applyGrantToMember(rawMember) : undefined;
     if (!member) {
       res.status(401).json({ error: '身份目录记录不存在' });
       return;

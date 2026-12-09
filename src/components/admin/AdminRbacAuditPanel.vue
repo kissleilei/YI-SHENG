@@ -289,6 +289,23 @@ const draftDirty = computed(() => {
 
 const canGrant = computed(() => draftEffective.value.includes('admin:console:enter'));
 
+// ===== 服务端授权表同步 =====
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+/** 角色模板类的高频改动合并成一次推送，避免每次输入都打服务端 */
+function schedulePush(delay = 800) {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    void iamStore.pushToServer(userStore.accessToken || '');
+  }, delay);
+}
+
+/** 成员授权保存：显式推送并告知是否真正落地到服务端 */
+async function syncPermissionsToServer(label: string) {
+  const ok = await iamStore.pushToServer(userStore.accessToken || '');
+  if (ok) message.success(`${label}：已同步到服务端，被授权人重新登录后生效`);
+  else message.warning(`${label}：已保存到本地。服务端同步失败（公开预览站无后端属正常）`);
+}
+
 // ---- 保存确认 ----
 const isGrantConfirmOpen = ref(false);
 const grantReason = ref('');
@@ -308,7 +325,7 @@ function requestSaveGrant() {
   isGrantConfirmOpen.value = true;
 }
 
-function confirmSaveGrant() {
+async function confirmSaveGrant() {
   if (!selectedMember.value) return;
   if (grantReason.value.trim().length < 4) {
     message.warning('保存授权必须填写不少于 4 个字的变动事由（用于审计追溯）');
@@ -356,7 +373,15 @@ function confirmSaveGrant() {
 
   isGrantConfirmOpen.value = false;
   loadDraft(member.id);
-  message.success(`已保存「${member.name}」的后台权限，变更快照已写入审计`);
+  adminOps.recordAuditSnapshot({
+    action: '同步权限配置到服务端',
+    targetId: member.id,
+    targetLabel: member.name,
+    reason: grantReason.value.trim(),
+    beforeSnapshot: null,
+    afterSnapshot: afterSnapshot
+  });
+  await syncPermissionsToServer(`「${member.name}」的后台权限`);
 }
 
 function resetDraft() {
@@ -417,6 +442,7 @@ function confirmCreateRole() {
   });
   roleEditKey.value = created.key;
   isCreateRoleOpen.value = false;
+  schedulePush(0);
   message.success(`角色「${created.bTitle}」已创建，请继续勾选它的权限点`);
 }
 
@@ -441,8 +467,9 @@ function toggleRoleTemplatePermission(roleKey: string, code: PermissionCode, cur
     afterSnapshot: { role: roleKey, code, enabled: !current }
   });
   message.success(
-    `角色「${roleDef(roleKey).bTitle}」已${!current ? '授予' : '收回'} ${code}，持有者立即生效`
+    `角色「${roleDef(roleKey).bTitle}」已${!current ? '授予' : '收回'} ${code}，持有者重新登录后生效`
   );
+  schedulePush();
 }
 
 function handleDeleteRole(roleKey: string) {
@@ -469,6 +496,7 @@ function handleDeleteRole(roleKey: string) {
     afterSnapshot: null
   });
   iamStore.deleteRole(roleKey);
+  schedulePush(0);
   if (roleEditKey.value === roleKey) roleEditKey.value = 'CULTURE_ADMIN';
   message.success(`角色「${role.bTitle}」已删除，相关成员的授权已同步摘除`);
 }
@@ -480,7 +508,7 @@ function patchEditingRole(patch: { bTitle?: string; desc?: string; dataScope?: D
     return;
   }
   iamStore.updateRoleMeta(roleEditKey.value, patch);
-  message.success('角色信息已更新');
+  schedulePush(1200);
 }
 
 // ==================== ③ ABAC 策略引擎 ====================

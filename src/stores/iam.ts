@@ -169,6 +169,10 @@ export const useIamStore = defineStore('iam', () => {
   }
 
   // ================== ② 成员授权 ==================
+  /** 组织目录的原始角色快照：成员授权保存时会同步 member.roles，
+   *  用它做"是否等于默认"的判断基准，否则例外会被误判成默认。 */
+  const directoryBaseline = new Map<string, { roleKeys: string[]; dataScope: DataScope }>();
+
   function buildDefaultGrant(member: OrgMember): MemberGrant {
     // 所有员工都保留 EMPLOYEE 兜底角色（前台访问权），再叠加目录里的其他角色
     const roleKeys = [...new Set([...(member.roles?.length ? member.roles : [member.primaryRole]), 'EMPLOYEE'])];
@@ -214,6 +218,12 @@ export const useIamStore = defineStore('iam', () => {
 
   // 清掉历史版本遗留的目录外授权记录（旧逻辑会给管理员账号写一条 EMPLOYEE 授权）
   saveMemberGrants();
+
+  // 目录基准快照（必须在任何成员授权变更之前建立）
+  for (const m of members.value) {
+    const base = buildDefaultGrant(m);
+    directoryBaseline.set(m.id, { roleKeys: [...base.roleKeys], dataScope: base.dataScope });
+  }
 
   /** 角色卡片统计用：每个角色被分配给了多少成员 */
   const roleUsage = computed<Record<string, number>>(() => {
@@ -351,6 +361,113 @@ export const useIamStore = defineStore('iam', () => {
       }
     }
     return result;
+  }
+
+  // ================== ④ 服务端授权表同步（内网完整版） ==================
+  // 权限配置的真正权威源在服务端：登录时用授权表签发角色，被授权人才能真正写后台。
+  // 公开预览站没有后端，fetch 会拿到 HTML，下面统一做 content-type 判断后静默降级到本地。
+
+  function normalizeGrant(g: Partial<MemberGrant> & { memberId: string }): MemberGrant {
+    return {
+      memberId: g.memberId,
+      roleKeys: normalizeRoleKeys(g.roleKeys || ['EMPLOYEE']),
+      extraPermissions: [...((g.extraPermissions || []) as PermissionCode[])],
+      deniedPermissions: [...((g.deniedPermissions || []) as PermissionCode[])],
+      dataScope: (g.dataScope || 'SELF_ONLY') as DataScope,
+      expiresAt: g.expiresAt || '',
+      updatedAt: g.updatedAt || '',
+      reason: g.reason
+    };
+  }
+
+  async function readJson(res: Response): Promise<any | null> {
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return null;
+    try {
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+
+  /** 拉取授权表：普通员工拿到自己的授权，后台管理员拿全量 */
+  async function pullFromServer(token: string): Promise<boolean> {
+    if (!token) return false;
+    let changed = false;
+    try {
+      const mine = await readJson(
+        await fetch('/api/iam/me', { headers: { Authorization: `Bearer ${token}` } })
+      );
+      if (mine) {
+        if (Array.isArray(mine.roleDefs) && mine.roleDefs.length) {
+          roleDefs.value = normalizeRoleDefs(mine.roleDefs as AdminRoleDef[]);
+          changed = true;
+        }
+        if (mine.grant?.memberId && isDirectoryMember(mine.grant.memberId)) {
+          memberGrants.value[mine.grant.memberId] = normalizeGrant(mine.grant);
+          changed = true;
+        }
+      }
+
+      const all = await readJson(
+        await fetch('/api/iam/permissions', { headers: { Authorization: `Bearer ${token}` } })
+      );
+      if (all && Array.isArray(all.roleDefs) && all.roleDefs.length) {
+        roleDefs.value = normalizeRoleDefs(all.roleDefs as AdminRoleDef[]);
+        // 全量以服务端为准重建：服务端删掉的授权，本地也要同步消失
+        const rebuilt: Record<string, MemberGrant> = {};
+        for (const m of members.value) rebuilt[m.id] = buildDefaultGrant(m);
+        for (const [id, g] of Object.entries(all.memberGrants || {})) {
+          if (rebuilt[id] && g) rebuilt[id] = normalizeGrant({ ...(g as any), memberId: id });
+        }
+        memberGrants.value = rebuilt;
+        changed = true;
+      }
+    } catch {
+      return false;
+    }
+    if (changed) {
+      saveRoleDefs();
+      saveMemberGrants();
+    }
+    return changed;
+  }
+
+  /**
+   * 推送授权表到服务端（失败返回 false，调用方提示"仅本地保存"）。
+   * 只提交「与组织目录默认不同」的授权（例外表）：
+   *  - 避免把 32 人的目录角色全部固化成快照，日后目录调整会失真；
+   *  - 服务端是整体替换，不带等于删除，授权恢复默认时旧例外自然被清掉。
+   */
+  async function pushToServer(token: string): Promise<boolean> {
+    if (!token) return false;
+    const sameList = (a: string[], b: string[]) =>
+      a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+    const explicit: Record<string, MemberGrant> = {};
+    for (const [id, g] of Object.entries(memberGrants.value)) {
+      const baseline = directoryBaseline.get(id);
+      if (!baseline) continue;
+      const isDefault =
+        sameList(g.roleKeys, baseline.roleKeys) &&
+        g.extraPermissions.length === 0 &&
+        g.deniedPermissions.length === 0 &&
+        g.dataScope === baseline.dataScope &&
+        !g.expiresAt;
+      if (!isDefault) explicit[id] = g;
+    }
+    try {
+      const res = await fetch('/api/iam/permissions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          roleDefs: roleDefs.value,
+          memberGrants: explicit
+        })
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
   }
 
   // ================== ③ 角色模板维护 ==================
@@ -508,6 +625,8 @@ export const useIamStore = defineStore('iam', () => {
     effectivePermissionsOf,
     saveMemberGrant,
     membersWithPermission,
+    pullFromServer,
+    pushToServer,
     toggleRolePermission,
     createCustomRole,
     updateRoleMeta,

@@ -72,6 +72,8 @@ export const useUserStore = defineStore('user', () => {
           expiresAt: ''
         } as any;
       }
+      // 刷新页面时也把服务端授权表同步一次（失败静默，静态站无后端）
+      void useIamStore().pullFromServer(accessToken.value || '');
       return true;
     } catch { return false; }
   }
@@ -190,6 +192,9 @@ export const useUserStore = defineStore('user', () => {
   }
 
   async function syncScopedAccountState(member: OrgMember) {
+    // 2026-12-09：先同步服务端 IAM 授权表，保证角色以服务端配置为准（内网完整版）
+    const iamStore = useIamStore();
+    await iamStore.pullFromServer(accessToken.value || '').catch(() => false);
     cultureApi.setActiveUser(member);
     const growthStore = useGrowthStore();
     const messageStore = useMessageStore();

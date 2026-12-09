@@ -15,6 +15,7 @@ import MessagesView from '@/views/MessagesView.vue';
 import ProfileView from '@/views/ProfileView.vue';
 import AdminView from '@/views/AdminView.vue';
 import { useUserStore } from '@/stores/user';
+import { useIamStore } from '@/stores/iam';
 
 const router = createRouter({
   // 带 Vite base：GitHub Pages 在 /YI-SHENG/ 子路径，内网在根路径，
@@ -110,7 +111,7 @@ const router = createRouter({
   }
 });
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const userStore = useUserStore();
   const isPublic = Boolean(to.meta?.public);
 
@@ -127,9 +128,16 @@ router.beforeEach((to) => {
 
   const requiredRoles = to.meta?.requiresRole as string[] | undefined;
   if (requiredRoles?.length) {
-    const activeRoles = userStore.user?.roles?.length
-      ? userStore.user.roles
-      : [userStore.currentRole];
+    // 2026-12-09：进后台前先同步服务端 IAM 授权表。
+    // 否则刷新页面/直达后台时，前端还没拿到授权，会把被授权的人误判成无权限并踢回工作台。
+    const iamStore = useIamStore();
+    await iamStore.pullFromServer(userStore.accessToken || '').catch(() => false);
+    const grant = userStore.user?.id ? iamStore.memberGrants[userStore.user.id] : undefined;
+    const activeRoles = grant?.roleKeys?.length
+      ? grant.roleKeys
+      : userStore.user?.roles?.length
+        ? userStore.user.roles
+        : [userStore.currentRole];
     const hasRole = activeRoles.some(r => requiredRoles.includes(r));
     if (!hasRole || !userStore.can('admin:console:enter')) {
       return {

@@ -76,7 +76,7 @@ export type RoleResolver = (subjectId: string) => { roles: string[]; name: strin
 /** 统一 RBAC 中间件工厂 */
 export function requireRole(
   resolveRole: RoleResolver,
-  allowed: string[],
+  allowed: string[] | (() => string[]),
   verifyToken: (token: string) => TokenPayloadLike | null
 ) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -88,7 +88,9 @@ export function requireRole(
     // 以服务端解析的角色为准，忽略 claims.role（防伪造）
     const identity = resolveRole(claims.sub);
     if (!identity) { res.status(403).json({ error: '身份未在服务端授权目录中' }); return; }
-    const ok = identity.roles.some(r => allowed.includes(r)) || identity.roles.includes('SUPER_ADMIN');
+    // 白名单支持函数：IAM 授权表里的自定义角色会在运行时动态加入
+    const allowList = typeof allowed === 'function' ? allowed() : allowed;
+    const ok = identity.roles.some(r => allowList.includes(r)) || identity.roles.includes('SUPER_ADMIN');
     if (!ok) { res.status(403).json({ error: '角色权限不足' }); return; }
 
     (req as any).operator = identity.name;
