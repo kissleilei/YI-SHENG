@@ -694,7 +694,11 @@ async function startServer() {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : username;
-    const role = typeof req.body?.role === 'string' && req.body.role ? req.body.role : 'ADMIN';
+    const role = typeof req.body?.role === 'string' && req.body.role ? req.body.role : 'CULTURE_ADMIN';
+    // 角色白名单必须与 opsGuard 的 allowed 列表一致，否则建出来的账号能登录但一保存就 403
+    if (!['SUPER_ADMIN', 'CULTURE_ADMIN', 'HR_OPERATOR', 'AUDITOR'].includes(role)) {
+      res.status(400).json({ error: '角色必须是 SUPER_ADMIN / CULTURE_ADMIN / HR_OPERATOR / AUDITOR 之一' }); return;
+    }
     const employeeNo = typeof req.body?.employeeNo === 'string' ? req.body.employeeNo.trim() : '';
     if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username)) {
       res.status(400).json({ error: '账号需 3-32 位字母、数字、下划线或减号' }); return;
@@ -767,7 +771,8 @@ async function startServer() {
     return null;
   };
   // 注意：目录里的 ADMIN 是员工角色（非后台管理员），不能放进 allowed
-  const opsGuard = requireRole(resolveOpsRole, ['CULTURE_ADMIN', 'SUPER_ADMIN', 'AUDITOR'], verifySessionToken);
+  // 2026-12-09：补入 HR_OPERATOR（活动/商城本就属其职责，之前建号会写接口 403）
+  const opsGuard = requireRole(resolveOpsRole, ['CULTURE_ADMIN', 'HR_OPERATOR', 'SUPER_ADMIN', 'AUDITOR'], verifySessionToken);
 
   // 四模块数据（审核处置/内容治理/触达下发）——落盘保存，重启存活
   app.get('/api/admin/ops/store', opsGuard, (_req, res) => {

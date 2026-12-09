@@ -25,7 +25,6 @@ import AdminDashboardPanel from '@/components/admin/AdminDashboardPanel.vue';
 import AdminContentTopicPanel from '@/components/admin/AdminContentTopicPanel.vue';
 import AdminCulturePanel from '@/components/admin/AdminCulturePanel.vue';
 import AdminTaskPanel from '@/components/admin/AdminTaskPanel.vue';
-import AdminAccountPanel from '@/components/admin/AdminAccountPanel.vue';
 import AdminModerationWorkbench from '@/components/admin/AdminModerationWorkbench.vue';
 import AdminUsersCreatorsPanel from '@/components/admin/AdminUsersCreatorsPanel.vue';
 import AdminOperationsCampaignsPanel from '@/components/admin/AdminOperationsCampaignsPanel.vue';
@@ -530,9 +529,12 @@ function handleToggleModule(key: any, value: boolean) {
       <AdminTaskPanel />
     </template>
 
-    <!-- ==================== 管理员账号管理 ==================== -->
+    <!-- ============ 旧「管理员账号管理」链接：已并入后台权限页，兼容保留 ============ -->
     <template v-else-if="activeSection === 'accounts'">
-      <AdminAccountPanel />
+      <div class="mb-3 px-4 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
+        「管理员账号管理」已并入「后台权限 → 系统账号」页签；目录内员工请用「成员权限分配」。
+      </div>
+      <AdminRbacAuditPanel mode="RBAC" />
     </template>
 
     <!-- ==================== 企业文化内容管理 ==================== -->

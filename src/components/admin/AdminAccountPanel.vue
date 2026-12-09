@@ -26,12 +26,22 @@ const userStore = useUserStore();
 const accounts = ref<AdminAccount[]>([]);
 const loading = ref(false);
 const showCreate = ref(false);
-const newAccount = ref({ username: '', password: '', displayName: '', role: 'ADMIN', employeeNo: '' });
+const newAccount = ref({ username: '', password: '', displayName: '', role: 'CULTURE_ADMIN', employeeNo: '' });
+// 2026-12-09：选项与后端 opsGuard 白名单严格对齐（原 ADMIN 不在白名单，建出来一保存就 403）
 const roleOptions = [
-  { label: '超级管理员', value: 'SUPER_ADMIN' },
-  { label: '管理员', value: 'ADMIN' },
+  { label: '超级管理员（全权）', value: 'SUPER_ADMIN' },
+  { label: '文化内容管理员', value: 'CULTURE_ADMIN' },
+  { label: '活动与福利运营', value: 'HR_OPERATOR' },
   { label: '只读审计', value: 'AUDITOR' }
 ];
+const ROLE_LABEL: Record<string, string> = {
+  SUPER_ADMIN: '超级管理员',
+  CULTURE_ADMIN: '文化内容管理员',
+  HR_OPERATOR: '活动与福利运营',
+  AUDITOR: '只读审计',
+  ADMIN: '管理员（旧值·已废弃）'
+};
+const roleLabel = (role: string) => ROLE_LABEL[role] || role;
 
 function authHeaders() {
   const token = userStore.accessToken || '';
@@ -113,10 +123,11 @@ onMounted(loadAccounts);
       <div class="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
-            <ShieldCheck class="w-4 h-4 text-blue-600" /> 管理员账号管理
+            <ShieldCheck class="w-4 h-4 text-blue-600" /> 系统账号（钉钉目录之外）
           </h2>
           <p class="text-xs text-slate-500 mt-1">
-            一人一密，密码加盐哈希存储（不存明文）。仅超级管理员可管理；普通员工使用钉钉/扫码登录，无需在此建账号。
+            只给「不在钉钉通讯录里的人」发账号（外包、外部顾问、系统对接账号）。一人一密，密码加盐哈希存储。
+            公司员工请在「成员权限分配」里配权限，不要在这里重复建号。
           </p>
         </div>
         <NButton type="primary" size="small" @click="showCreate = !showCreate">
@@ -159,7 +170,7 @@ onMounted(loadAccounts);
     <!-- 账号列表 -->
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="px-5 py-3 border-b border-slate-100 flex items-center gap-2 text-xs text-slate-500">
-        <Users class="w-3.5 h-3.5" /> 共 {{ accounts.length }} 个管理员账号
+        <Users class="w-3.5 h-3.5" /> 共 {{ accounts.length }} 个系统账号（目录员工不计入，他们走组织目录身份）
       </div>
       <div class="divide-y divide-slate-100">
         <div v-for="acc in accounts" :key="acc.id" class="px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
@@ -167,8 +178,8 @@ onMounted(loadAccounts);
             <div class="flex items-center gap-2">
               <span class="text-sm font-bold text-slate-900">{{ acc.displayName }}</span>
               <span class="text-[11px] text-slate-400 font-mono">{{ acc.username }}</span>
-              <NTag :type="acc.role === 'SUPER_ADMIN' ? 'error' : 'info'" size="small" round :bordered="false">
-                {{ acc.role === 'SUPER_ADMIN' ? '超级管理员' : acc.role === 'AUDITOR' ? '只读审计' : '管理员' }}
+              <NTag :type="acc.role === 'SUPER_ADMIN' ? 'error' : acc.role === 'AUDITOR' ? 'warning' : 'info'" size="small" round :bordered="false">
+                {{ roleLabel(acc.role) }}
               </NTag>
               <NTag :type="acc.enabled ? 'success' : 'default'" size="small" round :bordered="false">
                 {{ acc.enabled ? '启用' : '停用' }}
@@ -192,7 +203,7 @@ onMounted(loadAccounts);
             </NButton>
           </div>
         </div>
-        <div v-if="!accounts.length" class="px-5 py-10 text-center text-xs text-slate-400">暂无管理员账号</div>
+        <div v-if="!accounts.length" class="px-5 py-10 text-center text-xs text-slate-400">暂无系统账号。如果只是给公司员工开后台权限，请回到「成员权限分配」页签</div>
       </div>
     </div>
   </div>

@@ -12,6 +12,7 @@ import {
 import { useUserStore } from '@/stores/user';
 import { useIamStore } from '@/stores/iam';
 import { useAdminOpsStore } from '@/stores/adminOps';
+import AdminAccountPanel from '@/components/admin/AdminAccountPanel.vue';
 import type { EnhancedAuditDiff } from '@/types/adminOps';
 import type {
   DataScope,
@@ -54,7 +55,7 @@ const userStore = useUserStore();
 const iamStore = useIamStore();
 const adminOps = useAdminOpsStore();
 
-type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'AUDIT_LOGS';
+type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'SYSTEM_ACCOUNT' | 'AUDIT_LOGS';
 const activeTab = ref<TabKey>(props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'MEMBER_GRANT');
 
 watch(
@@ -551,7 +552,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
       <div>
         <h2 class="text-base font-bold text-slate-900">后台权限划分中心</h2>
         <p class="text-xs text-slate-500 mt-0.5">
-          给现有员工逐个分配后台管理权限：先选人 → 勾角色 / 单独授权 → 保存留痕；角色权限改动立即对该角色全部持有者生效
+          公司员工在这里按人分配后台权限（先选人 → 勾角色 / 单独授权 → 保存留痕）；钉钉目录之外的账号在「系统账号」页签维护
         </p>
       </div>
 
@@ -561,6 +562,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
             { key: 'MEMBER_GRANT', label: '成员权限分配', icon: UserCog },
             { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
             { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
+            { key: 'SYSTEM_ACCOUNT', label: '系统账号', icon: ShieldAlert },
             { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
           ]"
           :key="tab.key"
@@ -1276,7 +1278,12 @@ function openDiffModal(item: EnhancedAuditDiff) {
       </div>
     </template>
 
-    <!-- ==================== ④ 操作审计 ==================== -->
+    <!-- ==================== ④ 系统账号（目录外） ==================== -->
+    <template v-else-if="activeTab === 'SYSTEM_ACCOUNT'">
+      <AdminAccountPanel />
+    </template>
+
+    <!-- ==================== ⑤ 操作审计 ==================== -->
     <template v-else>
       <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
