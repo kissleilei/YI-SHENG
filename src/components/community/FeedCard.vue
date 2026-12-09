@@ -50,6 +50,7 @@ const canDeleteSelf = computed(() => {
 const showComments = ref(false);
 const isReportModalOpen = ref(false);
 const reportReason = ref('广告或垃圾信息');
+const reportDetail = ref(''); // 举报原因为“其他”时的补充说明
 
 function handleToggleLike() {
   feedStore.toggleLikePost(props.post.id);
@@ -73,12 +74,19 @@ async function handleShare() {
 }
 
 function handleConfirmReport() {
+  const reason = reportReason.value;
+  const detail = reportDetail.value.trim();
+  if (reason === '其他' && !detail) {
+    message.warning('选择“其他”时请填写具体情况说明'); return;
+  }
+  if (detail.length > 200) { message.warning('情况说明请控制在 200 字以内'); return; }
   isReportModalOpen.value = false;
   configStore.addAuditLog(
     '收到社区动态举报',
-    `${props.post.author.name} 的动态（${reportReason.value}）`
+    `${props.post.author.name} 的动态（${reason}${detail ? `：${detail}` : ''}）`
   );
   message.success('已提交违规举报，运营团队将在24小时内审核处理');
+  reportDetail.value = '';
 }
 
 async function handleDeleteOwnPost() {
@@ -294,8 +302,22 @@ function handleCommentsLoaded(realCount: number) {
             <NRadio value="广告或垃圾信息">广告营销或刷屏垃圾信息</NRadio>
             <NRadio value="不友善或言语攻击">不友善攻击、泄露他人隐私</NRadio>
             <NRadio value="违背企业核心价值观">违反廉洁红线或企业合规制度</NRadio>
+            <NRadio value="其他">其他（请说明具体情况）</NRadio>
           </div>
         </NRadioGroup>
+
+        <div v-if="reportReason === '其他'" class="space-y-1.5">
+          <div class="text-slate-600">情况说明 <span class="text-rose-600">*</span></div>
+          <NInput
+            v-model:value="reportDetail"
+            type="textarea"
+            size="small"
+            :rows="3"
+            maxlength="200"
+            show-count
+            placeholder="请具体描述遇到的问题，便于运营团队核实处理"
+          />
+        </div>
 
         <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
           <NButton size="small" @click="isReportModalOpen = false">取消</NButton>
