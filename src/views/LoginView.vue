@@ -311,9 +311,8 @@ function getRoleScopeTag(member: OrgMember): string {
       </div>
 
       <!-- 底部协议标尺 -->
-      <div class="relative pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+      <div class="relative pt-4 border-t border-white/10 text-[11px] text-slate-400">
         <span>文化 · 品牌 · 成长 · 认可</span>
-        <span>租户域：yisheng-corp.com</span>
       </div>
     </aside>
 
