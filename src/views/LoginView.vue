@@ -35,7 +35,7 @@ const LAST_LOGIN_KEY = 'yisheng_last_login_id';
 // 记忆上次登录账号（只记账号不记密码，安全）
 const identifier = ref(localStorage.getItem(LAST_LOGIN_KEY) || 'admin');
 const qrSelectedMemberId = ref('usr_21931125'); // 演示账号（可切换）
-const passcodeInput = ref('123456'); // 默认口令，后台可改
+const passcodeInput = ref(''); // 密码不预填（2026-12-09）：任何人打开页面都不该看到密码
 const newPasscodeSetup = ref('');
 const requiresFirstRunSetup = ref(false);
 const isSubmitting = ref(false);
