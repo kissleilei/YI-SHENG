@@ -243,7 +243,17 @@ const permState = (code: PermissionCode): 'INHERIT' | 'GRANT' | 'DENY' => {
   return 'INHERIT';
 };
 
+const draftHasSuperAdmin = computed(() => draft.roleKeys.includes('SUPER_ADMIN'));
+
+function warnSuperAdminWildcard() {
+  message.info('超级管理员是全权角色：所有权限默认全部生效（含今后新增），无需逐项调整');
+}
+
 function setPermState(code: PermissionCode, state: 'INHERIT' | 'GRANT' | 'DENY') {
+  if (draftHasSuperAdmin.value) {
+    warnSuperAdminWildcard();
+    return;
+  }
   draft.extraPermissions = draft.extraPermissions.filter(c => c !== code);
   draft.deniedPermissions = draft.deniedPermissions.filter(c => c !== code);
   if (state === 'GRANT') draft.extraPermissions.push(code);
@@ -255,6 +265,11 @@ function toggleDraftRole(roleKey: string) {
     draft.roleKeys = draft.roleKeys.filter(k => k !== roleKey);
   } else {
     draft.roleKeys = [...draft.roleKeys, roleKey];
+    // 超级管理员是全权角色，逐项授予/拒绝都失去意义，一并清空避免脏数据
+    if (roleKey === 'SUPER_ADMIN') {
+      draft.extraPermissions = [];
+      draft.deniedPermissions = [];
+    }
   }
 }
 
@@ -407,6 +422,10 @@ function confirmCreateRole() {
 
 /** 角色模板里勾选权限（立即生效，持有该角色的所有成员同步变化） */
 function toggleRoleTemplatePermission(roleKey: string, code: PermissionCode, current: boolean) {
+  if (roleKey === 'SUPER_ADMIN') {
+    message.info('超级管理员为全权角色，始终拥有全部权限；要收回某人的权力请给他降级角色');
+    return;
+  }
   const decision = userStore.evaluatePermission('iam:policy:manage');
   if (!decision.allowed) {
     message.error(decision.reason);
@@ -730,7 +749,13 @@ function openDiffModal(item: EnhancedAuditDiff) {
                     <span class="flex items-center gap-1.5">
                       <span class="text-xs font-bold text-slate-900">{{ role.bTitle }}</span>
                       <span
-                        v-if="!role.builtin"
+                        v-if="role.key === 'SUPER_ADMIN'"
+                        class="text-[9px] px-1 py-0.5 rounded bg-slate-900 text-white font-semibold"
+                      >
+                        全权
+                      </span>
+                      <span
+                        v-else-if="!role.builtin"
                         class="text-[9px] px-1 py-0.5 rounded bg-violet-100 text-violet-700 font-semibold"
                       >
                         自定义
@@ -756,6 +781,17 @@ function openDiffModal(item: EnhancedAuditDiff) {
                   <span class="inline-flex items-center gap-1 text-emerald-700"><Plus class="w-3 h-3" />单独授予</span>
                   <span class="inline-flex items-center gap-1 text-rose-600"><X class="w-3 h-3" />单独禁止</span>
                 </div>
+              </div>
+
+              <div
+                v-if="draftHasSuperAdmin"
+                class="px-3 py-2 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed flex items-start gap-2"
+              >
+                <ShieldAlert class="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <span>
+                  已选中<strong>超级管理员</strong>：{{ iamStore.permissionDefinitions.length }} 项权限全部默认开启（今后新增的权限也自动包含），无需逐项勾选；不再受安全密级门槛限制，但仍须满足 MFA 核验与内网/VPN 接入。
+                  要限制某人，请改用其他角色。
+                </span>
               </div>
 
               <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
@@ -794,7 +830,10 @@ function openDiffModal(item: EnhancedAuditDiff) {
                         </span>
                       </div>
                     </div>
-                    <div class="inline-flex p-0.5 rounded-md bg-slate-100 shrink-0">
+                    <div
+                      class="inline-flex p-0.5 rounded-md bg-slate-100 shrink-0"
+                      :class="draftHasSuperAdmin ? 'opacity-40' : ''"
+                    >
                       <button
                         v-for="opt in [
                           { key: 'INHERIT', label: '继承' },
@@ -945,15 +984,23 @@ function openDiffModal(item: EnhancedAuditDiff) {
           >
             <div class="flex items-start justify-between gap-2">
               <span class="text-xs font-bold text-slate-900">{{ role.bTitle }}</span>
-              <span
-                class="text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0"
-                :class="
-                  role.builtin
-                    ? 'bg-slate-100 text-slate-500'
-                    : 'bg-violet-100 text-violet-700'
-                "
-              >
-                {{ role.builtin ? '内置' : '自定义' }}
+              <span class="flex items-center gap-1 shrink-0">
+                <span
+                  v-if="role.key === 'SUPER_ADMIN'"
+                  class="text-[9px] px-1.5 py-0.5 rounded font-semibold bg-slate-900 text-white"
+                >
+                  全权
+                </span>
+                <span
+                  class="text-[9px] px-1.5 py-0.5 rounded font-semibold"
+                  :class="
+                    role.builtin
+                      ? 'bg-slate-100 text-slate-500'
+                      : 'bg-violet-100 text-violet-700'
+                  "
+                >
+                  {{ role.builtin ? '内置' : '自定义' }}
+                </span>
               </span>
             </div>
             <div class="text-[10px] text-slate-500 leading-snug line-clamp-2 min-h-[26px] flex-1">
@@ -994,6 +1041,17 @@ function openDiffModal(item: EnhancedAuditDiff) {
                 {{ scopeLabel(editingRole.dataScope) }}
               </span>
             </div>
+          </div>
+
+          <div
+            v-if="editingRole.key === 'SUPER_ADMIN'"
+            class="px-3 py-2 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed flex items-start gap-2"
+          >
+            <ShieldAlert class="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <span>
+              全权角色：固定拥有全部 {{ iamStore.permissionDefinitions.length }} 项权限（含今后新增），不可逐项关闭，且不受安全密级门槛限制（仍受 MFA / 网络区域约束）。
+              要收回某个成员的超级管理员权力，正确做法是在「成员权限分配」里把他的角色降级。
+            </span>
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -1106,7 +1164,9 @@ function openDiffModal(item: EnhancedAuditDiff) {
                     class="py-2.5 px-2 text-center whitespace-nowrap"
                   >
                     <div class="text-[11px]">{{ role.bTitle }}</div>
-                    <div class="text-[10px] font-normal text-slate-400"> {{ role.permissionCodes.length }} 项 </div>
+                    <div class="text-[10px] font-normal text-slate-400">
+                      {{ role.key === 'SUPER_ADMIN' ? '全权 · 自动全选' : `${role.permissionCodes.length} 项` }}
+                    </div>
                   </th>
                 </tr>
               </thead>

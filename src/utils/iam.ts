@@ -67,8 +67,12 @@ export function evaluateAccess(
 
   const rolePermissionMap = authz?.rolePermissions || (RBAC_ROLE_PERMISSIONS as Record<string, PermissionCode[]>);
 
-  // 1-A. 显式拒绝（Deny 优先，即便是超管角色也直接拦截，用于临时收回高危权限）
-  if (authz?.overrides?.denied?.includes(action)) {
+  // 超级管理员 = 全权角色（Wildcard）：不再依赖逐项勾选，也不受成员级"显式拒绝"影响。
+  // 要收回某个超管的权力，正确做法是把他的角色降级，而不是逐项关权限。
+  const isSuperAdmin = activeRoles.includes('SUPER_ADMIN');
+
+  // 1-A. 显式拒绝（Deny 优先，用于临时收回高危权限；对全权角色不生效）
+  if (!isSuperAdmin && authz?.overrides?.denied?.includes(action)) {
     return {
       allowed: false,
       decision: 'DENY',
@@ -80,11 +84,11 @@ export function evaluateAccess(
   }
 
   // 1-B. RBAC 角色权限判定（含成员级直接授予）
-  const matchedRoles = activeRoles.filter(role =>
-    (rolePermissionMap[role] || []).includes(action)
-  );
+  const matchedRoles = isSuperAdmin
+    ? ['SUPER_ADMIN']
+    : activeRoles.filter(role => (rolePermissionMap[role] || []).includes(action));
   const directGranted = Boolean(authz?.overrides?.granted?.includes(action));
-  const rbacGranted = matchedRoles.length > 0 || directGranted;
+  const rbacGranted = isSuperAdmin || matchedRoles.length > 0 || directGranted;
 
   if (!rbacGranted) {
     return {
@@ -114,6 +118,7 @@ export function evaluateAccess(
 
     if (
       policy.minSecurityLevel &&
+      !isSuperAdmin && // 超管已是最可信身份，不再受密级分层阻断（否则会出现"超管密级不够→改不了权限"的死锁）
       securityLevelRank(subject.securityLevel) < securityLevelRank(policy.minSecurityLevel)
     ) {
       failedPolicies.push({

@@ -92,6 +92,18 @@ function defaultRoleDefs(): AdminRoleDef[] {
   }));
 }
 
+/** 全部权限码（超级管理员是全权角色，始终拥有这一份清单，含未来新增的权限点） */
+export const ALL_PERMISSION_CODES: PermissionCode[] = PERMISSION_DEFINITIONS.map(p => p.code);
+
+/** 超级管理员归一化：忽略历史 localStorage 里被逐项收回的结果，永远保持全量 */
+function normalizeRoleDefs(defs: AdminRoleDef[]): AdminRoleDef[] {
+  return defs.map(def =>
+    def.key === 'SUPER_ADMIN'
+      ? { ...def, dataScope: 'ALL_ORG', permissionCodes: [...ALL_PERMISSION_CODES] }
+      : def
+  );
+}
+
 function scopeOfRole(roleKey: string): DataScope {
   const found = BUILTIN_ROLE_META.find(r => r.key === roleKey);
   return found?.dataScope || 'SELF_ONLY';
@@ -121,9 +133,11 @@ export const useIamStore = defineStore('iam', () => {
 
   // ================== ① 角色模板 ==================
   const roleDefs = ref<AdminRoleDef[]>(
-    loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, []).length
-      ? loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, [])
-      : defaultRoleDefs()
+    normalizeRoleDefs(
+      loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, []).length
+        ? loadJSON<AdminRoleDef[]>(ROLE_DEFS_KEY, [])
+        : defaultRoleDefs()
+    )
   );
 
   function saveRoleDefs(): void {
@@ -134,15 +148,25 @@ export const useIamStore = defineStore('iam', () => {
     }
   }
 
+  // 把归一化后的超级管理员写回本地，修正老浏览器里被逐项收回的历史数据
+  saveRoleDefs();
+
   /** 角色 → 权限码清单（鉴权引擎读取此 map，改这里立即生效） */
   const rolePermissionMap = computed<Record<string, PermissionCode[]>>(() => {
     const map: Record<string, PermissionCode[]> = {};
     for (const role of roleDefs.value) map[role.key] = [...role.permissionCodes];
+    // 双保险：不管本地存了什么，超级管理员一律按全量权限参与鉴权
+    map.SUPER_ADMIN = [...ALL_PERMISSION_CODES];
     return map;
   });
 
   /** 兼容旧调用方的视图（角色 → 权限码） */
   const rbacRolePermissions = rolePermissionMap;
+
+  /** 是否为「全权角色」（权限点不可逐项关闭） */
+  function isWildcardRole(roleKey: string): boolean {
+    return roleKey === 'SUPER_ADMIN';
+  }
 
   // ================== ② 成员授权 ==================
   function buildDefaultGrant(member: OrgMember): MemberGrant {
@@ -331,6 +355,8 @@ export const useIamStore = defineStore('iam', () => {
 
   // ================== ③ 角色模板维护 ==================
   function toggleRolePermission(roleKey: string, code: PermissionCode, enabled: boolean): void {
+    // 超级管理员是全权角色，不接受逐项开关（避免把唯一超管改废、把自己锁在后台外）
+    if (isWildcardRole(roleKey)) return;
     const role = roleDefs.value.find(r => r.key === roleKey);
     if (!role) return;
     const list = role.permissionCodes;
@@ -473,6 +499,8 @@ export const useIamStore = defineStore('iam', () => {
     roleUsage,
     rolePermissionMap,
     rbacRolePermissions,
+    allPermissionCodes: ALL_PERMISSION_CODES,
+    isWildcardRole,
     memberGrants,
     grantOf,
     isDirectoryMember,
