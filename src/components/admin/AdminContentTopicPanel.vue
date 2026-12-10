@@ -16,6 +16,7 @@ import {
 import { useFeedStore } from '@/stores/feed';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import type { PostGovernanceStatus, TopicConfig } from '@/types/adminOps';
+import type { Post } from '@/types';
 import {
   Search,
   Pin,
@@ -197,6 +198,47 @@ function handleToggleMetaFlag(
   const nextVal = !meta[field];
   adminOps.updatePostGovernance(postId, { [field]: nextVal }, `${nextVal ? '启用' : '取消'}${label}`);
   message.success(`已${nextVal ? '设为' : '取消'}${label}`);
+}
+
+// ===== 整帖删除（2026-12-10：超管/内容治理岗可直接删帖）=====
+const postToDelete = ref<Post | null>(null);
+const postDeleteReason = ref('');
+
+function requestDeletePost(post: Post) {
+  postToDelete.value = post;
+  postDeleteReason.value = '';
+}
+
+async function confirmDeletePost() {
+  const post = postToDelete.value;
+  if (!post) return;
+  if (postDeleteReason.value.trim().length < 4) {
+    message.warning('请填写不少于 4 个字的删除原因，便于审计追溯');
+    return;
+  }
+  try {
+    await feedStore.deletePost(post.id);
+    adminOps.recordAuditSnapshot({
+      action: '删除社区动态',
+      targetId: post.id,
+      targetLabel: `${post.author.name} · ${post.content.slice(0, 24)}`,
+      reason: postDeleteReason.value.trim(),
+      beforeSnapshot: {
+        author: post.author.name,
+        authorId: post.author.id,
+        topic: post.topic,
+        content: post.content,
+        createdAt: post.createdAt
+      },
+      afterSnapshot: null
+    });
+    message.success('动态已删除，并从社区列表中移除');
+    postToDelete.value = null;
+    isDetailDrawerOpen.value = false;
+    inspectPostId.value = null;
+  } catch (e: any) {
+    message.error(e.message || '删除失败，请稍后重试');
+  }
 }
 
 function handleModerateComment(commentId: string, status: 'NORMAL' | 'HIDDEN' | 'DELETED') {
@@ -490,6 +532,14 @@ function confirmDeleteTopic() {
                       <PanelRightOpen class="w-3 h-3" />
                       <span>详情治理</span>
                     </button>
+                    <button
+                      type="button"
+                      @click="requestDeletePost(post)"
+                      class="px-2 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                      title="删除该动态"
+                    >
+                      <Trash2 class="w-3 h-3" />
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -652,6 +702,22 @@ function confirmDeleteTopic() {
             </div>
           </div>
 
+          <!-- 整帖删除（高危） -->
+          <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/50 space-y-2">
+            <div class="font-bold text-rose-900 flex items-center gap-1.5">
+              <AlertTriangle class="w-3.5 h-3.5" />
+              <span>删除该动态</span>
+            </div>
+            <p class="text-[11px] text-rose-700 leading-relaxed">
+              删除后这条动态及其全部评论会从社区消失，不可恢复（系统会记录操作人与原因）。
+              仅隐藏内容请用上方的「低质下沉限流」，需要保留原文请优先用下沉。
+            </p>
+            <NButton size="small" type="error" @click="requestDeletePost(inspectPost)">
+              <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+              删除该动态
+            </NButton>
+          </div>
+
           <!-- 内嵌楼中楼评论树治理 -->
           <div class="space-y-2.5">
             <div class="font-bold text-slate-900 flex items-center gap-1.5">
@@ -806,6 +872,33 @@ function confirmDeleteTopic() {
         <div class="flex justify-end gap-2">
           <NButton size="small" @click="topicToDelete = null">取消</NButton>
           <NButton size="small" type="error" @click="confirmDeleteTopic">确认删除</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 删除动态二次确认弹窗 -->
+    <NModal
+      :show="Boolean(postToDelete)"
+      @update:show="v => { if (!v) postToDelete = null; }"
+      preset="card"
+      title="确认删除该动态"
+      style="width: 460px; max-width: 95vw;"
+    >
+      <div v-if="postToDelete" class="space-y-3.5 text-xs">
+        <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+          <div class="font-bold">{{ postToDelete.author.name }} · {{ postToDelete.author.department }}</div>
+          <div class="text-[11px] line-clamp-3">{{ postToDelete.content }}</div>
+        </div>
+        <p class="text-slate-700">
+          删除后该动态与全部评论将从社区移除，<strong>不可恢复</strong>，操作会记入审计日志。
+        </p>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-800 block">删除原因 <span class="text-rose-600">*（必填）</span></label>
+          <NInput v-model:value="postDeleteReason" size="small" placeholder="如：违规内容 / 测试数据 / 重复发布" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <NButton size="small" @click="postToDelete = null">取消</NButton>
+          <NButton size="small" type="error" @click="confirmDeletePost">确认删除</NButton>
         </div>
       </div>
     </NModal>
