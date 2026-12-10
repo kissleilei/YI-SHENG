@@ -150,6 +150,7 @@ function getSourceLabel(source: PointFlow['source']) {
     case 'PRAISE_RECEIVED': return '同侪致谢赠礼';
     case 'ACTIVITY_ATTEND': return '文化活动激励';
     case 'MALL_EXCHANGE': return '福利中心兑换';
+    case 'PRAISE_REFUND': return '夸夸卡删除·赠分回退';
     default: return '专项文化激励';
   }
 }

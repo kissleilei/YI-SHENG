@@ -747,7 +747,7 @@ function confirmDeleteTopic() {
             <div>
               <div class="text-sm font-bold text-slate-900">夸夸墙（文化感谢卡）</div>
               <div class="text-[11px] text-slate-500">
-                社区动态与夸夸墙是两套内容，这里单独治理；隐藏后前台夸夸墙与首页感谢卡同时不再展示
+                社区动态与夸夸墙是两套内容，这里单独治理；隐藏后前台夸夸墙与首页感谢卡同时不再展示；删除卡会把赠予的积分退回赠与人
               </div>
             </div>
           </div>
@@ -1161,11 +1161,15 @@ function confirmDeleteTopic() {
           </div>
           <div class="text-[11px] text-slate-600 line-clamp-3">{{ moderateTarget.message }}</div>
         </div>
-        <p v-if="moderateNextStatus === 'DELETED'" class="text-rose-700 leading-relaxed">
-          删除后该卡从夸夸墙彻底移除，<strong>不可恢复</strong>；已赠送的积分不会回滚，操作会记入审计。
-        </p>
+        <div v-if="moderateNextStatus === 'DELETED'" class="space-y-1 text-rose-700 leading-relaxed">
+          <p>删除后该卡从夸夸墙彻底移除，<strong>不可恢复</strong>。</p>
+          <p>
+            赠予的 <strong>{{ moderateTarget.pointGift }} 积分将退回赠与人</strong>，接收人相应扣减；
+            双方积分明细各记一笔「夸夸卡删除·赠分回退」，操作也会记入审计。
+          </p>
+        </div>
         <p v-else-if="moderateNextStatus === 'HIDDEN'" class="leading-relaxed text-slate-700">
-          隐藏后前台不再展示，记录保留在后台，可随时恢复。
+          隐藏后前台不再展示，记录保留在后台，可随时恢复；<strong>积分不变</strong>（从隐藏恢复为删除时才会退分）。
         </p>
         <p v-else class="leading-relaxed text-slate-700">
           通过后该卡在夸夸墙公开展示（若原本被隐藏，恢复为正常展示）。

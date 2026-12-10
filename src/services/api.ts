@@ -440,6 +440,63 @@ function getFlowsFor(uid: string): PointFlow[] {
   return getStored<PointFlow[]>(userKey('flows', uid), seed.flows);
 }
 
+/**
+ * 夸夸卡赠分回退（2026-12-10）。
+ * direction = 1：退还（赠与人 +分、接收人 -分）；direction = -1：重新扣回。
+ * 两条积分流水都会记 source = PRAISE_REFUND，便于在积分明细里追溯。
+ */
+function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: string): void {
+  const gift = card.pointGift || 0;
+  if (gift <= 0) return;
+  const now = Date.now();
+
+  const senderId = card.sender?.id;
+  if (senderId) {
+    const pt = getPointFor(senderId);
+    const flows = getFlowsFor(senderId);
+    pt.balance = Math.max(0, pt.balance + direction * gift);
+    if (direction === 1) pt.totalSpent = Math.max(0, pt.totalSpent - gift);
+    else pt.totalSpent += gift;
+    flows.unshift({
+      id: `flow_refund_s_${now}`,
+      userId: senderId,
+      type: direction === 1 ? 'EARN' : 'SPEND',
+      amount: gift,
+      reason:
+        direction === 1
+          ? `送给「${card.recipient?.name || '同事'}」的感谢卡被删除，赠分退回（${reason}）`
+          : `恢复夸夸卡，重新扣除赠予「${card.recipient?.name || '同事'}」的积分`,
+      source: 'PRAISE_REFUND',
+      createdAt: '刚刚'
+    });
+    setStored(userKey('point_v2', senderId), pt);
+    setStored(userKey('flows', senderId), flows);
+  }
+
+  const recipientId = card.recipient?.id;
+  if (recipientId) {
+    const pt = getPointFor(recipientId);
+    const flows = getFlowsFor(recipientId);
+    pt.balance = Math.max(0, pt.balance - direction * gift);
+    if (direction === 1) pt.totalEarned = Math.max(0, pt.totalEarned - gift);
+    else pt.totalEarned += gift;
+    flows.unshift({
+      id: `flow_refund_r_${now}`,
+      userId: recipientId,
+      type: direction === 1 ? 'SPEND' : 'EARN',
+      amount: gift,
+      reason:
+        direction === 1
+          ? `来自「${card.sender?.name || '同事'}」的感谢卡被删除，赠分回收（${reason}）`
+          : `夸夸卡恢复展示，重新计入「${card.sender?.name || '同事'}」的赠礼积分`,
+      source: 'PRAISE_REFUND',
+      createdAt: '刚刚'
+    });
+    setStored(userKey('point_v2', recipientId), pt);
+    setStored(userKey('flows', recipientId), flows);
+  }
+}
+
 function getTasksFor(uid: string): Task[] {
   const seed = getSeedForUser(uid);
   return getStored<Task[]>(userKey('tasks_v2', uid), seed.tasks);
@@ -1107,7 +1164,11 @@ export const cultureApi = {
     };
   },
 
-  /** 夸夸卡审核（2026-12-10）：隐藏/恢复/删除，写回本地存储 */
+  /**
+   * 夸夸卡审核（2026-12-10）：隐藏/恢复/删除。
+   * 2026-12-10 修正：删除卡时必须回退赠分——赠与人拿回、接收人扣减，
+   * 否则一张被删的卡会让积分凭空消失/留存，账目对不上。
+   */
   async moderatePraiseCard(
     cardId: string,
     status: 'NORMAL' | 'HIDDEN' | 'DELETED',
@@ -1116,6 +1177,18 @@ export const cultureApi = {
     const praises = await this.getPraiseCards();
     const card = praises.find(c => c.id === cardId);
     if (!card) throw new Error('夸夸卡不存在或已被删除');
+    const prevStatus = card.status || 'NORMAL';
+    const gift = card.pointGift || 0;
+
+    // 删除 → 退分（只退一次）；从删除恢复 → 重新扣回，保证账目始终一致
+    if (status === 'DELETED' && !card.pointRefunded && gift > 0) {
+      applyPraiseGiftRollback(card, 1, note || '夸夸卡删除');
+      card.pointRefunded = true;
+    } else if (prevStatus === 'DELETED' && status !== 'DELETED' && card.pointRefunded) {
+      applyPraiseGiftRollback(card, -1, '夸夸卡恢复展示');
+      card.pointRefunded = false;
+    }
+
     card.status = status;
     card.moderatedAt = new Date().toISOString();
     card.moderateNote = note;

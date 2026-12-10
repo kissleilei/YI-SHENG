@@ -206,7 +206,14 @@ export interface PointFlow {
   type: 'EARN' | 'SPEND';
   amount: number;
   reason: string;
-  source: 'DAILY_TASK' | 'PRAISE_RECEIVED' | 'ACTIVITY_ATTEND' | 'MALL_EXCHANGE' | 'MANUAL_GRANT';
+  source:
+    | 'DAILY_TASK'
+    | 'PRAISE_RECEIVED'
+    | 'ACTIVITY_ATTEND'
+    | 'MALL_EXCHANGE'
+    | 'MANUAL_GRANT'
+    /** 夸夸卡被删除后的赠分回退（发送人退回 / 接收人回收） */
+    | 'PRAISE_REFUND';
   createdAt: string;
 }
 
@@ -290,6 +297,8 @@ export interface PraiseCard {
   status?: 'NORMAL' | 'PENDING' | 'HIDDEN' | 'DELETED';
   moderatedAt?: string;
   moderateNote?: string;
+  /** 赠分是否已回退（防止删→恢复→再删导致重复退分） */
+  pointRefunded?: boolean;
   createdAt: string;
 }
 
