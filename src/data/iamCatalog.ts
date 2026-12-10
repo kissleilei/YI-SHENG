@@ -270,12 +270,33 @@ function normalizeRole(raw: unknown): UserRole {
   return ROLE_ALIAS[key] || (key as UserRole) || 'EMPLOYEE';
 }
 
-export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<Record<string, unknown>>).map((r) => ({
+/**
+ * 头像兜底（2026-12-10）：目录里若有人的 avatar 为空，
+ * <img src=""> 会渲染成浏览器破图图标。这里按姓名末两字生成 SVG 兜底，
+ * 保证任何来源的数据都不会出现破图。
+ */
+const AVATAR_PALETTE = [
+  ['#2563EB', '#4F46E5'],
+  ['#7C3AED', '#4F46E5'],
+  ['#0891B2', '#2563EB'],
+  ['#059669', '#0D9488'],
+  ['#EA580C', '#DB2777'],
+  ['#DC2626', '#7C3AED']
+];
+
+function fallbackAvatar(name: string, index: number): string {
+  const label = (name || '员工').slice(-2);
+  const [c1, c2] = AVATAR_PALETTE[index % AVATAR_PALETTE.length];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">${label}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<Record<string, unknown>>).map((r, idx) => ({
   id: String(r.id ?? ''),
   empNo: String(r.empNo ?? ''),
   name: String(r.name ?? ''),
   email: String(r.email ?? ''),
-  avatar: String(r.avatar ?? ''),
+  avatar: String(r.avatar ?? '').trim() || fallbackAvatar(String(r.name ?? ''), idx),
   jobTitle: String(r.jobTitle ?? ''),
   deptId: String(r.deptId ?? ''),
   deptPath: String(r.deptPath ?? ''),
