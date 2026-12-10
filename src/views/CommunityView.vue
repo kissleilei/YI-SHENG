@@ -66,7 +66,7 @@ const activeShareCard = ref<PraiseCard | null>(null);
 const unopenedPraiseCards = computed(() => {
   const uid = userStore.user?.id;
   const uname = userStore.user?.name;
-  return feedStore.praiseCards.filter(
+  return feedStore.visiblePraiseCards.filter(
     c => !c.isOpened && (c.recipient.id === uid || c.recipient.name === uname)
   );
 });
@@ -145,7 +145,7 @@ async function toggleDetailLike() {
   if (!activeCardDetail.value) return;
   const res = await feedStore.toggleLikePraise(activeCardDetail.value.id);
   // store 更新后同步到弹窗引用
-  const fresh = feedStore.praiseCards.find(c => c.id === activeCardDetail.value?.id);
+  const fresh = feedStore.visiblePraiseCards.find(c => c.id === activeCardDetail.value?.id);
   if (fresh) activeCardDetail.value = { ...fresh };
   // 不弹全局 toast（连点会堆叠）；按钮双态变化本身就是反馈
 }
@@ -285,7 +285,7 @@ const culturalStars = computed(() => {
     usr_006: 4
   };
   const extraFromCards = new Map<string, number>();
-  for (const card of feedStore.praiseCards) {
+  for (const card of feedStore.visiblePraiseCards) {
     if (card.createdAt === '刚刚') {
       extraFromCards.set(
         card.recipient.name,
@@ -819,7 +819,7 @@ async function handlePublishPost() {
           <!-- 夸夸卡瀑布流网格 -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <PraiseCardItem
-              v-for="card in feedStore.praiseCards"
+              v-for="card in feedStore.visiblePraiseCards"
               :key="card.id"
               :card="card"
               @share="handleOpenShare"

@@ -15,8 +15,9 @@ import {
 } from 'naive-ui';
 import { useFeedStore } from '@/stores/feed';
 import { useAdminOpsStore } from '@/stores/adminOps';
+import { useConfigStore } from '@/stores/config';
 import type { PostGovernanceStatus, TopicConfig } from '@/types/adminOps';
-import type { Post } from '@/types';
+import type { Post, PraiseCard } from '@/types';
 import {
   Search,
   Pin,
@@ -30,16 +31,20 @@ import {
   AlertTriangle,
   PanelRightOpen,
   UserSearch,
-  X
+  X,
+  HeartHandshake,
+  CheckCircle2,
+  EyeOff
 } from 'lucide-vue-next';
 
 const route = useRoute();
 const message = useMessage();
 const feedStore = useFeedStore();
 const adminOps = useAdminOpsStore();
+const configStore = useConfigStore();
 
-const activeTab = ref<'CONTENT' | 'TOPICS'>(
-  route.query.tab === 'topics' ? 'TOPICS' : 'CONTENT'
+const activeTab = ref<'CONTENT' | 'TOPICS' | 'PRAISE'>(
+  route.query.tab === 'topics' ? 'TOPICS' : route.query.tab === 'praise' ? 'PRAISE' : 'CONTENT'
 );
 
 // 筛选状态（支持 URL 参数实时钻取）
@@ -56,6 +61,7 @@ watch(
   ([nextQ, nextTab, nextTopic]) => {
     if (typeof nextQ === 'string') searchQuery.value = nextQ;
     if (nextTab === 'topics') activeTab.value = 'TOPICS';
+    else if (nextTab === 'praise') activeTab.value = 'PRAISE';
     else if (nextTab === 'content') activeTab.value = 'CONTENT';
     if (typeof nextTopic === 'string' && nextTopic) {
       filterTopic.value = nextTopic;
@@ -200,6 +206,86 @@ function handleToggleMetaFlag(
   message.success(`已${nextVal ? '设为' : '取消'}${label}`);
 }
 
+// ===== 夸夸墙审核通道（2026-12-10）=====
+type PraiseStatus = 'NORMAL' | 'PENDING' | 'HIDDEN' | 'DELETED';
+const praiseKeyword = ref('');
+const praiseStatusFilter = ref<'ALL' | PraiseStatus>('ALL');
+
+const praiseStatusOf = (c: { status?: string }): PraiseStatus =>
+  ((c.status as PraiseStatus) || 'NORMAL');
+
+const filteredPraiseCards = computed(() => {
+  const kw = praiseKeyword.value.trim().toLowerCase();
+  return feedStore.praiseCards.filter(c => {
+    if (praiseStatusFilter.value !== 'ALL' && praiseStatusOf(c) !== praiseStatusFilter.value) return false;
+    if (!kw) return true;
+    return (
+      c.sender.name.toLowerCase().includes(kw) ||
+      c.recipient.name.toLowerCase().includes(kw) ||
+      (c.message || '').toLowerCase().includes(kw) ||
+      c.valueTag.toLowerCase().includes(kw)
+    );
+  });
+});
+
+const praiseCounts = computed(() => {
+  const counts: Record<string, number> = { ALL: 0, PENDING: 0, NORMAL: 0, HIDDEN: 0, DELETED: 0 };
+  for (const c of feedStore.praiseCards) {
+    const st = praiseStatusOf(c);
+    counts.ALL += 1;
+    counts[st] = (counts[st] || 0) + 1;
+  }
+  return counts;
+});
+
+const PRAISE_STATUS_META: Record<PraiseStatus, { label: string; cls: string }> = {
+  NORMAL: { label: '已通过', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  PENDING: { label: '待审核', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  HIDDEN: { label: '已隐藏', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+  DELETED: { label: '已删除', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+};
+
+const moderateTarget = ref<PraiseCard | null>(null);
+const moderateNextStatus = ref<PraiseStatus>('NORMAL');
+const moderateReason = ref('');
+
+function requestModerate(card: PraiseCard, next: PraiseStatus) {
+  moderateTarget.value = card;
+  moderateNextStatus.value = next;
+  moderateReason.value = '';
+}
+
+async function confirmModeratePraise() {
+  const card = moderateTarget.value;
+  if (!card) return;
+  const isDelete = moderateNextStatus.value === 'DELETED';
+  if (isDelete && moderateReason.value.trim().length < 4) {
+    message.warning('删除请填写不少于 4 个字的原因，便于审计追溯');
+    return;
+  }
+  const note = moderateReason.value.trim() || (moderateNextStatus.value === 'NORMAL' ? '审核通过' : '内容治理');
+  try {
+    await feedStore.moderatePraiseCard(card.id, moderateNextStatus.value, note);
+    adminOps.recordAuditSnapshot({
+      action: `${PRAISE_STATUS_META[moderateNextStatus.value].label}夸夸卡`,
+      targetId: card.id,
+      targetLabel: `${card.sender.name} → ${card.recipient.name}`,
+      reason: note,
+      beforeSnapshot: {
+        status: praiseStatusOf(card),
+        message: card.message,
+        valueTag: card.valueTag,
+        pointGift: card.pointGift
+      },
+      afterSnapshot: { status: moderateNextStatus.value }
+    });
+    message.success(`已${PRAISE_STATUS_META[moderateNextStatus.value].label}该夸夸卡`);
+    moderateTarget.value = null;
+  } catch (e: any) {
+    message.error(e.message || '操作失败');
+  }
+}
+
 // ===== 整帖删除（2026-12-10：超管/内容治理岗可直接删帖）=====
 const postToDelete = ref<Post | null>(null);
 const postDeleteReason = ref('');
@@ -321,7 +407,7 @@ function confirmDeleteTopic() {
       <div>
         <h1 class="text-lg font-bold text-slate-900 tracking-tight">内容与话题管理</h1>
         <p class="text-xs text-slate-500 mt-0.5">
-          多维筛选内容池、侧滑抽屉全文研判与楼层评论治理，以及话题权重与同义词标签配置
+          多维筛选内容池、侧滑抽屉全文研判与楼层评论治理、话题权重与同义词标签配置，以及夸夸墙（文化感谢卡）内容审核
         </p>
       </div>
 
@@ -341,6 +427,19 @@ function confirmDeleteTopic() {
           :class="activeTab === 'TOPICS' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
           话题与同义词 ({{ adminOps.topics.length }})
+        </button>
+        <button
+          type="button"
+          @click="activeTab = 'PRAISE'"
+          class="px-3.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap"
+          :class="activeTab === 'PRAISE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+        >
+          夸夸墙审核 ({{ praiseCounts.PENDING }})
+          <span
+            v-if="praiseCounts.PENDING > 0"
+            class="ml-0.5 w-1.5 h-1.5 rounded-full bg-rose-500 inline-block"
+            title="有待审核的夸夸卡"
+          />
         </button>
       </div>
     </div>
@@ -585,7 +684,7 @@ function confirmDeleteTopic() {
     </template>
 
     <!-- Tab 2: 话题与标签体系 -->
-    <template v-else>
+    <template v-else-if="activeTab === 'TOPICS'">
       <div class="flex justify-end">
         <NButton size="small" type="primary" @click="openCreateTopicModal">
           <template #icon><Plus class="w-4 h-4" /></template>
@@ -636,6 +735,148 @@ function confirmDeleteTopic() {
         </div>
       </div>
     </template>
+
+    <!-- Tab 3: 夸夸墙审核与管理 -->
+    <template v-else-if="activeTab === 'PRAISE'">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 grid place-items-center">
+              <HeartHandshake class="w-4 h-4" />
+            </span>
+            <div>
+              <div class="text-sm font-bold text-slate-900">夸夸墙（文化感谢卡）</div>
+              <div class="text-[11px] text-slate-500">
+                社区动态与夸夸墙是两套内容，这里单独治理；隐藏后前台夸夸墙与首页感谢卡同时不再展示
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+            <span class="text-[11px] font-semibold text-slate-700">先审后发</span>
+            <NSwitch
+              :value="configStore.praiseReviewRequired"
+              size="small"
+              @update:value="(v: boolean) => {
+                configStore.setPraiseReviewRequired(v);
+                message.success(v ? '已开启先审后发：新卡进入待审队列' : '已关闭：发送后直接展示');
+              }"
+            />
+            <span class="text-[10px] text-slate-400">
+              {{ configStore.praiseReviewRequired ? '新卡需审核通过才展示' : '发送即展示' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <NInput
+            v-model:value="praiseKeyword"
+            size="small"
+            clearable
+            placeholder="检索发送人、接收人、内容或价值观标签..."
+            style="width: 280px;"
+          >
+            <template #prefix><Search class="w-3.5 h-3.5 text-slate-400" /></template>
+          </NInput>
+
+          <div class="inline-flex p-0.5 rounded-lg bg-slate-100 text-[11px]">
+            <button
+              v-for="opt in [
+                { key: 'ALL', label: '全部' },
+                { key: 'PENDING', label: '待审核' },
+                { key: 'NORMAL', label: '已通过' },
+                { key: 'HIDDEN', label: '已隐藏' },
+                { key: 'DELETED', label: '已删除' }
+              ]"
+              :key="opt.key"
+              type="button"
+              @click="praiseStatusFilter = opt.key as any"
+              class="px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              :class="praiseStatusFilter === opt.key ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
+            >
+              {{ opt.label }} ({{ praiseCounts[opt.key] || 0 }})
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="filteredPraiseCards.length === 0" class="bg-white rounded-xl border border-slate-200 py-14">
+        <NEmpty :description="praiseCounts.ALL === 0 ? '还没有任何夸夸卡' : '当前筛选条件下没有夸夸卡'" />
+      </div>
+
+      <div v-else class="space-y-2.5">
+        <div
+          v-for="card in filteredPraiseCards"
+          :key="card.id"
+          class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <span class="text-xs font-bold text-slate-900">{{ card.sender.name }}</span>
+              <span class="text-[10px] text-slate-400">{{ card.sender.department }}</span>
+              <span class="text-slate-300">→</span>
+              <span class="text-xs font-bold text-slate-900">{{ card.recipient.name }}</span>
+              <span class="text-[10px] text-slate-400">{{ card.recipient.department }}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                {{ card.valueTag }}
+              </span>
+              <span
+                class="text-[10px] px-1.5 py-0.5 rounded border font-semibold"
+                :class="PRAISE_STATUS_META[praiseStatusOf(card)].cls"
+              >
+                {{ PRAISE_STATUS_META[praiseStatusOf(card)].label }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 text-[10px] text-slate-400 tabular-nums">
+              <span>{{ card.pointGift }} 积分</span>
+              <span>·</span>
+              <span>{{ card.likesCount }} 赞</span>
+              <span>·</span>
+              <span>{{ card.createdAt }}</span>
+            </div>
+          </div>
+
+          <p class="text-xs text-slate-700 leading-relaxed line-clamp-3">{{ card.message }}</p>
+
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <NButton
+              v-if="praiseStatusOf(card) !== 'NORMAL'"
+              size="tiny"
+              type="primary"
+              secondary
+              @click="requestModerate(card, 'NORMAL')"
+            >
+              <template #icon><CheckCircle2 class="w-3.5 h-3.5" /></template>
+              {{ praiseStatusOf(card) === 'PENDING' ? '审核通过' : '恢复展示' }}
+            </NButton>
+            <NButton
+              v-if="praiseStatusOf(card) === 'NORMAL' || praiseStatusOf(card) === 'PENDING'"
+              size="tiny"
+              type="warning"
+              secondary
+              @click="requestModerate(card, 'HIDDEN')"
+            >
+              <template #icon><EyeOff class="w-3.5 h-3.5" /></template>
+              隐藏
+            </NButton>
+            <NButton
+              v-if="praiseStatusOf(card) !== 'DELETED'"
+              size="tiny"
+              type="error"
+              secondary
+              @click="requestModerate(card, 'DELETED')"
+            >
+              <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+              删除
+            </NButton>
+            <span v-else class="text-[10px] text-slate-400">
+              已删除{{ card.moderateNote ? `：${card.moderateNote}` : '' }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </template>
+
 
     <!-- 右侧 480px 内容全文详情 + 调控 + 评论树抽屉 -->
     <NDrawer v-model:show="isDetailDrawerOpen" :width="480" placement="right">
@@ -903,4 +1144,53 @@ function confirmDeleteTopic() {
       </div>
     </NModal>
   </div>
+
+    <!-- 夸夸卡审核/治理确认 -->
+    <NModal
+      :show="Boolean(moderateTarget)"
+      @update:show="v => { if (!v) moderateTarget = null; }"
+      preset="card"
+      :title="`确认${PRAISE_STATUS_META[moderateNextStatus].label}该夸夸卡`"
+      style="width: 460px; max-width: 95vw;"
+    >
+      <div v-if="moderateTarget" class="space-y-3.5 text-xs">
+        <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+          <div class="font-bold text-slate-900">
+            {{ moderateTarget.sender.name }} → {{ moderateTarget.recipient.name }}
+            <span class="text-[10px] font-normal text-slate-400">{{ moderateTarget.valueTag }} · {{ moderateTarget.pointGift }} 积分</span>
+          </div>
+          <div class="text-[11px] text-slate-600 line-clamp-3">{{ moderateTarget.message }}</div>
+        </div>
+        <p v-if="moderateNextStatus === 'DELETED'" class="text-rose-700 leading-relaxed">
+          删除后该卡从夸夸墙彻底移除，<strong>不可恢复</strong>；已赠送的积分不会回滚，操作会记入审计。
+        </p>
+        <p v-else-if="moderateNextStatus === 'HIDDEN'" class="leading-relaxed text-slate-700">
+          隐藏后前台不再展示，记录保留在后台，可随时恢复。
+        </p>
+        <p v-else class="leading-relaxed text-slate-700">
+          通过后该卡在夸夸墙公开展示（若原本被隐藏，恢复为正常展示）。
+        </p>
+        <div class="space-y-1">
+          <label class="font-semibold text-slate-800 block">
+            处理原因 <span v-if="moderateNextStatus === 'DELETED'" class="text-rose-600">*（必填）</span>
+            <span v-else class="text-slate-400 font-normal">（选填）</span>
+          </label>
+          <NInput
+            v-model:value="moderateReason"
+            size="small"
+            placeholder="如：内容合规通过 / 含敏感信息 / 测试数据"
+          />
+        </div>
+        <div class="flex justify-end gap-2">
+          <NButton size="small" @click="moderateTarget = null">取消</NButton>
+          <NButton
+            size="small"
+            :type="moderateNextStatus === 'DELETED' ? 'error' : moderateNextStatus === 'HIDDEN' ? 'warning' : 'primary'"
+            @click="confirmModeratePraise"
+          >
+            确认{{ PRAISE_STATUS_META[moderateNextStatus].label }}
+          </NButton>
+        </div>
+      </div>
+    </NModal>
 </template>

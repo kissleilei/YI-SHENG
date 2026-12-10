@@ -286,6 +286,10 @@ export interface PraiseCard {
   likesCount: number;
   isLiked?: boolean;
   isOpened?: boolean;
+  /** 审核状态（2026-12-10）：PENDING 待审核（后台开启先审后发时）/ NORMAL 正常展示 / HIDDEN 已隐藏-驳回 / DELETED 已删除。缺省视为 NORMAL */
+  status?: 'NORMAL' | 'PENDING' | 'HIDDEN' | 'DELETED';
+  moderatedAt?: string;
+  moderateNote?: string;
   createdAt: string;
 }
 

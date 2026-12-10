@@ -1038,6 +1038,8 @@ export const cultureApi = {
       likesCount: 0,
       isLiked: false,
       isOpened: false,
+      // 后台开启「夸夸卡先审后发」时，新卡进入待审队列，前台不展示
+      status: getStored<boolean>('yisheng_praise_review_v1', false) ? 'PENDING' : 'NORMAL',
       createdAt: '刚刚'
     };
 
@@ -1103,6 +1105,22 @@ export const cultureApi = {
       tasks: senderTasks,
       praiseSentCount: senderProfile.praiseSentCount
     };
+  },
+
+  /** 夸夸卡审核（2026-12-10）：隐藏/恢复/删除，写回本地存储 */
+  async moderatePraiseCard(
+    cardId: string,
+    status: 'NORMAL' | 'HIDDEN' | 'DELETED',
+    note = ''
+  ): Promise<PraiseCard[]> {
+    const praises = await this.getPraiseCards();
+    const card = praises.find(c => c.id === cardId);
+    if (!card) throw new Error('夸夸卡不存在或已被删除');
+    card.status = status;
+    card.moderatedAt = new Date().toISOString();
+    card.moderateNote = note;
+    setStored(SHARED_KEYS.PRAISES, praises);
+    return praises;
   },
 
   async likePraiseCard(cardId: string): Promise<{ isLiked: boolean; likesCount: number }> {

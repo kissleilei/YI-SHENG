@@ -12,6 +12,10 @@ import { useUserStore } from './user';
 export const useFeedStore = defineStore('feed', () => {
   const posts = ref<Post[]>([]);
   const praiseCards = ref<PraiseCard[]>([]);
+  /** 前台可见的夸夸卡：隐藏/删除的不展示（后台审核用全量 praiseCards） */
+  const visiblePraiseCards = computed(() =>
+    praiseCards.value.filter(c => (c.status || 'NORMAL') === 'NORMAL')
+  );
   const selectedChannel = ref('全部');
   const selectedTag = ref('');
   const searchQuery = ref('');
@@ -215,10 +219,22 @@ export const useFeedStore = defineStore('feed', () => {
     return res;
   }
 
+  /** 审核夸夸卡：隐藏 / 恢复 / 删除 */
+  async function moderatePraiseCard(
+    cardId: string,
+    status: 'NORMAL' | 'HIDDEN' | 'DELETED',
+    note = ''
+  ): Promise<PraiseCard[]> {
+    praiseCards.value = await cultureApi.moderatePraiseCard(cardId, status, note);
+    return praiseCards.value;
+  }
+
   return {
     posts,
     filteredPosts,
     praiseCards,
+    visiblePraiseCards,
+    moderatePraiseCard,
     selectedChannel,
     selectedTag,
     searchQuery,

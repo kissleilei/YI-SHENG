@@ -115,12 +115,12 @@ const leaderboardRank = computed(() => {
 
 // 本周同侪点赞与累计发放积分统计
 const weeklyPraisedPeopleCount = computed(() => {
-  const baseRecipients = new Set(feedStore.praiseCards.map(c => c.recipient.name)).size;
+  const baseRecipients = new Set(feedStore.visiblePraiseCards.map(c => c.recipient.name)).size;
   return 52 + baseRecipients;
 });
 
 const weeklyPraisePointsTotal = computed(() => {
-  const dynamicSum = feedStore.praiseCards.reduce((sum, c) => sum + (c.pointGift || 0), 0);
+  const dynamicSum = feedStore.visiblePraiseCards.reduce((sum, c) => sum + (c.pointGift || 0), 0);
   return 1255 + dynamicSum;
 });
 
@@ -128,7 +128,7 @@ const weeklyPraisePointsTotal = computed(() => {
 const tickerPaused = ref(false);
 
 const recognitionTickerItems = computed(() => {
-  const fromCards = feedStore.praiseCards.map(card => ({
+  const fromCards = feedStore.visiblePraiseCards.map(card => ({
     id: card.id,
     sender: card.sender.name,
     recipient: card.recipient.name,
@@ -787,7 +787,7 @@ function openNotice(id: string, url?: string) {
 
           <div class="divide-y divide-slate-100">
             <div
-              v-for="card in feedStore.praiseCards.slice(0, 3)"
+              v-for="card in feedStore.visiblePraiseCards.slice(0, 3)"
               :key="card.id"
               class="p-4 space-y-2 text-xs hover:bg-amber-50/30 transition-colors"
             >

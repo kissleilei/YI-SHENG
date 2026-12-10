@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import { useFeedStore } from '@/stores/feed';
 import { useGrowthStore } from '@/stores/growth';
 import { useMessage } from 'naive-ui';
+import { getStored } from '@/services/api';
 import type { PraiseCard } from '@/types';
 
 export function usePraise() {
@@ -51,7 +52,13 @@ export function usePraise() {
         cardTheme: payload.cardTheme
       });
 
-      message?.success(`已向「${payload.recipientName}」送出文化感谢卡，赠送 ${payload.pointGift} 积分！`);
+      // 开启「先审后发」时，明确告知发送者需审核通过才展示，避免以为没发出去
+      const needReview = getStored<boolean>('yisheng_praise_review_v1', false);
+      message?.success(
+        needReview
+          ? `已向「${payload.recipientName}」送出感谢卡（${payload.pointGift} 积分），内容待文化运营审核通过后展示`
+          : `已向「${payload.recipientName}」送出文化感谢卡，赠送 ${payload.pointGift} 积分！`
+      );
       isModalOpen.value = false;
       return true;
     } catch (err: any) {

@@ -12,6 +12,7 @@ import { useUserStore } from './user';
 const CONFIG_KEYS = {
   MODULE: 'yisheng_module_config_v1',
   NAV: 'yisheng_nav_config_v1',
+  PRAISE_REVIEW: 'yisheng_praise_review_v1',
   BANNERS: 'yisheng_banners_v1',
   AUDIT_LOGS: 'yisheng_audit_logs_v1'
 };
@@ -61,6 +62,15 @@ export const useConfigStore = defineStore('config', () => {
     moduleConfig.value[key] = !moduleConfig.value[key];
     setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
     addAuditLog('切换模块开关', `设置 ${key} 为 ${moduleConfig.value[key] ? '启用' : '隐藏'}`);
+  }
+
+  // 夸夸卡「先审后发」开关（2026-12-10）：开启后新卡进待审队列，前台不展示
+  const praiseReviewRequired = ref<boolean>(getStored<boolean>(CONFIG_KEYS.PRAISE_REVIEW, false));
+
+  function setPraiseReviewRequired(value: boolean) {
+    praiseReviewRequired.value = value;
+    setStored(CONFIG_KEYS.PRAISE_REVIEW, value);
+    addAuditLog('切换夸夸卡审核模式', value ? '先审后发（新卡进入待审队列）' : '发送即展示');
   }
 
   // 前台导航板块显隐（2026-12-10）：只控制菜单是否出现，不删数据
@@ -144,6 +154,8 @@ export const useConfigStore = defineStore('config', () => {
     navConfig,
     isNavEnabled,
     setNavEnabled,
+    praiseReviewRequired,
+    setPraiseReviewRequired,
     toggleBannerStatus,
     addBanner,
     updateBanner,
