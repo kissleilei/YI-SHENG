@@ -50,6 +50,19 @@ const TEST_LOGIN_EMPLOYEES = new Set([
   '1006739', // 雷婷
   '1004638'  // 罗德
 ]);
+
+/**
+ * 是否允许走「工号 + 独立密码」的内部测试登录（2026-12-10 扩展）：
+ * 原来只放行 4 个硬编码工号，导致导入的 31 人里其余 27 人无法登录，
+ * 报「请先完成企业安全口令初始化设置」。现在改为：只要输入的是组织目录里存在的工号即可。
+ * 仍然受 ENABLE_TEST_LOGIN 开关约束，正式环境关闭后此通道整体失效。
+ */
+function isTestLoginCandidate(identifier: string): boolean {
+  const value = identifier.trim();
+  if (TEST_LOGIN_EMPLOYEES.has(value)) return true;
+  const byEmpNo = findMember(value);
+  return Boolean(byEmpNo && byEmpNo.empNo === value);
+}
 // 测试员工独立密码库（scrypt+salt，不存明文；初始 123456）
 const TEST_PASSCODES_FILE = path.resolve(__dirname, 'src/data/testPasscodes.json');
 interface TestPasscodeRecord { salt: string; hash: string; changedAt: string | null; }
@@ -707,8 +720,8 @@ async function startServer() {
       const store = loadAdminAccounts();
       const target = store.accounts.find(a => a.id === admin.id);
       if (target) { target.lastLoginAt = new Date().toISOString(); saveAdminAccounts(store); }
-    } else if (ENABLE_TEST_LOGIN && TEST_LOGIN_EMPLOYEES.has(identifier)) {
-      // 内部测试：白名单员工用工号+独立密码登录（仅 ENABLE_TEST_LOGIN=true 生效）
+    } else if (ENABLE_TEST_LOGIN && isTestLoginCandidate(identifier)) {
+      // 内部测试：目录内员工用工号+独立密码登录（仅 ENABLE_TEST_LOGIN=true 生效）
       member = findMember(identifier);
       if (!member) {
         recordLoginFail(failKey); res.status(401).json({ error: '测试账号未同步到组织目录' });
