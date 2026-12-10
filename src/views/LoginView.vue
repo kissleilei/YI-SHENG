@@ -214,19 +214,26 @@ async function handleCredentialSubmit() {
 }
 
 function getRoleName(member: OrgMember): string {
-  return userStore.roles.find(r => r.key === member.primaryRole)?.name || member.primaryRole;
+  // 2026-12-10：先查 IAM 角色模板（含部门总监/经理/主管等职级角色），再回落固定列表
+  return (
+    iamStore.roleDefs.find(r => r.key === member.primaryRole)?.bTitle ||
+    userStore.roles.find(r => r.key === member.primaryRole)?.name ||
+    '员工'
+  );
 }
 
 function getRoleScopeTag(member: OrgMember): string {
   switch (member.primaryRole) {
     case 'SUPER_ADMIN':
       return '全量后台 + IAM';
-    case 'CULTURE_ADMIN':
-      return '审核/Banner/活动/设置';
-    case 'HR_OPERATOR':
-      return '活动/商城/荣誉/审计';
-    case 'DEPT_LEADER':
-      return '部门文化协作';
+    case 'DEPT_DIRECTOR':
+      return '全站数据 + 审计';
+    case 'DEPT_MANAGER':
+      return '本部门 + 审核';
+    case 'DEPT_SUPERVISOR':
+      return '本部门 + 发内容';
+    case 'EMPLOYEE':
+      return '前台 + 投稿';
     default:
       return member.employmentType === 'INTERN' ? '仅工作台 (受限)' : '仅员工工作台';
   }

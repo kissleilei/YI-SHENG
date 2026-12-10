@@ -26,20 +26,22 @@ const userStore = useUserStore();
 const accounts = ref<AdminAccount[]>([]);
 const loading = ref(false);
 const showCreate = ref(false);
-const newAccount = ref({ username: '', password: '', displayName: '', role: 'CULTURE_ADMIN', employeeNo: '' });
-// 2026-12-09：选项与后端 opsGuard 白名单严格对齐（原 ADMIN 不在白名单，建出来一保存就 403）
+const newAccount = ref({ username: '', password: '', displayName: '', role: 'EMPLOYEE', employeeNo: '' });
+// 2026-12-10：与后台职级体系对齐（总监/经理/主管/员工），选项必须是后端认得的角色
 const roleOptions = [
   { label: '超级管理员（全权）', value: 'SUPER_ADMIN' },
-  { label: '文化内容管理员', value: 'CULTURE_ADMIN' },
-  { label: '活动与福利运营', value: 'HR_OPERATOR' },
-  { label: '只读审计', value: 'AUDITOR' }
+  { label: '部门总监', value: 'DEPT_DIRECTOR' },
+  { label: '经理 / 副经理', value: 'DEPT_MANAGER' },
+  { label: '主管 / 副主管', value: 'DEPT_SUPERVISOR' },
+  { label: '员工（可投稿）', value: 'EMPLOYEE' }
 ];
 const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: '超级管理员',
-  CULTURE_ADMIN: '文化内容管理员',
-  HR_OPERATOR: '活动与福利运营',
-  AUDITOR: '只读审计',
-  ADMIN: '管理员（旧值·已废弃）'
+  DEPT_DIRECTOR: '部门总监',
+  DEPT_MANAGER: '经理 / 副经理',
+  DEPT_SUPERVISOR: '主管 / 副主管',
+  EMPLOYEE: '员工',
+  AUDITOR: '只读审计（旧）'
 };
 const roleLabel = (role: string) => ROLE_LABEL[role] || role;
 

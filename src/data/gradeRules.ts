@@ -68,15 +68,6 @@ export const GRADE_ROLES: AdminRoleDef[] = [
       'activity:publish'
     ]
   },
-  {
-    key: 'STAFF_SPECIALIST',
-    name: '管理师/专员',
-    bTitle: '管理师 / 专员',
-    desc: '专业执行岗：可投稿文化内容（故事、动态、价值观案例），数据仅本人；无审核、无活动发布权。',
-    builtin: true,
-    dataScope: 'SELF_ONLY',
-    permissionCodes: ['portal:access', 'admin:console:enter', 'content:publish']
-  }
 ];
 
 /** 职级关键词 → 角色（从上到下命中即停，顺序不能乱） */
@@ -84,7 +75,8 @@ const GRADE_MATCHERS: Array<{ test: (jobTitle: string) => boolean; roleKey: stri
   { test: t => t.includes('总监'), roleKey: 'DEPT_DIRECTOR' },
   { test: t => t.includes('经理'), roleKey: 'DEPT_MANAGER' },
   { test: t => t.includes('主管'), roleKey: 'DEPT_SUPERVISOR' },
-  { test: t => /管理师|专员|工程师|HRBP|助理/.test(t), roleKey: 'STAFF_SPECIALIST' }
+  // 2026-12-10：管理师/专员 与 无职位员工 合并为同一级（都可投稿），不再单列
+  { test: t => /管理师|专员|工程师|HRBP|助理/.test(t), roleKey: 'EMPLOYEE' }
 ];
 
 /** 岗位名称 → 职级角色 key；null 表示按普通员工处理 */
@@ -137,6 +129,16 @@ export const GRADE_RULE_TABLE: Array<{
           ? '能发内容与部门活动，不能裁决'
           : '只能投稿内容'
 }));
+
+// 员工级是内置基础角色，单独补一行到规则表
+GRADE_RULE_TABLE.push({
+  grade: '员工（含管理师/专员）',
+  match: '含「管理师 / 专员 / HRBP / 助理」或岗位为空',
+  role: '员工',
+  permissionCount: 3,
+  scope: '仅本人',
+  highlight: '可投稿文化内容，无审核、无活动发布权'
+});
 
 export const PERMISSION_LABEL_MAP: Partial<Record<PermissionCode, string>> = {
   'portal:access': '前台访问',

@@ -98,7 +98,8 @@ const router = createRouter({
         title: '翼声控制台 (运营后台)',
         layout: 'admin',
         requiresAuth: true,
-        requiresRole: ['HR_OPERATOR', 'CULTURE_ADMIN', 'SUPER_ADMIN']
+        // 仅作"需要后台权限"标记，实际拦截按 admin:console:enter 权限码判定
+        requiresRole: ['SUPER_ADMIN', 'DEPT_DIRECTOR', 'DEPT_MANAGER', 'DEPT_SUPERVISOR', 'EMPLOYEE']
       }
     },
     {

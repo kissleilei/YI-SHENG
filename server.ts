@@ -394,7 +394,8 @@ function constantTimeEquals(a: string, b: string): boolean {
 // 权限配置从浏览器 localStorage 迁到服务端：登录时用授权表签发角色，
 // 否则「给人设了超管，他登录后能看页面但写接口 403」——token 里还是目录旧角色。
 const IAM_STORE_FILE = path.resolve(__dirname, 'src/data/iamPermissionStore.json');
-const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'CULTURE_ADMIN', 'HR_OPERATOR', 'AUDITOR'];
+// 2026-12-10 角色精简：后台入口不再按固定角色名，改为按「是否有 admin:console:enter」动态判定
+const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'AUDITOR'];
 
 interface IamRoleDef {
   key: string;
@@ -819,10 +820,10 @@ async function startServer() {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : username;
-    const role = typeof req.body?.role === 'string' && req.body.role ? req.body.role : 'CULTURE_ADMIN';
-    // 角色白名单必须与 opsGuard 的 allowed 列表一致，否则建出来的账号能登录但一保存就 403
-    if (!['SUPER_ADMIN', 'CULTURE_ADMIN', 'HR_OPERATOR', 'AUDITOR'].includes(role)) {
-      res.status(400).json({ error: '角色必须是 SUPER_ADMIN / CULTURE_ADMIN / HR_OPERATOR / AUDITOR 之一' }); return;
+    const role = typeof req.body?.role === 'string' && req.body.role ? req.body.role : 'EMPLOYEE';
+    // 白名单与前端职级体系一致（超管 / 总监 / 经理 / 主管 / 员工 / 只读审计）
+    if (!['SUPER_ADMIN', 'DEPT_DIRECTOR', 'DEPT_MANAGER', 'DEPT_SUPERVISOR', 'EMPLOYEE', 'AUDITOR'].includes(role)) {
+      res.status(400).json({ error: '角色必须是 SUPER_ADMIN / DEPT_DIRECTOR / DEPT_MANAGER / DEPT_SUPERVISOR / EMPLOYEE / AUDITOR 之一' }); return;
     }
     const employeeNo = typeof req.body?.employeeNo === 'string' ? req.body.employeeNo.trim() : '';
     if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username)) {

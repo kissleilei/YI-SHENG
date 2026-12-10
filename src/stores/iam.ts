@@ -38,7 +38,7 @@ import { GRADE_ROLES, GRADE_SCOPE_KEYWORD, gradeRoleKeyOf } from '@/data/gradeRu
 const ROLE_DEFS_KEY = 'yisheng_iam_role_defs_v2';
 const MEMBER_GRANTS_KEY = 'yisheng_iam_member_grants_v2';
 
-/** 内置角色元信息（对齐飞书「管理员角色」命名，便于业务方理解） */
+/** 内置角色元信息：只剩「系统管理员」和「员工」两个基础身份，中间三级由职级规则提供 */
 const BUILTIN_ROLE_META: Array<{
   key: string;
   name: string;
@@ -50,47 +50,31 @@ const BUILTIN_ROLE_META: Array<{
     key: 'SUPER_ADMIN',
     name: '超级管理员',
     bTitle: '超级管理员',
-    desc: '全域按钮操作权、组织架构与策略控制权、明文审计权；仅限应急使用，日常不常驻。',
+    desc: '系统应急账号：全域按钮、组织与策略控制、明文审计。仅 IT 负责人持有，日常不常驻。',
     dataScope: 'ALL_ORG'
-  },
-  {
-    key: 'CULTURE_ADMIN',
-    name: '内容审核员 / 文化主编',
-    bTitle: '文化内容管理员',
-    desc: '先审后发、举报池处置、话题频道与首页资源位运营，不含成员权限变更。',
-    dataScope: 'ALL_ORG'
-  },
-  {
-    key: 'HR_OPERATOR',
-    name: '社区运营 / 福利专员',
-    bTitle: '活动与福利运营',
-    desc: '官方活动、积分商城库存核销、定向消息触达与荣誉授勋。',
-    dataScope: 'ALL_ORG'
-  },
-  {
-    key: 'DEPT_LEADER',
-    name: '数据分析师 / 部门主管',
-    bTitle: '部门主管',
-    desc: '仅可查阅本部门活跃度看板、发起部门活动，敏感字段默认脱敏。',
-    dataScope: 'DEPT_SCOPED'
   },
   {
     key: 'EMPLOYEE',
-    name: '普通社区成员',
-    bTitle: '普通员工',
-    desc: '仅员工社区前台访问权，后台全路由受 RBAC + ABAC 零信任拦截。',
+    name: '员工',
+    bTitle: '员工',
+    desc: '全员基础身份：可访问文化前台、进后台投稿内容（故事/动态/价值观案例）；无审核、无活动发布权。',
     dataScope: 'SELF_ONLY'
   }
 ];
 
 function defaultRoleDefs(): AdminRoleDef[] {
-  return BUILTIN_ROLE_META.map(meta => ({
+  const base = BUILTIN_ROLE_META.map(meta => ({
     ...meta,
     builtin: true,
     permissionCodes: [
       ...((RBAC_ROLE_PERMISSIONS as Record<string, PermissionCode[]>)[meta.key] || [])
     ]
   }));
+  // 职级角色（总监/经理/主管）来自 gradeRules，顺序插在超管与员工之间
+  const grades = GRADE_ROLES.map(r => ({ ...r, permissionCodes: [...r.permissionCodes] }));
+  const superAdmin = base.filter(r => r.key === 'SUPER_ADMIN');
+  const employee = base.filter(r => r.key === 'EMPLOYEE');
+  return [...superAdmin, ...grades, ...employee];
 }
 
 /** 全部权限码（超级管理员是全权角色，始终拥有这一份清单，含未来新增的权限点） */
@@ -110,9 +94,16 @@ function scopeOfRole(roleKey: string): DataScope {
   return found?.dataScope || 'SELF_ONLY';
 }
 
-/** 历史数据里的非标准角色键做一次规范化（钉钉侧 'ADMIN' → CULTURE_ADMIN） */
+/** 历史数据里的非标准/已废弃角色键做一次规范化（2026-12-10 角色精简后统一落回员工级） */
 function normalizeRoleKeys(keys: string[]): string[] {
-  const alias: Record<string, string> = { ADMIN: 'CULTURE_ADMIN', ADMINISTRATOR: 'SUPER_ADMIN' };
+  const alias: Record<string, string> = {
+    ADMIN: 'EMPLOYEE',
+    ADMINISTRATOR: 'SUPER_ADMIN',
+    CULTURE_ADMIN: 'EMPLOYEE',
+    HR_OPERATOR: 'EMPLOYEE',
+    DEPT_LEADER: 'EMPLOYEE',
+    STAFF_SPECIALIST: 'EMPLOYEE'
+  };
   return [...new Set([...keys.map(k => alias[k] || k), 'EMPLOYEE'])];
 }
 

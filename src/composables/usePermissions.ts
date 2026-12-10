@@ -25,11 +25,11 @@ export function usePermissions() {
   const isHrOperator = computed(() => userStore.isHrOperator);
   const isDeptLeader = computed(() => userStore.isDeptLeader);
 
-  // 操作级权限
-  const canAuditFeed = computed(() => isCultureAdmin.value || isSuperAdmin.value);
-  const canPublishActivity = computed(() => isHrOperator.value || isCultureAdmin.value || isSuperAdmin.value);
-  const canManageBanners = computed(() => isCultureAdmin.value || isSuperAdmin.value);
-  const canViewDeptStats = computed(() => isDeptLeader.value || isSuperAdmin.value);
+  // 操作级权限（2026-12-10：直接按权限码判定，与后台角色模板保持一致）
+  const canAuditFeed = computed(() => userStore.can('community:moderate'));
+  const canPublishActivity = computed(() => userStore.can('activity:publish'));
+  const canManageBanners = computed(() => userStore.can('banner:manage'));
+  const canViewDeptStats = computed(() => userStore.can('admin:console:enter'));
 
   return {
     currentRole,

@@ -99,15 +99,11 @@ export const useUserStore = defineStore('user', () => {
 
   // 权限计算
   const isSuperAdmin = computed(() => currentRole.value === 'SUPER_ADMIN');
-  const isCultureAdmin = computed(
-    () => currentRole.value === 'CULTURE_ADMIN' || isSuperAdmin.value
-  );
-  const isHrOperator = computed(
-    () => currentRole.value === 'HR_OPERATOR' || isSuperAdmin.value
-  );
-  const isDeptLeader = computed(
-    () => currentRole.value === 'DEPT_LEADER' || isSuperAdmin.value
-  );
+  // 2026-12-10：角色精简后不再有「文化内容管理员/福利运营/部门主管」三档，
+  // 这几个判断统一改为按权限码推，避免前台按钮因角色名不存在而整体消失。
+  const isCultureAdmin = computed(() => isSuperAdmin.value || can('community:moderate'));
+  const isHrOperator = computed(() => isSuperAdmin.value || can('activity:publish'));
+  const isDeptLeader = computed(() => isSuperAdmin.value || can('admin:console:enter'));
 
   // 构造当前用户与会话的统一权限主体
   // 2026-12-09：角色以「成员授权」为准（后台可给人加自定义角色/直接授权），

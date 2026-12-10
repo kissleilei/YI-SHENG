@@ -170,9 +170,9 @@ function isMemberGranted(memberId: string): boolean {
 /** 列表徽章文案：用两字短标，避免窄列里被截断 */
 const ROLE_SHORT_TAG: Record<string, string> = {
   SUPER_ADMIN: '超管',
-  CULTURE_ADMIN: '内容',
-  HR_OPERATOR: '福利',
-  DEPT_LEADER: '主管',
+  DEPT_DIRECTOR: '总监',
+  DEPT_MANAGER: '经理',
+  DEPT_SUPERVISOR: '主管',
   EMPLOYEE: '员工'
 };
 
@@ -438,7 +438,7 @@ async function confirmApplyGradeRules() {
 }
 
 // ==================== ② 角色模板 ====================
-const roleEditKey = ref<string>('CULTURE_ADMIN');
+const roleEditKey = ref<string>('DEPT_MANAGER');
 const editingRole = computed(() => roleDef(roleEditKey.value));
 
 const isCreateRoleOpen = ref(false);
@@ -542,7 +542,7 @@ function handleDeleteRole(roleKey: string) {
   });
   iamStore.deleteRole(roleKey);
   schedulePush(0);
-  if (roleEditKey.value === roleKey) roleEditKey.value = 'CULTURE_ADMIN';
+  if (roleEditKey.value === roleKey) roleEditKey.value = 'DEPT_MANAGER';
   message.success(`角色「${role.bTitle}」已删除，相关成员的授权已同步摘除`);
 }
 
@@ -1346,7 +1346,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
               <div class="text-[10px] text-slate-500 leading-relaxed">
                 {{
                   s.value === 'ALL_ORG'
-                    ? '可读写全公司后台数据，对应 SUPER_ADMIN / CULTURE_ADMIN / HR_OPERATOR'
+                    ? '可读写全公司后台数据，对应部门总监及以上'
                     : s.value === 'ALL_ORG_READONLY'
                       ? '全公司数据仅可查阅导出，不能改动，适合内控与审计岗'
                       : s.value === 'DEPT_SCOPED'
@@ -1485,8 +1485,9 @@ function openDiffModal(item: EnhancedAuditDiff) {
               :options="[
                 { label: '全部管理员角色', value: 'ALL' },
                 { label: '超级管理员', value: 'SUPER_ADMIN' },
-                { label: '文化内容管理员', value: 'CULTURE_ADMIN' },
-                { label: '活动与福利运营', value: 'HR_OPERATOR' }
+                { label: '部门总监', value: 'DEPT_DIRECTOR' },
+                { label: '经理 / 副经理', value: 'DEPT_MANAGER' },
+                { label: '主管 / 副主管', value: 'DEPT_SUPERVISOR' }
               ]"
               @update:value="auditPage = 1"
             />

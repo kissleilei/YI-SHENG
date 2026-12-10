@@ -257,10 +257,12 @@ const MOCK_ORG_MEMBERS: OrgMember[] = [
  * 之后可在后台「成员权限分配」里按人微调。
  */
 const ROLE_ALIAS: Record<string, UserRole> = {
-  ADMIN: 'CULTURE_ADMIN',
+  // 钉钉侧 ADMIN 只是"管理员标记"，平台不认这一档，统一落到员工级，
+  // 由职级规则按岗位名称重新判定（避免又出现"标了 ADMIN 却零权限"）。
+  ADMIN: 'EMPLOYEE',
   ADMINISTRATOR: 'SUPER_ADMIN',
-  MANAGER: 'DEPT_LEADER',
-  LEADER: 'DEPT_LEADER'
+  MANAGER: 'EMPLOYEE',
+  LEADER: 'EMPLOYEE'
 };
 
 function normalizeRole(raw: unknown): UserRole {
@@ -330,53 +332,11 @@ export const PERMISSION_MODULE_ORDER = [
   '安全审计'
 ];
 
-export const RBAC_ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
-  EMPLOYEE: ['portal:access'],
-  DEPT_LEADER: ['portal:access', 'activity:publish', 'content:publish'],
-  HR_OPERATOR: [
-    'portal:access',
-    'admin:console:enter',
-    'activity:publish',
-    'message:broadcast',
-    'mall:inventory',
-    'mall:verify',
-    'point:grant',
-    'honor:grant',
-    'audit:read'
-  ],
-  CULTURE_ADMIN: [
-    'portal:access',
-    'admin:console:enter',
-    'community:moderate',
-    'report:handle',
-    'content:publish',
-    'topic:manage',
-    'banner:manage',
-    'activity:publish',
-    'honor:grant',
-    'system:config',
-    'audit:read'
-  ],
-  SUPER_ADMIN: [
-    'portal:access',
-    'admin:console:enter',
-    'community:moderate',
-    'report:handle',
-    'content:publish',
-    'topic:manage',
-    'banner:manage',
-    'activity:publish',
-    'message:broadcast',
-    'mall:inventory',
-    'mall:verify',
-    'point:grant',
-    'honor:grant',
-    'user:risk:read',
-    'iam:org:manage',
-    'iam:policy:manage',
-    'system:config',
-    'audit:read'
-  ]
+export const RBAC_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
+  // 2026-12-10 精简：角色只保留「系统管理员 + 员工」两个基础身份，
+  // 中间的部门总监/经理/主管由 src/data/gradeRules.ts 的职级规则提供。
+  EMPLOYEE: ['portal:access', 'admin:console:enter', 'content:publish'],
+  SUPER_ADMIN: PERMISSION_DEFINITIONS.map(p => p.code)
 };
 
 export const INITIAL_ABAC_POLICIES: AbacPolicyRule[] = [
