@@ -64,7 +64,7 @@ const activeSection = computed(() => (route.params.section as string) || 'overvi
 const sectionPermissionMap: Record<string, PermissionCode> = {
   overview: 'admin:console:enter',
   content: 'community:moderate',
-  culture: 'system:config',
+  culture: 'content:publish',
   tasks: 'activity:publish',
   accounts: 'iam:org:manage',
   moderation: 'community:moderate',

@@ -13,6 +13,7 @@ import { useUserStore } from '@/stores/user';
 import { useIamStore } from '@/stores/iam';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import AdminAccountPanel from '@/components/admin/AdminAccountPanel.vue';
+import { GRADE_RULE_TABLE, GRADE_SCOPE_KEYWORD } from '@/data/gradeRules';
 import type { EnhancedAuditDiff } from '@/types/adminOps';
 import type {
   DataScope,
@@ -391,6 +392,50 @@ function resetDraft() {
 // ---- 权限点反查：谁拥有这个权限 ----
 const lookupCode = ref<PermissionCode>('iam:org:manage');
 const lookupResult = computed(() => iamStore.membersWithPermission(lookupCode.value));
+
+// ==================== 职级自动匹配 ====================
+const isGradeConfirmOpen = ref(false);
+const gradePreview = computed(() => iamStore.previewGradeRules());
+const gradePreviewSummary = computed(() => {
+  const map: Record<string, string[]> = {};
+  for (const item of gradePreview.value) {
+    (map[item.roleTitle] ||= []).push(item.member.name);
+  }
+  return map;
+});
+
+function requestApplyGradeRules() {
+  if (gradePreview.value.length === 0) {
+    message.warning(`「${GRADE_SCOPE_KEYWORD}」范围内没有可识别的职级（岗位名称为空的人按普通员工处理）`);
+    return;
+  }
+  const decision = userStore.evaluatePermission('iam:org:manage');
+  if (!decision.allowed) {
+    message.error(decision.reason);
+    return;
+  }
+  isGradeConfirmOpen.value = true;
+}
+
+async function confirmApplyGradeRules() {
+  const before = gradePreview.value.map(i => ({
+    id: i.member.id,
+    name: i.member.name,
+    jobTitle: i.member.jobTitle,
+    roleTitle: i.roleTitle
+  }));
+  const result = iamStore.applyGradeRules();
+  adminOps.recordAuditSnapshot({
+    action: '按职级规则批量匹配后台权限',
+    targetId: `grade-rule:${GRADE_SCOPE_KEYWORD}`,
+    targetLabel: `${GRADE_SCOPE_KEYWORD} · ${result.changed} 人`,
+    reason: '职级权限规则批量应用',
+    beforeSnapshot: null,
+    afterSnapshot: { summary: result.summary, members: before }
+  });
+  isGradeConfirmOpen.value = false;
+  await syncPermissionsToServer(`职级规则已匹配 ${result.changed} 人`);
+}
 
 // ==================== ② 角色模板 ====================
 const roleEditKey = ref<string>('CULTURE_ADMIN');
@@ -996,6 +1041,57 @@ function openDiffModal(item: EnhancedAuditDiff) {
           </NButton>
         </div>
 
+        <!-- 职级 → 权限规则 -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Layers3 class="w-4 h-4 text-blue-600" />
+                <span>职级 → 权限规则</span>
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                按岗位名称自动判定职级并套用权限包，只作用于「{{ GRADE_SCOPE_KEYWORD }}」范围内的人；改规则改一处即可
+              </p>
+            </div>
+            <NButton size="small" type="primary" secondary @click="requestApplyGradeRules">
+              <template #icon><UserCog class="w-3.5 h-3.5" /></template>
+              按职级一键匹配（{{ gradePreview.length }} 人）
+            </NButton>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500 font-medium">
+                  <th class="py-2 px-3">职级</th>
+                  <th class="py-2 px-3">识别规则</th>
+                  <th class="py-2 px-3 text-center">权限点</th>
+                  <th class="py-2 px-3">数据范围</th>
+                  <th class="py-2 px-3">关键能力 / 边界</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="r in GRADE_RULE_TABLE" :key="r.grade" class="hover:bg-slate-50/70">
+                  <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.grade }}</td>
+                  <td class="py-2.5 px-3 text-slate-600">{{ r.match }}</td>
+                  <td class="py-2.5 px-3 text-center tabular-nums text-slate-700">{{ r.permissionCount }}</td>
+                  <td class="py-2.5 px-3">
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ r.scope }}</span>
+                  </td>
+                  <td class="py-2.5 px-3 text-slate-500">{{ r.highlight }}</td>
+                </tr>
+                <tr class="bg-slate-50/60">
+                  <td class="py-2.5 px-3 font-semibold text-slate-500">普通员工</td>
+                  <td class="py-2.5 px-3 text-slate-400">岗位名称为空 / 无匹配</td>
+                  <td class="py-2.5 px-3 text-center tabular-nums text-slate-500">1</td>
+                  <td class="py-2.5 px-3"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">仅本人</span></td>
+                  <td class="py-2.5 px-3 text-slate-400">只能访问员工文化前台</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- 角色卡片 -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <button
@@ -1525,6 +1621,29 @@ function openDiffModal(item: EnhancedAuditDiff) {
         <div class="pt-2 border-t border-slate-100 flex justify-end gap-2.5">
           <NButton size="small" @click="isCreateRoleOpen = false">取消</NButton>
           <NButton size="small" type="primary" @click="confirmCreateRole">创建并配置权限</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 弹窗：职级规则匹配预览 -->
+    <NModal v-model:show="isGradeConfirmOpen" preset="card" title="按职级匹配权限 · 预览" style="width: 620px; max-width: 95vw;">
+      <div class="space-y-3 text-xs">
+        <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
+          将对「{{ GRADE_SCOPE_KEYWORD }}」范围内 <strong>{{ gradePreview.length }}</strong> 人按岗位名称套用职级权限包。
+          手工额外加的角色会保留，单独授予/禁止的权限点不受影响。
+        </div>
+        <div class="max-h-[320px] overflow-y-auto divide-y divide-slate-100">
+          <div v-for="(names, roleTitle) in gradePreviewSummary" :key="roleTitle" class="py-2.5">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-[11px] font-bold text-slate-900">{{ roleTitle }}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 tabular-nums">{{ names.length }} 人</span>
+            </div>
+            <div class="text-[11px] text-slate-600 leading-relaxed">{{ names.join('、') }}</div>
+          </div>
+        </div>
+        <div class="pt-2 border-t border-slate-100 flex justify-end gap-2.5">
+          <NButton size="small" @click="isGradeConfirmOpen = false">取消</NButton>
+          <NButton size="small" type="primary" @click="confirmApplyGradeRules">确认应用并留痕</NButton>
         </div>
       </div>
     </NModal>

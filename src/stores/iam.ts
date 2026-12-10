@@ -33,6 +33,7 @@ import {
   RBAC_ROLE_PERMISSIONS
 } from '@/data/iamCatalog';
 import { evaluateAccess, getSubtreeDeptIds } from '@/utils/iam';
+import { GRADE_ROLES, GRADE_SCOPE_KEYWORD, gradeRoleKeyOf } from '@/data/gradeRules';
 
 const ROLE_DEFS_KEY = 'yisheng_iam_role_defs_v2';
 const MEMBER_GRANTS_KEY = 'yisheng_iam_member_grants_v2';
@@ -225,12 +226,20 @@ export const useIamStore = defineStore('iam', () => {
     directoryBaseline.set(m.id, { roleKeys: [...base.roleKeys], dataScope: base.dataScope });
   }
 
-  /** 角色卡片统计用：每个角色被分配给了多少成员 */
+  /**
+   * 角色卡片统计用：每个角色被分配给了多少成员。
+   * EMPLOYEE 是人人兜底的角色，只统计「仅有员工角色」的人，
+   * 否则会显示成全部人数（58 人在用），误导判断。
+   */
   const roleUsage = computed<Record<string, number>>(() => {
     const counts: Record<string, number> = {};
     for (const role of roleDefs.value) counts[role.key] = 0;
     for (const grant of Object.values(memberGrants.value)) {
-      for (const key of grant.roleKeys) counts[key] = (counts[key] || 0) + 1;
+      const others = grant.roleKeys.filter(k => k !== 'EMPLOYEE');
+      if (others.length === 0 && grant.roleKeys.includes('EMPLOYEE')) {
+        counts.EMPLOYEE = (counts.EMPLOYEE || 0) + 1;
+      }
+      for (const key of others) counts[key] = (counts[key] || 0) + 1;
     }
     return counts;
   });
@@ -359,6 +368,65 @@ export const useIamStore = defineStore('iam', () => {
               : `角色继承：${entry.roles.join(' / ')}`
         });
       }
+    }
+    return result;
+  }
+
+  // ================== ⑤ 按职级批量匹配权限 ==================
+  /**
+   * 按「岗位名称 → 职级角色」规则批量给指定范围内的人分配权限。
+   * 只覆盖职级角色，保留手工加的额外角色；extra/denied 不动。
+   */
+  function applyGradeRules(): { changed: number; summary: Record<string, number> } {
+    // 确保规则角色在模板里存在（离线/首次场景）
+    for (const rule of GRADE_ROLES) {
+      if (!roleDefs.value.some(r => r.key === rule.key)) {
+        roleDefs.value.push({ ...rule, permissionCodes: [...rule.permissionCodes] });
+      }
+    }
+
+    const summary: Record<string, number> = {};
+    let changed = 0;
+    const now = new Date().toISOString();
+
+    for (const m of members.value) {
+      if (!(m.deptPath || '').includes(GRADE_SCOPE_KEYWORD)) continue;
+      const roleKey = gradeRoleKeyOf(m.jobTitle);
+      if (!roleKey) continue;
+      const def = GRADE_ROLES.find(r => r.key === roleKey);
+      if (!def) continue;
+
+      const current = grantOf(m.id);
+      const keptManual = current.roleKeys.filter(
+        k => k !== 'EMPLOYEE' && !GRADE_ROLES.some(g => g.key === k)
+      );
+      const nextRoleKeys = [...new Set(['EMPLOYEE', ...keptManual, roleKey])];
+
+      memberGrants.value[m.id] = {
+        ...current,
+        roleKeys: nextRoleKeys,
+        dataScope: def.dataScope,
+        updatedAt: now,
+        reason: `按职级规则匹配（${def.bTitle}）`
+      };
+      changed++;
+      summary[def.bTitle] = (summary[def.bTitle] || 0) + 1;
+    }
+
+    saveRoleDefs();
+    saveMemberGrants();
+    return { changed, summary };
+  }
+
+  /** 只预览不写入：看看按规则会命中谁 */
+  function previewGradeRules(): Array<{ member: OrgMember; roleTitle: string }> {
+    const result: Array<{ member: OrgMember; roleTitle: string }> = [];
+    for (const m of members.value) {
+      if (!(m.deptPath || '').includes(GRADE_SCOPE_KEYWORD)) continue;
+      const roleKey = gradeRoleKeyOf(m.jobTitle);
+      if (!roleKey) continue;
+      const def = GRADE_ROLES.find(r => r.key === roleKey);
+      if (def) result.push({ member: m, roleTitle: def.bTitle });
     }
     return result;
   }
@@ -627,6 +695,8 @@ export const useIamStore = defineStore('iam', () => {
     membersWithPermission,
     pullFromServer,
     pushToServer,
+    applyGradeRules,
+    previewGradeRules,
     toggleRolePermission,
     createCustomRole,
     updateRoleMeta,

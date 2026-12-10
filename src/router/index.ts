@@ -132,14 +132,9 @@ router.beforeEach(async (to) => {
     // 否则刷新页面/直达后台时，前端还没拿到授权，会把被授权的人误判成无权限并踢回工作台。
     const iamStore = useIamStore();
     await iamStore.pullFromServer(userStore.accessToken || '').catch(() => false);
-    const grant = userStore.user?.id ? iamStore.memberGrants[userStore.user.id] : undefined;
-    const activeRoles = grant?.roleKeys?.length
-      ? grant.roleKeys
-      : userStore.user?.roles?.length
-        ? userStore.user.roles
-        : [userStore.currentRole];
-    const hasRole = activeRoles.some(r => requiredRoles.includes(r));
-    if (!hasRole || !userStore.can('admin:console:enter')) {
+    // 2026-12-10：不再按固定角色名单判断——职级角色（部门总监/经理/主管/师级）
+    // 和自定义角色都是运行时配的，统一用「有没有后台入口权限码」判定。
+    if (!userStore.can('admin:console:enter')) {
       return {
         path: '/dashboard',
         query: { denied: 'admin' }

@@ -456,6 +456,15 @@ function opsAllowedRoles(): string[] {
   return [...new Set([...BUILTIN_BACKEND_ROLES, ...custom])];
 }
 
+/** 能管权限的角色：超管 + 授权表里显式带 iam:org:manage 的角色（收紧读全量授权表的口子） */
+function iamAdminRoles(): string[] {
+  const store = loadIamStore();
+  const roles = store.roleDefs
+    .filter(r => Array.isArray(r.permissionCodes) && r.permissionCodes.includes('iam:org:manage'))
+    .map(r => r.key);
+  return [...new Set(['SUPER_ADMIN', ...roles])];
+}
+
 /** 取该账号在授权表里的角色；null = 没有授权记录，沿用目录身份 */
 function grantedRolesFor(subjectId: string): string[] | null {
   const grant = loadIamStore().memberGrants[subjectId];
@@ -909,13 +918,13 @@ async function startServer() {
     });
   });
 
-  // 全量授权表：后台管理员可读（配置页展示所有人）——普通员工读不到别人的授权
-  app.get('/api/iam/permissions', opsGuard, (_req, res) => {
+  // 全量授权表：只有能管权限的角色可读（普通后台角色只能读自己的，走 /api/iam/me）
+  app.get('/api/iam/permissions', requireRole(resolveOpsRole, iamAdminRoles, verifySessionToken), (_req, res) => {
     res.json(loadIamStore());
   });
 
   // 保存授权表：仅超级管理员（防越权给自己提权）
-  const iamWriteGuard = requireRole(resolveOpsRole, ['SUPER_ADMIN'], verifySessionToken);
+  const iamWriteGuard = requireRole(resolveOpsRole, iamAdminRoles, verifySessionToken);
   app.put('/api/iam/permissions', iamWriteGuard, (req, res) => {
     const body = req.body || {};
     const roleDefs = Array.isArray(body.roleDefs) ? (body.roleDefs as IamRoleDef[]) : [];

@@ -82,6 +82,18 @@ export const useUserStore = defineStore('user', () => {
   const currentRole = computed<UserRole>(() => user.value?.role || 'EMPLOYEE');
 
   const currentRoleInfo = computed(() => {
+    // 2026-12-10：职级角色（部门总监/经理/主管/师级）与自定义角色是运行时配的，
+    // 固定角色表里查不到，需回落到 IAM 角色模板，否则界面会错误显示成「普通员工」。
+    const iamStore = useIamStore();
+    const defined = iamStore.roleDefs.find(r => r.key === currentRole.value);
+    if (defined) {
+      return {
+        key: defined.key,
+        name: defined.bTitle,
+        description: defined.desc,
+        badgeColor: defined.key === 'SUPER_ADMIN' ? 'bg-slate-900' : 'bg-blue-600'
+      };
+    }
     return roles.value.find(r => r.key === currentRole.value) || roles.value[0];
   });
 
