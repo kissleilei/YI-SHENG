@@ -30,17 +30,19 @@ const newAccount = ref({ username: '', password: '', displayName: '', role: 'EMP
 // 2026-12-10：与后台职级体系对齐（总监/经理/主管/员工），选项必须是后端认得的角色
 const roleOptions = [
   { label: '超级管理员（全权）', value: 'SUPER_ADMIN' },
-  { label: '部门总监', value: 'DEPT_DIRECTOR' },
-  { label: '经理 / 副经理', value: 'DEPT_MANAGER' },
-  { label: '主管 / 副主管', value: 'DEPT_SUPERVISOR' },
-  { label: '员工（可投稿）', value: 'EMPLOYEE' }
+  { label: '部门负责人', value: 'DEPT_HEAD' },
+  { label: '业务骨干 / 专员', value: 'STAFF_CORE' },
+  { label: '文化内容运营', value: 'CONTENT_OPS' },
+  { label: '活动与福利运营', value: 'ACTIVITY_OPS' },
+  { label: '普通员工（可投稿）', value: 'EMPLOYEE' }
 ];
 const ROLE_LABEL: Record<string, string> = {
   SUPER_ADMIN: '超级管理员',
-  DEPT_DIRECTOR: '部门总监',
-  DEPT_MANAGER: '经理 / 副经理',
-  DEPT_SUPERVISOR: '主管 / 副主管',
-  EMPLOYEE: '员工',
+  DEPT_HEAD: '部门负责人',
+  STAFF_CORE: '业务骨干 / 专员',
+  CONTENT_OPS: '文化内容运营',
+  ACTIVITY_OPS: '活动与福利运营',
+  EMPLOYEE: '普通员工',
   AUDITOR: '只读审计（旧）'
 };
 const roleLabel = (role: string) => ROLE_LABEL[role] || role;

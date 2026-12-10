@@ -226,12 +226,14 @@ function getRoleScopeTag(member: OrgMember): string {
   switch (member.primaryRole) {
     case 'SUPER_ADMIN':
       return '全量后台 + IAM';
-    case 'DEPT_DIRECTOR':
-      return '全站数据 + 审计';
-    case 'DEPT_MANAGER':
-      return '本部门 + 审核';
-    case 'DEPT_SUPERVISOR':
-      return '本部门 + 发内容';
+    case 'DEPT_HEAD':
+      return '本部门管理 + 授荣誉';
+    case 'STAFF_CORE':
+      return '部门活动 + 投稿';
+    case 'CONTENT_OPS':
+      return '内容审核 + 资源位';
+    case 'ACTIVITY_OPS':
+      return '活动 + 商城核销';
     case 'EMPLOYEE':
       return '前台 + 投稿';
     default:

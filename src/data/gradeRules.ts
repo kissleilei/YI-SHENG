@@ -1,146 +1,242 @@
 /**
- * 职级 → 后台权限 映射规则（2026-12-10）
+ * 后台角色模型（2026-12-10 第二版：基线 + 可叠加）
  *
- * 设计原则：权限跟着「管多大事」走，不跟着「在哪个课」走。
- *  - 总监：看全公司、能发内容与活动、能处置举报、能授荣誉、能查审计；不给组织/权限改写、不给商城核销
- *  - 经理/副经理：看本部门及下级，能发内容与部门活动、能处置举报、能授荣誉；不做全站配置
- *  - 主管/副主管：看本部门，能发内容、能发起部门活动；不做举报裁决
- *  - 管理师/专员：只能投稿文化内容，数据仅本人
- *  - 无职位：普通员工，只有前台
+ * 设计要点：
+ *  1. 「普通员工」是全员基线，不作为"管理权限"看待，人人具备；
+ *  2. 管理/职能角色都是「叠加」的，一个人可以同时是 部门负责人 + 文化内容运营；
+ *  3. 越权的东西显式不给：部门负责人没有举报裁决权、没有全站数据；
+ *     内容运营没有组织与权限改写；活动福利运营没有内容审核；
+ *  4. 叠加多角色时：权限取并集，数据范围取最大。
  *
  * 改这个文件即可调整整条规则，不用逐人改授权。
  */
-import type { AdminRoleDef, PermissionCode } from '@/types';
+import type { AdminRoleDef } from '@/types';
 
-/** 规则只作用于这个组织范围内的人（避免财务/采购的人被误开文化后台） */
+/** 规则只作用于这个组织范围内的人（避免财务/采购等被误开文化后台） */
 export const GRADE_SCOPE_KEYWORD = '综合管理部';
 
+/** 基线角色：全员标配，不算"管理权限" */
+export const EMPLOYEE_ROLE: AdminRoleDef = {
+  key: 'EMPLOYEE',
+  name: '普通员工',
+  bTitle: '普通员工',
+  desc: '全员基线：员工社区前台访问、个人数据可见、可投稿文化内容（故事/动态/案例）。后台受 RBAC + ABAC 拦截。',
+  builtin: true,
+  dataScope: 'SELF_ONLY',
+  permissionCodes: ['portal:access', 'admin:console:enter', 'content:publish']
+};
+
+/** 可叠加的角色（管理 + 职能） */
 export const GRADE_ROLES: AdminRoleDef[] = [
   {
-    key: 'DEPT_DIRECTOR',
-    name: '部门总监',
-    bTitle: '部门总监',
-    desc: '部门一号位：全站数据可见，可发布内容与活动、处置举报、授予荣誉、查阅审计；不含组织与权限改写、商城核销。',
+    key: 'STAFF_CORE',
+    name: '业务骨干/专员',
+    bTitle: '业务骨干 / 专员',
+    desc: '执行增强：在员工基础上可发起部门级活动、查看本班组基础动态（敏感字段脱敏）；无审核裁决、无荣誉授勋、无商城核销。',
     builtin: true,
-    dataScope: 'ALL_ORG',
-    permissionCodes: [
-      'portal:access',
-      'admin:console:enter',
-      'community:moderate',
-      'report:handle',
-      'content:publish',
-      'topic:manage',
-      'banner:manage',
-      'activity:publish',
-      'message:broadcast',
-      'honor:grant',
-      'audit:read'
-    ]
+    dataScope: 'DEPT_SCOPED',
+    permissionCodes: ['portal:access', 'admin:console:enter', 'content:publish', 'activity:publish']
   },
   {
-    key: 'DEPT_MANAGER',
-    name: '经理/副经理',
-    bTitle: '经理 / 副经理',
-    desc: '课级负责人：本部门及下级数据，可发布内容与部门活动、处置举报、授予荣誉。',
+    key: 'DEPT_HEAD',
+    name: '部门负责人',
+    bTitle: '部门负责人',
+    desc: '团队管理：本部门及下级数据可见、可发起部门活动、可在授权范围内授予本部门荣誉；默认敏感字段脱敏。举报裁决与全站数据不在此角色，需按需单独授权。',
     builtin: true,
     dataScope: 'DEPT_SCOPED',
     permissionCodes: [
       'portal:access',
       'admin:console:enter',
-      'community:moderate',
-      'report:handle',
       'content:publish',
       'activity:publish',
       'honor:grant'
     ]
   },
   {
-    key: 'DEPT_SUPERVISOR',
-    name: '主管/副主管',
-    bTitle: '主管 / 副主管',
-    desc: '班组负责人：本部门数据可见，可发布内容、发起部门活动；不做举报裁决，不能授予荣誉。',
+    key: 'CONTENT_OPS',
+    name: '文化内容运营',
+    bTitle: '文化内容运营',
+    desc: '内容与风控职能：先审后发、举报池处置、话题频道与首页资源位运营；不含组织架构/权限变更、不含商城库存核销。',
     builtin: true,
-    dataScope: 'DEPT_SCOPED',
+    dataScope: 'ALL_ORG',
     permissionCodes: [
       'portal:access',
       'admin:console:enter',
       'content:publish',
-      'activity:publish'
+      'community:moderate',
+      'report:handle',
+      'topic:manage',
+      'banner:manage'
     ]
   },
+  {
+    key: 'ACTIVITY_OPS',
+    name: '活动与福利运营',
+    bTitle: '活动与福利运营',
+    desc: '活动与激励职能：官方活动、积分商城库存核销、定向消息触达、全员/活动类荣誉授勋；不含内容审核与组织权限。',
+    builtin: true,
+    dataScope: 'ALL_ORG',
+    permissionCodes: [
+      'portal:access',
+      'admin:console:enter',
+      'activity:publish',
+      'point:grant',
+      'mall:inventory',
+      'mall:verify',
+      'message:broadcast',
+      'honor:grant'
+    ]
+  }
 ];
 
-/** 职级关键词 → 角色（从上到下命中即停，顺序不能乱） */
-const GRADE_MATCHERS: Array<{ test: (jobTitle: string) => boolean; roleKey: string }> = [
-  { test: t => t.includes('总监'), roleKey: 'DEPT_DIRECTOR' },
-  { test: t => t.includes('经理'), roleKey: 'DEPT_MANAGER' },
-  { test: t => t.includes('主管'), roleKey: 'DEPT_SUPERVISOR' },
-  // 2026-12-10：管理师/专员 与 无职位员工 合并为同一级（都可投稿），不再单列
-  { test: t => /管理师|专员|工程师|HRBP|助理/.test(t), roleKey: 'EMPLOYEE' }
+/** 超管单独定义（不入可叠加列表） */
+export const SUPER_ADMIN_ROLE: AdminRoleDef = {
+  key: 'SUPER_ADMIN',
+  name: '超级管理员',
+  bTitle: '超级管理员',
+  desc: '平台治理/应急：全域操作权、组织架构与策略控制、明文审计；仅限应急与系统配置，日常不常驻。',
+  builtin: true,
+  dataScope: 'ALL_ORG',
+  permissionCodes: [
+    'portal:access',
+    'admin:console:enter',
+    'community:moderate',
+    'report:handle',
+    'content:publish',
+    'topic:manage',
+    'banner:manage',
+    'activity:publish',
+    'message:broadcast',
+    'mall:inventory',
+    'mall:verify',
+    'point:grant',
+    'honor:grant',
+    'user:risk:read',
+    'iam:org:manage',
+    'iam:policy:manage',
+    'system:config',
+    'audit:read'
+  ]
+};
+
+/** 岗位名称 → 管理类角色（基线之上叠加）；EMPLOYEE 表示只保留基线 */
+const GRADE_MATCHERS: Array<{ test: (t: string) => boolean; roleKey: string }> = [
+  // 总监 / 经理 / 主管 合并为同一档「部门负责人」
+  { test: t => /总监|经理|主管/.test(t), roleKey: 'DEPT_HEAD' },
+  { test: t => /管理师|专员|工程师|HRBP|助理|班长|组长/.test(t), roleKey: 'STAFF_CORE' }
 ];
 
-/** 岗位名称 → 职级角色 key；null 表示按普通员工处理 */
-export function gradeRoleKeyOf(jobTitle: string | undefined): string | null {
+/** 岗位名称 → 职能角色（可叠加多个） */
+const FUNCTION_MATCHERS: Array<{ test: (t: string) => boolean; roleKey: string }> = [
+  { test: t => /企业文化|文化|宣传|编辑|内容|新媒体|品牌/.test(t), roleKey: 'CONTENT_OPS' },
+  { test: t => /活动|福利|工会|行政|员工关系/.test(t), roleKey: 'ACTIVITY_OPS' }
+];
+
+export function baseRoleKeyOf(jobTitle: string | undefined): string {
   const title = (jobTitle || '').trim();
-  if (!title) return null;
+  if (!title) return 'EMPLOYEE';
   for (const m of GRADE_MATCHERS) {
     if (m.test(title)) return m.roleKey;
   }
-  return null;
+  return 'EMPLOYEE';
 }
 
-export function gradeRoleOf(jobTitle: string | undefined): AdminRoleDef | null {
-  const key = gradeRoleKeyOf(jobTitle);
-  return key ? GRADE_ROLES.find(r => r.key === key) || null : null;
+export function functionRoleKeysOf(jobTitle: string | undefined): string[] {
+  const title = (jobTitle || '').trim();
+  if (!title) return [];
+  return FUNCTION_MATCHERS.filter(m => m.test(title)).map(m => m.roleKey);
 }
 
-/** 规则说明（用于界面展示，避免用户去翻代码） */
+/** 兼容旧调用：返回管理类角色 key（员工基线返回 null） */
+export function gradeRoleKeyOf(jobTitle: string | undefined): string | null {
+  const key = baseRoleKeyOf(jobTitle);
+  return key === 'EMPLOYEE' ? null : key;
+}
+
+/** 数据范围取最大：全站 > 本部门 > 仅本人 */
+const SCOPE_RANK: Record<string, number> = {
+  SELF_ONLY: 1,
+  DEPT_SCOPED: 2,
+  ALL_ORG_READONLY: 3,
+  ALL_ORG: 4
+};
+
+export function maxDataScope(keys: string[]): 'ALL_ORG' | 'DEPT_SCOPED' | 'SELF_ONLY' {
+  let best: 'ALL_ORG' | 'DEPT_SCOPED' | 'SELF_ONLY' = 'SELF_ONLY';
+  for (const key of keys) {
+    const def =
+      key === 'EMPLOYEE'
+        ? EMPLOYEE_ROLE
+        : key === 'SUPER_ADMIN'
+          ? SUPER_ADMIN_ROLE
+          : GRADE_ROLES.find(r => r.key === key);
+    if (!def) continue;
+    const scope = def.dataScope as 'ALL_ORG' | 'DEPT_SCOPED' | 'SELF_ONLY';
+    if ((SCOPE_RANK[scope] || 0) > (SCOPE_RANK[best] || 0)) best = scope;
+  }
+  return best;
+}
+
+/** 规则说明（界面展示，避免用户去翻代码） */
 export const GRADE_RULE_TABLE: Array<{
-  grade: string;
-  match: string;
   role: string;
+  position: string;
+  kind: string;
   permissionCount: number;
   scope: string;
-  highlight: string;
-}> = GRADE_ROLES.map(r => ({
-  grade: r.bTitle,
-  match:
-    r.key === 'DEPT_DIRECTOR'
-      ? '含「总监」'
-      : r.key === 'DEPT_MANAGER'
-        ? '含「经理」'
-        : r.key === 'DEPT_SUPERVISOR'
-          ? '含「主管」'
-          : '含「管理师 / 专员 / HRBP / 助理 / 工程师」',
-  role: r.bTitle,
-  permissionCount: r.permissionCodes.length,
-  scope:
-    r.dataScope === 'ALL_ORG'
-      ? '全站数据'
-      : r.dataScope === 'DEPT_SCOPED'
-        ? '本部门及下级'
-        : '仅本人',
-  highlight:
-    r.key === 'DEPT_DIRECTOR'
-      ? '唯一能查审计、能发全员消息'
-      : r.key === 'DEPT_MANAGER'
-        ? '能审举报、能授荣誉'
-        : r.key === 'DEPT_SUPERVISOR'
-          ? '能发内容与部门活动，不能裁决'
-          : '只能投稿内容'
-}));
+  boundary: string;
+}> = [
+  {
+    role: '普通员工',
+    position: '全员基线（无需勾选）',
+    kind: '基线',
+    permissionCount: EMPLOYEE_ROLE.permissionCodes.length,
+    scope: '仅本人',
+    boundary: '前台 + 投稿内容；不能审核、不能发活动'
+  },
+  {
+    role: '业务骨干 / 专员',
+    position: '岗位含「管理师 / 专员 / HRBP / 助理 / 组长」',
+    kind: '执行增强',
+    permissionCount: (GRADE_ROLES.find(r => r.key === 'STAFF_CORE') || { permissionCodes: [] }).permissionCodes.length,
+    scope: '本部门及下级',
+    boundary: '可发起部门活动；无审核、无授勋、无核销'
+  },
+  {
+    role: '部门负责人',
+    position: '岗位含「总监 / 经理 / 主管」',
+    kind: '团队管理',
+    permissionCount: (GRADE_ROLES.find(r => r.key === 'DEPT_HEAD') || { permissionCodes: [] }).permissionCodes.length,
+    scope: '本部门及下级',
+    boundary: '可授本部门荣誉；举报裁决与全站数据不在此角色'
+  },
+  {
+    role: '文化内容运营',
+    position: '岗位含「企业文化 / 宣传 / 编辑 / 内容 / 品牌」',
+    kind: '职能（可叠加）',
+    permissionCount: (GRADE_ROLES.find(r => r.key === 'CONTENT_OPS') || { permissionCodes: [] }).permissionCodes.length,
+    scope: '全站数据',
+    boundary: '审核/举报/话题/Banner；不含组织权限、不含商城'
+  },
+  {
+    role: '活动与福利运营',
+    position: '岗位含「活动 / 福利 / 工会 / 行政 / 员工关系」',
+    kind: '职能（可叠加）',
+    permissionCount: (GRADE_ROLES.find(r => r.key === 'ACTIVITY_OPS') || { permissionCodes: [] }).permissionCodes.length,
+    scope: '全站数据',
+    boundary: '活动/商城核销/定向消息/授勋；不含内容审核'
+  },
+  {
+    role: '超级管理员',
+    position: '仅 IT 负责人（应急）',
+    kind: '平台治理',
+    permissionCount: SUPER_ADMIN_ROLE.permissionCodes.length,
+    scope: '全站数据',
+    boundary: '全权；日常不常驻'
+  }
+];
 
-// 员工级是内置基础角色，单独补一行到规则表
-GRADE_RULE_TABLE.push({
-  grade: '员工（含管理师/专员）',
-  match: '含「管理师 / 专员 / HRBP / 助理」或岗位为空',
-  role: '员工',
-  permissionCount: 3,
-  scope: '仅本人',
-  highlight: '可投稿文化内容，无审核、无活动发布权'
-});
-
-export const PERMISSION_LABEL_MAP: Partial<Record<PermissionCode, string>> = {
+export const PERMISSION_LABEL_MAP: Record<string, string> = {
   'portal:access': '前台访问',
   'admin:console:enter': '进后台',
   'community:moderate': '动态置顶/下架',

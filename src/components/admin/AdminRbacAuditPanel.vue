@@ -170,9 +170,10 @@ function isMemberGranted(memberId: string): boolean {
 /** 列表徽章文案：用两字短标，避免窄列里被截断 */
 const ROLE_SHORT_TAG: Record<string, string> = {
   SUPER_ADMIN: '超管',
-  DEPT_DIRECTOR: '总监',
-  DEPT_MANAGER: '经理',
-  DEPT_SUPERVISOR: '主管',
+  DEPT_HEAD: '负责人',
+  STAFF_CORE: '骨干',
+  CONTENT_OPS: '内容',
+  ACTIVITY_OPS: '活动',
   EMPLOYEE: '员工'
 };
 
@@ -438,7 +439,7 @@ async function confirmApplyGradeRules() {
 }
 
 // ==================== ② 角色模板 ====================
-const roleEditKey = ref<string>('DEPT_MANAGER');
+const roleEditKey = ref<string>('DEPT_HEAD');
 const editingRole = computed(() => roleDef(roleEditKey.value));
 
 const isCreateRoleOpen = ref(false);
@@ -542,7 +543,7 @@ function handleDeleteRole(roleKey: string) {
   });
   iamStore.deleteRole(roleKey);
   schedulePush(0);
-  if (roleEditKey.value === roleKey) roleEditKey.value = 'DEPT_MANAGER';
+  if (roleEditKey.value === roleKey) roleEditKey.value = 'DEPT_HEAD';
   message.success(`角色「${role.bTitle}」已删除，相关成员的授权已同步摘除`);
 }
 
@@ -1047,15 +1048,15 @@ function openDiffModal(item: EnhancedAuditDiff) {
             <div>
               <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Layers3 class="w-4 h-4 text-blue-600" />
-                <span>职级 → 权限规则</span>
+                <span>角色规则（基线 + 可叠加）</span>
               </h3>
               <p class="text-[11px] text-slate-500 mt-0.5">
-                按岗位名称自动判定职级并套用权限包，只作用于「{{ GRADE_SCOPE_KEYWORD }}」范围内的人；改规则改一处即可
+                普通员工是全员基线，其余角色按岗位名称自动叠加；多角色权限取并集、数据范围取最大。只作用于「{{ GRADE_SCOPE_KEYWORD }}」范围内的人
               </p>
             </div>
             <NButton size="small" type="primary" secondary @click="requestApplyGradeRules">
               <template #icon><UserCog class="w-3.5 h-3.5" /></template>
-              按职级一键匹配（{{ gradePreview.length }} 人）
+              按规则一键匹配（{{ gradePreview.length }} 人）
             </NButton>
           </div>
 
@@ -1063,29 +1064,25 @@ function openDiffModal(item: EnhancedAuditDiff) {
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="border-b border-slate-200 text-slate-500 font-medium">
-                  <th class="py-2 px-3">职级</th>
-                  <th class="py-2 px-3">识别规则</th>
+                  <th class="py-2 px-3">角色</th>
+                  <th class="py-2 px-3">识别规则（按岗位名）</th>
                   <th class="py-2 px-3 text-center">权限点</th>
                   <th class="py-2 px-3">数据范围</th>
-                  <th class="py-2 px-3">关键能力 / 边界</th>
+                  <th class="py-2 px-3">关键边界</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
-                <tr v-for="r in GRADE_RULE_TABLE" :key="r.grade" class="hover:bg-slate-50/70">
-                  <td class="py-2.5 px-3 font-bold text-slate-900">{{ r.grade }}</td>
-                  <td class="py-2.5 px-3 text-slate-600">{{ r.match }}</td>
+                <tr v-for="r in GRADE_RULE_TABLE" :key="r.role" class="hover:bg-slate-50/70">
+                  <td class="py-2.5 px-3">
+                    <div class="font-bold text-slate-900">{{ r.role }}</div>
+                    <div class="text-[10px] text-slate-400">{{ r.kind }}</div>
+                  </td>
+                  <td class="py-2.5 px-3 text-slate-600">{{ r.position }}</td>
                   <td class="py-2.5 px-3 text-center tabular-nums text-slate-700">{{ r.permissionCount }}</td>
                   <td class="py-2.5 px-3">
-                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ r.scope }}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 whitespace-nowrap">{{ r.scope }}</span>
                   </td>
-                  <td class="py-2.5 px-3 text-slate-500">{{ r.highlight }}</td>
-                </tr>
-                <tr class="bg-slate-50/60">
-                  <td class="py-2.5 px-3 font-semibold text-slate-500">普通员工</td>
-                  <td class="py-2.5 px-3 text-slate-400">岗位名称为空 / 无匹配</td>
-                  <td class="py-2.5 px-3 text-center tabular-nums text-slate-500">1</td>
-                  <td class="py-2.5 px-3"><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">仅本人</span></td>
-                  <td class="py-2.5 px-3 text-slate-400">只能访问员工文化前台</td>
+                  <td class="py-2.5 px-3 text-slate-500">{{ r.boundary }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1485,9 +1482,10 @@ function openDiffModal(item: EnhancedAuditDiff) {
               :options="[
                 { label: '全部管理员角色', value: 'ALL' },
                 { label: '超级管理员', value: 'SUPER_ADMIN' },
-                { label: '部门总监', value: 'DEPT_DIRECTOR' },
-                { label: '经理 / 副经理', value: 'DEPT_MANAGER' },
-                { label: '主管 / 副主管', value: 'DEPT_SUPERVISOR' }
+                { label: '部门负责人', value: 'DEPT_HEAD' },
+                { label: '业务骨干', value: 'STAFF_CORE' },
+                { label: '文化内容运营', value: 'CONTENT_OPS' },
+                { label: '活动与福利运营', value: 'ACTIVITY_OPS' }
               ]"
               @update:value="auditPage = 1"
             />
@@ -1630,8 +1628,8 @@ function openDiffModal(item: EnhancedAuditDiff) {
     <NModal v-model:show="isGradeConfirmOpen" preset="card" title="按职级匹配权限 · 预览" style="width: 620px; max-width: 95vw;">
       <div class="space-y-3 text-xs">
         <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
-          将对「{{ GRADE_SCOPE_KEYWORD }}」范围内 <strong>{{ gradePreview.length }}</strong> 人按岗位名称套用职级权限包。
-          手工额外加的角色会保留，单独授予/禁止的权限点不受影响。
+          将对「{{ GRADE_SCOPE_KEYWORD }}」范围内 <strong>{{ gradePreview.length }}</strong> 人按岗位名称套用角色（基线 + 可叠加）。
+          手工额外挂的自定义角色会保留，单独授予/禁止的权限点不受影响。
         </div>
         <div class="max-h-[320px] overflow-y-auto divide-y divide-slate-100">
           <div v-for="(names, roleTitle) in gradePreviewSummary" :key="roleTitle" class="py-2.5">

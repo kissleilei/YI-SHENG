@@ -33,48 +33,28 @@ import {
   RBAC_ROLE_PERMISSIONS
 } from '@/data/iamCatalog';
 import { evaluateAccess, getSubtreeDeptIds } from '@/utils/iam';
-import { GRADE_ROLES, GRADE_SCOPE_KEYWORD, gradeRoleKeyOf } from '@/data/gradeRules';
+import {
+  EMPLOYEE_ROLE,
+  GRADE_ROLES,
+  GRADE_SCOPE_KEYWORD,
+  SUPER_ADMIN_ROLE,
+  baseRoleKeyOf,
+  functionRoleKeysOf,
+  maxDataScope
+} from '@/data/gradeRules';
 
 const ROLE_DEFS_KEY = 'yisheng_iam_role_defs_v2';
 const MEMBER_GRANTS_KEY = 'yisheng_iam_member_grants_v2';
 
-/** 内置角色元信息：只剩「系统管理员」和「员工」两个基础身份，中间三级由职级规则提供 */
-const BUILTIN_ROLE_META: Array<{
-  key: string;
-  name: string;
-  bTitle: string;
-  desc: string;
-  dataScope: DataScope;
-}> = [
-  {
-    key: 'SUPER_ADMIN',
-    name: '超级管理员',
-    bTitle: '超级管理员',
-    desc: '系统应急账号：全域按钮、组织与策略控制、明文审计。仅 IT 负责人持有，日常不常驻。',
-    dataScope: 'ALL_ORG'
-  },
-  {
-    key: 'EMPLOYEE',
-    name: '员工',
-    bTitle: '员工',
-    desc: '全员基础身份：可访问文化前台、进后台投稿内容（故事/动态/价值观案例）；无审核、无活动发布权。',
-    dataScope: 'SELF_ONLY'
-  }
-];
-
+/** 角色模板默认值：超管 → 部门负责人 → 业务骨干 → 两个职能角色 → 员工基线 */
 function defaultRoleDefs(): AdminRoleDef[] {
-  const base = BUILTIN_ROLE_META.map(meta => ({
-    ...meta,
-    builtin: true,
-    permissionCodes: [
-      ...((RBAC_ROLE_PERMISSIONS as Record<string, PermissionCode[]>)[meta.key] || [])
-    ]
-  }));
-  // 职级角色（总监/经理/主管）来自 gradeRules，顺序插在超管与员工之间
-  const grades = GRADE_ROLES.map(r => ({ ...r, permissionCodes: [...r.permissionCodes] }));
-  const superAdmin = base.filter(r => r.key === 'SUPER_ADMIN');
-  const employee = base.filter(r => r.key === 'EMPLOYEE');
-  return [...superAdmin, ...grades, ...employee];
+  const clone = (r: AdminRoleDef): AdminRoleDef => ({ ...r, permissionCodes: [...r.permissionCodes] });
+  const order = ['DEPT_HEAD', 'STAFF_CORE', 'CONTENT_OPS', 'ACTIVITY_OPS'];
+  const grades = order
+    .map(k => GRADE_ROLES.find(r => r.key === k))
+    .filter((r): r is AdminRoleDef => Boolean(r))
+    .map(clone);
+  return [clone(SUPER_ADMIN_ROLE), ...grades, clone(EMPLOYEE_ROLE)];
 }
 
 /** 全部权限码（超级管理员是全权角色，始终拥有这一份清单，含未来新增的权限点） */
@@ -89,9 +69,15 @@ function normalizeRoleDefs(defs: AdminRoleDef[]): AdminRoleDef[] {
   );
 }
 
+/** 角色 → 默认数据范围（新模型：基线 + 可叠加角色） */
 function scopeOfRole(roleKey: string): DataScope {
-  const found = BUILTIN_ROLE_META.find(r => r.key === roleKey);
-  return found?.dataScope || 'SELF_ONLY';
+  const def =
+    roleKey === 'EMPLOYEE'
+      ? EMPLOYEE_ROLE
+      : roleKey === 'SUPER_ADMIN'
+        ? SUPER_ADMIN_ROLE
+        : GRADE_ROLES.find(r => r.key === roleKey);
+  return (def?.dataScope as DataScope) || 'SELF_ONLY';
 }
 
 /** 历史数据里的非标准/已废弃角色键做一次规范化（2026-12-10 角色精简后统一落回员工级） */
@@ -99,10 +85,15 @@ function normalizeRoleKeys(keys: string[]): string[] {
   const alias: Record<string, string> = {
     ADMIN: 'EMPLOYEE',
     ADMINISTRATOR: 'SUPER_ADMIN',
-    CULTURE_ADMIN: 'EMPLOYEE',
-    HR_OPERATOR: 'EMPLOYEE',
-    DEPT_LEADER: 'EMPLOYEE',
-    STAFF_SPECIALIST: 'EMPLOYEE'
+    // 第一版职级角色 → 第二版「基线 + 可叠加」
+    DEPT_DIRECTOR: 'DEPT_HEAD',
+    DEPT_MANAGER: 'DEPT_HEAD',
+    DEPT_SUPERVISOR: 'DEPT_HEAD',
+    STAFF_SPECIALIST: 'STAFF_CORE',
+    // 更早的三档角色（已废弃）
+    CULTURE_ADMIN: 'CONTENT_OPS',
+    HR_OPERATOR: 'ACTIVITY_OPS',
+    DEPT_LEADER: 'DEPT_HEAD'
   };
   return [...new Set([...keys.map(k => alias[k] || k), 'EMPLOYEE'])];
 }
@@ -335,7 +326,7 @@ export const useIamStore = defineStore('iam', () => {
     if (member && next.roleKeys.length) {
       const primary = next.roleKeys.includes(member.primaryRole)
         ? member.primaryRole
-        : (next.roleKeys.find(k => BUILTIN_ROLE_META.some(b => b.key === k)) as UserRole) ||
+        : (next.roleKeys.find(k => k !== 'EMPLOYEE') as UserRole) ||
           member.primaryRole;
       member.primaryRole = primary;
       member.roles = [...new Set([...next.roleKeys, 'EMPLOYEE'])] as UserRole[];
@@ -379,29 +370,33 @@ export const useIamStore = defineStore('iam', () => {
     const summary: Record<string, number> = {};
     let changed = 0;
     const now = new Date().toISOString();
+    const ruleRoleKeys = new Set(['EMPLOYEE', 'SUPER_ADMIN', ...GRADE_ROLES.map(r => r.key)]);
 
     for (const m of members.value) {
       if (!(m.deptPath || '').includes(GRADE_SCOPE_KEYWORD)) continue;
-      const roleKey = gradeRoleKeyOf(m.jobTitle);
-      if (!roleKey) continue;
-      const def = GRADE_ROLES.find(r => r.key === roleKey);
-      if (!def) continue;
 
+      const baseKey = baseRoleKeyOf(m.jobTitle);
+      const funcKeys = functionRoleKeysOf(m.jobTitle);
       const current = grantOf(m.id);
-      const keptManual = current.roleKeys.filter(
-        k => k !== 'EMPLOYEE' && !GRADE_ROLES.some(g => g.key === k)
-      );
-      const nextRoleKeys = [...new Set(['EMPLOYEE', ...keptManual, roleKey])];
+      // 保留人工额外挂的自定义角色（不属于规则内置的角色）
+      const keptManual = current.roleKeys.filter(k => !ruleRoleKeys.has(k));
+      const nextRoleKeys = [...new Set(['EMPLOYEE', baseKey, ...funcKeys, ...keptManual])];
 
       memberGrants.value[m.id] = {
         ...current,
         roleKeys: nextRoleKeys,
-        dataScope: def.dataScope,
+        dataScope: maxDataScope(nextRoleKeys),
         updatedAt: now,
-        reason: `按职级规则匹配（${def.bTitle}）`
+        reason: `按角色规则匹配（${nextRoleKeys.filter(k => k !== 'EMPLOYEE').join(' + ') || '员工基线'}）`
       };
       changed++;
-      summary[def.bTitle] = (summary[def.bTitle] || 0) + 1;
+      const label =
+        baseKey === 'EMPLOYEE'
+          ? funcKeys.length
+            ? `员工 + ${funcKeys.length} 项职能`
+            : '员工基线'
+          : `${baseKey === 'DEPT_HEAD' ? '部门负责人' : '业务骨干'}${funcKeys.length ? ' + 职能' : ''}`;
+      summary[label] = (summary[label] || 0) + 1;
     }
 
     saveRoleDefs();
@@ -409,15 +404,25 @@ export const useIamStore = defineStore('iam', () => {
     return { changed, summary };
   }
 
-  /** 只预览不写入：看看按规则会命中谁 */
+  /** 只预览不写入：看看按规则会命中谁（含职能叠加与基线） */
   function previewGradeRules(): Array<{ member: OrgMember; roleTitle: string }> {
     const result: Array<{ member: OrgMember; roleTitle: string }> = [];
     for (const m of members.value) {
       if (!(m.deptPath || '').includes(GRADE_SCOPE_KEYWORD)) continue;
-      const roleKey = gradeRoleKeyOf(m.jobTitle);
-      if (!roleKey) continue;
-      const def = GRADE_ROLES.find(r => r.key === roleKey);
-      if (def) result.push({ member: m, roleTitle: def.bTitle });
+      const baseKey = baseRoleKeyOf(m.jobTitle);
+      const funcKeys = functionRoleKeysOf(m.jobTitle);
+      const titles: string[] = [];
+      if (baseKey !== 'EMPLOYEE') {
+        titles.push(
+          (GRADE_ROLES.find(r => r.key === baseKey) || { bTitle: baseKey }).bTitle
+        );
+      }
+      for (const k of funcKeys) {
+        const def = GRADE_ROLES.find(r => r.key === k);
+        if (def) titles.push(def.bTitle);
+      }
+      if (titles.length === 0) titles.push('普通员工（基线）');
+      result.push({ member: m, roleTitle: titles.join(' + ') });
     }
     return result;
   }
