@@ -12,7 +12,6 @@ import type {
 import {
   CheckCircle2,
   Trash2,
-  Ban,
   Keyboard,
   Plus,
   Upload,
@@ -66,11 +65,6 @@ const inlineNote = ref('');
 const inlineSendNotice = ref(true);
 
 // 高危封号二次确认弹窗（仅 B 键触发）
-const isBanModalOpen = ref(false);
-const banReasonCode = ref<ViolationReasonCode>('广告引流');
-const banCreditDeduct = ref(30);
-const banNote = ref('');
-const banSendNotice = ref(true);
 
 // 5 秒撤销缓冲状态（Undo Toast）
 const undoBanner = ref<{
@@ -230,6 +224,40 @@ function selectPrevTask() {
   isInlineRejectOpen.value = false;
 }
 
+/**
+ * 「保留内容」这个动作要按队列说人话（2026-12-10）：
+ * - PRE_REVIEW  先审后发：内容还没发布 → 通过放行
+ * - USER_REPORT 用户举报：内容已发布且已过敏感词审核 → 驳回举报（不存在"放行"）
+ * - AI_SUSPECTED AI 初筛：内容已发布 → 解除标记
+ */
+const approveLabel = computed(() => {
+  switch (currentTask.value?.queueType) {
+    case 'PRE_REVIEW':
+      return '通过放行';
+    case 'AI_SUSPECTED':
+      return '解除标记';
+    default:
+      return '驳回举报';
+  }
+});
+
+const approveHint = computed(() => {
+  switch (currentTask.value?.queueType) {
+    case 'PRE_REVIEW':
+      return '内容将通过审核并正式发布';
+    case 'AI_SUSPECTED':
+      return '判定为误伤：撤销疑似标记，内容继续正常展示';
+    default:
+      return '举报不成立：帖子本就已通过敏感词审核并发布，驳回后继续正常展示';
+  }
+});
+
+const reviewBodyLabel = computed(() =>
+  currentTask.value?.queueType === 'PRE_REVIEW'
+    ? '待发布正文（敏感词自动标红）'
+    : '被举报正文（敏感词自动标红）'
+);
+
 async function handleQuickApprove() {
   const task = currentTask.value;
   if (!task || task.status !== 'PENDING') return;
@@ -237,9 +265,10 @@ async function handleQuickApprove() {
   await adminOps.resolveModerationTask({
     taskId: task.id,
     decision: 'APPROVED',
-    notifyUser: true
+    // 举报被驳回属于审核内部结论，不打扰作者；只有"先审后发"通过了才通知作者已发布
+    notifyUser: task.queueType === 'PRE_REVIEW'
   });
-  triggerUndoWindow(task.id, task.title, '通过放行');
+  triggerUndoWindow(task.id, task.title, '驳回举报');
   selectedTaskId.value = null;
 }
 
@@ -272,39 +301,10 @@ async function handleConfirmInlineReject() {
   selectedTaskId.value = null;
 }
 
-function openBanModal() {
-  const task = currentTask.value;
-  if (!task || task.status !== 'PENDING') return;
-  isInlineRejectOpen.value = false;
-  banReasonCode.value = inferDefaultReason(task.matchedKeywords);
-  banCreditDeduct.value = 30;
-  banNote.value = '';
-  banSendNotice.value = true;
-  isBanModalOpen.value = true;
-}
-
-async function handleConfirmBan() {
-  const task = currentTask.value;
-  if (!task) return;
-  const finalReason = banNote.value.trim()
-    ? `${banReasonCode.value}：${banNote.value.trim()}`
-    : banReasonCode.value;
-
-  await adminOps.resolveModerationTask({
-    taskId: task.id,
-    decision: 'BANNED',
-    reason: finalReason,
-    creditDeduction: banCreditDeduct.value,
-    notifyUser: banSendNotice.value
-  });
-  isBanModalOpen.value = false;
-  selectedTaskId.value = null;
-  message.success(`已删帖并封禁「${task.authorName}」，扣除信用分 ${banCreditDeduct.value}`);
-}
-
-// 键盘快捷键：A通过 / D展开内联删帖 / 1-6秒选理由 / Enter确认删帖 / B封禁 / J·K切条 / Z撤销
+// 键盘快捷键：A驳回举报 / D展开删帖扣分 / 1-6秒选理由 / Enter确认删帖 / J·K切条 / Z撤销
+// 注：封号不在举报处置里做，属账号信用机制（信用分低于阈值自动限制发言）
 function handleKeydown(e: KeyboardEvent) {
-  if (modeTab.value !== 'WORKBENCH' || isBanModalOpen.value || isBulkModalOpen.value) return;
+  if (modeTab.value !== 'WORKBENCH' || isBulkModalOpen.value) return;
   const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -342,9 +342,6 @@ function handleKeydown(e: KeyboardEvent) {
   } else if (key === 'd') {
     e.preventDefault();
     openInlineReject();
-  } else if (key === 'b') {
-    e.preventDefault();
-    openBanModal();
   } else if (key === 'j') {
     e.preventDefault();
     selectNextTask();
@@ -468,11 +465,9 @@ function handleSaveAntiSpam() {
 
         <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-mono">
           <Keyboard class="w-3.5 h-3.5 text-slate-400" />
-          <span><strong class="text-slate-800">A</strong> 通过</span>
+          <span><strong class="text-slate-800">A</strong> {{ approveLabel }}</span>
           <span>·</span>
-          <span><strong class="text-slate-800">D</strong> 删帖(1-6+Enter)</span>
-          <span>·</span>
-          <span><strong class="text-slate-800">B</strong> 封禁</span>
+          <span><strong class="text-slate-800">D</strong> 删帖扣分</span>
           <span>·</span>
           <span><strong class="text-slate-800">J/K</strong> 切条</span>
           <span>·</span>
@@ -584,7 +579,7 @@ function handleSaveAntiSpam() {
             <!-- 敏感词标红正文预览 -->
             <div class="space-y-2">
               <div class="flex items-center justify-between text-xs">
-                <span class="font-bold text-slate-800">待审正文（敏感词自动标红）</span>
+                <span class="font-bold text-slate-800">{{ reviewBodyLabel }}</span>
                 <span v-if="currentTask.matchedKeywords.length" class="text-rose-600 font-semibold text-[11px]">
                   命中词：{{ currentTask.matchedKeywords.join('、') }}
                 </span>
@@ -667,17 +662,18 @@ function handleSaveAntiSpam() {
             <template v-if="currentTask.status === 'PENDING'">
               <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 <span class="text-[11px] text-slate-400">
-                  按 <strong class="font-mono text-slate-600">A</strong> 放行（支持 5 秒内按 Z 撤回）· 按 <strong class="font-mono text-slate-600">D</strong> 展开内联删帖
+                  按 <strong class="font-mono text-slate-600">A</strong> {{ approveLabel }}（内容保留，5 秒内可按 Z 撤回）· 按 <strong class="font-mono text-slate-600">D</strong> 展开删帖扣分
                 </span>
 
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
                     @click="handleQuickApprove"
-                    class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    :title="approveHint"
                   >
                     <CheckCircle2 class="w-3.5 h-3.5" />
-                    <span>通过放行 (A)</span>
+                    <span>{{ approveLabel }} (A)</span>
                   </button>
                   <button
                     type="button"
@@ -690,16 +686,14 @@ function handleSaveAntiSpam() {
                     <Trash2 class="w-3.5 h-3.5" />
                     <span>删帖扣分 (D)</span>
                   </button>
-                  <button
-                    type="button"
-                    @click="openBanModal"
-                    class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Ban class="w-3.5 h-3.5" />
-                    <span>删帖封号 (B)</span>
-                  </button>
                 </div>
               </div>
+
+              <p class="text-[10.5px] text-slate-400 leading-relaxed">
+                处置只有两条路：<strong class="text-slate-600">驳回举报</strong>（举报不成立，内容保留并继续展示）或
+                <strong class="text-slate-600">删帖扣分</strong>（删帖 + 扣信用分）。
+                封号/禁言属账号信用机制：累计扣分使信用分低于 60 分时，系统自动暂停其发言权限，恢复至 60 分以上自动解除。
+              </p>
 
               <!-- 嵌入式快捷删帖条（无弹窗阻断） -->
               <div
@@ -965,64 +959,6 @@ function handleSaveAntiSpam() {
       />
     </div>
 
-    <!-- 高危封号二次确认弹窗（仅 B 键封禁触发） -->
-    <NModal
-      v-model:show="isBanModalOpen"
-      preset="card"
-      title="高危确认：删帖并永久封禁账号"
-      style="width: 470px; max-width: 95vw;"
-    >
-      <div v-if="currentTask" class="space-y-4 text-xs">
-        <div class="p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 flex items-start gap-2">
-          <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            高危处置：即将删除 <strong>{{ currentTask.authorName }}</strong> 的内容「{{ currentTask.title }}」并封禁账号。
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label class="font-semibold text-slate-800 block">
-            标准违规原因 <span class="text-rose-600">*（必选）</span>
-          </label>
-          <NSelect
-            v-model:value="banReasonCode"
-            size="small"
-            :options="violationReasons.map(r => ({ label: `${r.code}（${r.hint}）`, value: r.code }))"
-          />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label class="font-semibold text-slate-800 block">扣除社区信用分</label>
-            <NSelect
-              v-model:value="banCreditDeduct"
-              size="small"
-              :options="[
-                { label: '扣除 20 分', value: 20 },
-                { label: '扣除 30 分 (严重违规)', value: 30 },
-                { label: '扣除 50 分 (极高危)', value: 50 }
-              ]"
-            />
-          </div>
-          <div class="space-y-1 flex flex-col justify-end pb-1">
-            <div class="flex items-center justify-between">
-              <span class="font-medium text-slate-700">联动下发站内信通知</span>
-              <NSwitch v-model:value="banSendNotice" size="small" />
-            </div>
-          </div>
-        </div>
-
-        <div class="space-y-1">
-          <label class="font-semibold text-slate-800 block">封禁补充说明（选填）</label>
-          <NInput v-model:value="banNote" type="textarea" :rows="2" placeholder="可选填写封禁取证摘要" />
-        </div>
-
-        <div class="flex justify-end gap-2 pt-2">
-          <NButton size="small" @click="isBanModalOpen = false">取消</NButton>
-          <NButton size="small" type="error" @click="handleConfirmBan">确认删除并封禁账号</NButton>
-        </div>
-      </div>
-    </NModal>
 
     <!-- 批量导入词库弹窗 -->
     <NModal v-model:show="isBulkModalOpen" preset="card" title="批量导入敏感词规则" style="width: 460px; max-width: 95vw;">

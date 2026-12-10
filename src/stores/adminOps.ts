@@ -612,6 +612,9 @@ const DEFAULT_ENHANCED_AUDITS: EnhancedAuditDiff[] = [
   }
 ];
 
+/** 信用分门槛：低于此分自动限制发言（账号机制，不属举报处置动作） */
+export const CREDIT_MUTE_THRESHOLD = 60;
+
 export const useAdminOpsStore = defineStore('adminOps', () => {
   const postMetaMap = ref<Record<string, PostGovernanceMeta>>(
     getStored<Record<string, PostGovernanceMeta>>(OPS_STORAGE_KEYS.POST_META, {})
@@ -939,16 +942,55 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
         ? 0
         : (params.creditDeduction ?? (params.decision === 'BANNED' ? 30 : 10));
     task.status = params.decision;
-    task.decisionReason = params.reason || (params.decision === 'APPROVED' ? '人工复核合规通过' : '');
+    task.decisionReason =
+      params.reason ||
+      (params.decision === 'APPROVED'
+        ? task.queueType === 'PRE_REVIEW'
+          ? '人工复核合规通过，准予发布'
+          : '举报不成立，维持原帖'
+        : '');
     task.creditDeducted = deduct;
     task.handledBy = userStore.user?.name || '审核专员';
     task.handledAt = new Date().toLocaleTimeString();
     setStored(OPS_STORAGE_KEYS.MOD_QUEUE, moderationQueue.value);
 
     // 联动扣除信用分 / 账号处罚
-    const gov = userGovernanceMap.value[task.authorId];
+    // 注意：任务作者不一定已有治理档案（如演示/新导入员工），需按需创建，否则扣分被静默跳过
+    const gov = params.decision === 'APPROVED' ? userGovernanceMap.value[task.authorId] : getUserGov(task.authorId);
     if (gov && params.decision !== 'APPROVED') {
       gov.creditScore = Math.max(0, gov.creditScore - deduct);
+
+      // 信用分门槛（2026-12-10）：低于 60 自动限制发言。
+      // 这是账号信用机制，与"举报处置"分离——举报处置只有「驳回举报 / 删帖扣分」两个动作。
+      if (gov.creditScore < CREDIT_MUTE_THRESHOLD && gov.accountStatus === 'ACTIVE') {
+        gov.accountStatus = 'MUTED';
+        gov.muteUntil = '信用分恢复至 60 分以上自动解除';
+        gov.penalties.unshift({
+          id: `pen_credit_${Date.now()}`,
+          userId: task.authorId,
+          type: 'LIMIT_POST',
+          label: '信用分低于 60 · 自动限制发言',
+          reason: `违规扣分后信用分降至 ${gov.creditScore} 分，触发信用分门槛自动限言`,
+          creditDeducted: 0,
+          operator: '系统自动',
+          createdAt: new Date().toLocaleString(),
+          expiresAt: '信用分恢复 ≥ 60 自动解除',
+          active: true
+        });
+        await messageStore.addNotice({
+          type: 'AUDIT',
+          title: '社区发言权限已暂停',
+          content: `您当前信用分为 ${gov.creditScore} 分（低于 60 分门槛），已自动暂停社区发言权限。可通过后续合规发布与正向互动恢复信用分，恢复至 60 分后自动解除。`,
+          targetUrl: '/community'
+        }, task.authorId);
+        recordAuditSnapshot({
+          action: '信用分门槛触发·自动限制发言',
+          targetId: task.authorId,
+          targetLabel: task.authorName,
+          reason: `信用分 ${gov.creditScore} < ${CREDIT_MUTE_THRESHOLD}`,
+          afterSnapshot: { accountStatus: gov.accountStatus, creditScore: gov.creditScore }
+        });
+      }
       if (params.decision === 'BANNED') {
         gov.accountStatus = 'BANNED';
         gov.penalties.unshift({
@@ -971,11 +1013,18 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     // 原条件 task.authorId === userStore.user?.id 把"通知作者"错写成"通知审核员自己"，永远不成立。
     if (params.notifyUser && task.authorId) {
       const rejected = params.decision !== 'APPROVED';
+      const isPreReview = task.queueType === 'PRE_REVIEW';
       await messageStore.addNotice({
         type: 'AUDIT',
-        title: rejected ? '内容审核未通过' : '内容审核已通过',
+        title: rejected
+          ? isPreReview
+            ? '内容未通过审核'
+            : '内容因举报被处理'
+          : '内容已通过审核',
         content: rejected
-          ? `您发布的「${task.title}」未通过审核。原因：${params.reason || '内容不符合社区规范'}。信用分 -${deduct}。如有疑问可联系综合管理部。`
+          ? isPreReview
+            ? `您发布的「${task.title}」未通过审核。原因：${params.reason || '内容不符合社区规范'}。信用分 -${deduct}。如有疑问可联系综合管理部。`
+            : `您发布的「${task.title}」经举报核查确有违规，已被删除。原因：${params.reason || '内容不符合社区规范'}。信用分 -${deduct}。`
           : `您发布的「${task.title}」已通过人工复核并正常展示。`,
         targetUrl: '/community'
       }, task.authorId); // 关键：发给作者，不是当前审核员
@@ -984,9 +1033,17 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     recordAuditSnapshot({
       action:
         params.decision === 'APPROVED'
-          ? '审核通过放行'
+          ? task.queueType === 'PRE_REVIEW'
+            ? '审核通过放行'
+            : task.queueType === 'USER_REPORT'
+              ? '驳回举报（维持原帖）'
+              : '解除 AI 疑似标记（维持原帖）'
           : params.decision === 'DELETED'
-            ? '审核拦截并删除内容'
+            ? task.queueType === 'PRE_REVIEW'
+              ? '审核拦截·不予发布'
+              : task.queueType === 'USER_REPORT'
+                ? '举报成立·删帖并扣分'
+                : 'AI 疑似命中·删帖并扣分'
             : '审核删帖并封禁账号',
       targetId: task.id,
       targetLabel: `${task.authorName} · ${task.title.slice(0, 22)}`,
@@ -1013,6 +1070,17 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
           gov.accountStatus = 'ACTIVE';
           if (gov.penalties[0]?.label.includes('审核高危触发')) {
             gov.penalties.shift();
+          }
+        }
+        // 撤回导致信用分回升到门槛以上：解除"自动限言"，不留在处罚记录里
+        if (gov.creditScore >= CREDIT_MUTE_THRESHOLD) {
+          const idx = gov.penalties.findIndex(p => p.label.includes('信用分低于'));
+          if (idx >= 0) {
+            gov.penalties.splice(idx, 1);
+            if (gov.accountStatus === 'MUTED') {
+              gov.accountStatus = 'ACTIVE';
+              gov.muteUntil = '';
+            }
           }
         }
         setStored(OPS_STORAGE_KEYS.USER_GOV, userGovernanceMap.value);
