@@ -108,7 +108,12 @@ const permissionGroups = computed(() => {
 // ==================== ① 成员授权（按人分配权限） ====================
 const memberSearch = ref('');
 const memberDeptFilter = ref<string>('ALL');
-const selectedMemberId = ref<string>(userStore.user?.id || iamStore.members[0]?.id || '');
+// 默认选中：当前登录人（若在目录里），否则列表第一个 —— 避免右侧一片空白要用户先点人
+const selectedMemberId = ref<string>(
+  userStore.user?.id && iamStore.members.some(m => m.id === userStore.user?.id)
+    ? userStore.user.id
+    : iamStore.members[0]?.id || ''
+);
 
 const deptOptions = computed(() => [
   { label: '全部部门', value: 'ALL' },
@@ -290,6 +295,59 @@ const draftDirty = computed(() => {
 });
 
 const canGrant = computed(() => draftEffective.value.includes('admin:console:enter'));
+
+// ===== 界面简化：低频配置默认收起 =====
+const advancedOpen = ref(false);
+const lookupOpen = ref(false);
+
+/** 把权限码翻译成"人能听懂的能力"，默认视图只展示这个，不展示 code */
+const CAPABILITY_GROUPS: Array<{ title: string; items: Array<[PermissionCode, string]> }> = [
+  {
+    title: '内容',
+    items: [
+      ['content:publish', '发内容'],
+      ['community:moderate', '审内容'],
+      ['report:handle', '处理举报'],
+      ['topic:manage', '管话题'],
+      ['banner:manage', '配 Banner']
+    ]
+  },
+  {
+    title: '活动荣誉',
+    items: [
+      ['activity:publish', '发活动'],
+      ['honor:grant', '授荣誉'],
+      ['point:grant', '发积分'],
+      ['message:broadcast', '全站消息']
+    ]
+  },
+  {
+    title: '商城',
+    items: [
+      ['mall:inventory', '管库存'],
+      ['mall:verify', '核销订单']
+    ]
+  },
+  {
+    title: '平台',
+    items: [
+      ['admin:console:enter', '进后台'],
+      ['iam:org:manage', '管组织'],
+      ['iam:policy:manage', '配权限'],
+      ['system:config', '改系统配置'],
+      ['audit:read', '查审计'],
+      ['user:risk:read', '看风险画像'],
+      ['portal:access', '用前台']
+    ]
+  }
+];
+
+const capabilityGroups = computed(() =>
+  CAPABILITY_GROUPS.map(group => ({
+    title: group.title,
+    hit: group.items.filter(([code]) => draftEffective.value.includes(code)).map(([, label]) => label)
+  }))
+);
 
 // ===== 服务端授权表同步 =====
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -751,8 +809,8 @@ function openDiffModal(item: EnhancedAuditDiff) {
 
         <!-- 授权面板 -->
         <div v-if="selectedMember" class="lg:col-span-8 space-y-4">
-          <!-- 成员信息 + 生效结果 -->
-          <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+            <!-- 顶部：身份 + 权限状态 + 保存 -->
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div class="flex items-center gap-3">
                 <span class="w-11 h-11 rounded-xl bg-slate-900 text-white grid place-items-center text-sm font-bold">
@@ -762,264 +820,214 @@ function openDiffModal(item: EnhancedAuditDiff) {
                   <div class="flex items-center gap-2">
                     <span class="text-sm font-bold text-slate-900">{{ selectedMember.name }}</span>
                     <span class="text-[10px] font-mono text-slate-400">{{ selectedMember.empNo }}</span>
-                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
-                      密级 {{ selectedMember.securityLevel }}
-                    </span>
-                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {{ selectedMember.employmentType }}
-                    </span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">L{{ selectedMember.securityLevel.replace('L','') }}</span>
                   </div>
                   <div class="text-[11px] text-slate-500 mt-0.5">
-                    {{ selectedMember.jobTitle }} · {{ selectedMember.department || selectedMember.deptPath }}
+                    {{ selectedMember.jobTitle || '未填岗位' }} · {{ selectedMember.department || selectedMember.deptPath }}
                   </div>
                 </div>
               </div>
-              <div class="text-right">
-                <div
-                  class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg"
-                  :class="
-                    canGrant ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                  "
+
+              <div class="flex items-center gap-2">
+                <span
+                  class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg"
+                  :class="canGrant ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'"
                 >
                   <component :is="canGrant ? Check : Lock" class="w-3.5 h-3.5" />
-                  {{ canGrant ? '可进入运营后台' : '无后台访问权' }}
-                </div>
-                <div class="text-[10px] text-slate-400 mt-1 tabular-nums">
-                  生效权限 {{ draftEffective.length }} / {{ iamStore.permissionDefinitions.length }} 项
-                </div>
+                  {{ canGrant ? '可进后台' : '仅前台' }}
+                </span>
+                <NButton size="small" :disabled="!draftDirty" @click="resetDraft">还原</NButton>
+                <NButton size="small" type="primary" :disabled="!draftDirty" @click="requestSaveGrant">
+                  保存{{ draftDirty ? '（有改动）' : '' }}
+                </NButton>
               </div>
             </div>
 
-            <!-- 角色分配 -->
-            <div class="pt-3 border-t border-slate-100 space-y-2">
-              <div class="flex items-center justify-between">
-                <h4 class="text-xs font-bold text-slate-900">① 分配角色（可叠加多个）</h4>
-                <span class="text-[10px] text-slate-400">角色权限打包，改动角色模板会同步影响此人</span>
+            <!-- 1. 角色 -->
+            <div class="space-y-2 pt-4 border-t border-slate-100">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h4 class="text-xs font-bold text-slate-900">1. 选择角色<span class="font-normal text-slate-400 ml-1">可多选，权限自动叠加</span></h4>
+                <span class="text-[10px] text-slate-400">普通员工是所有成员的基线，不用勾</span>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
-                  v-for="role in iamStore.roleDefs"
+                  v-for="role in iamStore.roleDefs.filter(r => r.key !== 'EMPLOYEE')"
                   :key="role.key"
                   type="button"
                   @click="toggleDraftRole(role.key)"
-                  class="text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
-                  :class="
-                    draft.roleKeys.includes(role.key)
-                      ? 'bg-blue-50/70 border-blue-300'
-                      : 'border-slate-200 hover:border-slate-300'
-                  "
+                  class="text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
+                  :class="draft.roleKeys.includes(role.key) ? 'bg-blue-50/70 border-blue-300' : 'border-slate-200 hover:border-slate-300'"
                 >
                   <span
                     class="mt-0.5 w-4 h-4 rounded border grid place-items-center shrink-0"
-                    :class="
-                      draft.roleKeys.includes(role.key)
-                        ? 'bg-blue-600 border-blue-600 text-white'
-                        : 'border-slate-300'
-                    "
+                    :class="draft.roleKeys.includes(role.key) ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-300'"
                   >
                     <Check v-if="draft.roleKeys.includes(role.key)" class="w-3 h-3" />
                   </span>
                   <span class="min-w-0">
-                    <span class="flex items-center gap-1.5">
+                    <span class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-xs font-bold text-slate-900">{{ role.bTitle }}</span>
                       <span
                         v-if="role.key === 'SUPER_ADMIN'"
                         class="text-[9px] px-1 py-0.5 rounded bg-slate-900 text-white font-semibold"
-                      >
-                        全权
-                      </span>
-                      <span
-                        v-else-if="!role.builtin"
-                        class="text-[9px] px-1 py-0.5 rounded bg-violet-100 text-violet-700 font-semibold"
-                      >
-                        自定义
-                      </span>
+                      >全权</span>
                       <span class="text-[10px] text-slate-400 tabular-nums">
-                        {{ role.permissionCodes.length }} 权限 · {{ iamStore.roleUsage[role.key] || 0 }} 人
+                        {{ role.permissionCodes.length }} 项 · {{ iamStore.roleUsage[role.key] || 0 }} 人
                       </span>
                     </span>
-                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
-                      {{ role.desc }}
-                    </span>
+                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">{{ role.desc }}</span>
                   </span>
                 </button>
               </div>
             </div>
 
-            <!-- 权限明细（三态） -->
-            <div class="pt-3 border-t border-slate-100 space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 class="text-xs font-bold text-slate-900">② 权限点明细（按模块）</h4>
-                <div class="flex items-center gap-3 text-[10px] text-slate-500">
-                  <span class="inline-flex items-center gap-1"><Lock class="w-3 h-3" />继承角色</span>
-                  <span class="inline-flex items-center gap-1 text-emerald-700"><Plus class="w-3 h-3" />单独授予</span>
-                  <span class="inline-flex items-center gap-1 text-rose-600"><X class="w-3 h-3" />单独禁止</span>
+            <!-- 2. 能做什么（中文能力，不展示权限码） -->
+            <div class="space-y-2 pt-4 border-t border-slate-100">
+              <h4 class="text-xs font-bold text-slate-900">2. 当前能做什么</h4>
+              <div class="space-y-1.5">
+                <div
+                  v-for="group in capabilityGroups.filter(g => g.hit.length)"
+                  :key="group.title"
+                  class="flex items-start gap-2"
+                >
+                  <span class="w-14 shrink-0 text-[10px] text-slate-400 pt-1">{{ group.title }}</span>
+                  <div class="flex flex-wrap gap-1">
+                    <span
+                      v-for="cap in group.hit"
+                      :key="cap"
+                      class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-medium"
+                    >{{ cap }}</span>
+                  </div>
+                </div>
+                <div v-if="draftEffective.length <= 1" class="text-[11px] text-slate-400 py-1">
+                  只能访问员工文化前台，进不了运营后台
+                </div>
+                <div v-if="draftHasSuperAdmin" class="px-3 py-2 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed">
+                  已选超级管理员：全部 {{ iamStore.permissionDefinitions.length }} 项能力默认开启，不受密级门槛限制（仍须 MFA + 内网/VPN）。
                 </div>
               </div>
+              <p class="text-[10px] text-slate-400 pt-1">
+                数据范围：<span class="text-slate-600 font-medium">{{ scopeLabel(draft.dataScope) }}</span>
+                <span class="mx-1">·</span>
+                保存后立即写入服务端，该成员<span class="text-slate-600 font-medium">重新登录</span>即拿到新身份
+              </p>
+            </div>
 
-              <div
-                v-if="draftHasSuperAdmin"
-                class="px-3 py-2 rounded-lg bg-slate-900 text-white text-[11px] leading-relaxed flex items-start gap-2"
+            <!-- 高级：逐项权限 / 范围 / 有效期 -->
+            <div class="pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                @click="advancedOpen = !advancedOpen"
               >
-                <ShieldAlert class="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                <span>
-                  已选中<strong>超级管理员</strong>：{{ iamStore.permissionDefinitions.length }} 项权限全部默认开启（今后新增的权限也自动包含），无需逐项勾选；不再受安全密级门槛限制，但仍须满足 MFA 核验与内网/VPN 接入。
-                  要限制某人，请改用其他角色。
-                </span>
-              </div>
+                <SlidersHorizontal class="w-3.5 h-3.5" />
+                <span>高级设置：逐项微调权限 / 数据范围 / 授权有效期</span>
+                <span class="text-slate-400">{{ advancedOpen ? '收起' : '展开' }}</span>
+              </button>
 
-              <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-                <div v-for="group in permissionGroups" :key="group.module" class="space-y-1">
-                  <div class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">
-                    {{ group.module }}
-                  </div>
-                  <div
-                    v-for="perm in group.items"
-                    :key="perm.code"
-                    class="flex items-center justify-between gap-2 py-2 px-2.5 rounded-lg hover:bg-slate-50"
-                  >
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5">
-                        <span class="text-xs font-medium text-slate-800">{{ perm.label }}</span>
-                        <span
-                          v-if="perm.sensitivity === 'HIGH'"
-                          class="text-[9px] px-1 rounded bg-rose-50 text-rose-600 font-semibold"
-                        >
-                          高敏
-                        </span>
-                      </div>
-                      <div class="text-[10px] font-mono text-slate-400 mt-0.5">
-                        {{ perm.code }}
-                        <span
-                          v-if="permState(perm.code) === 'INHERIT' && draftEntries.find(e => e.code === perm.code)?.roles.length"
-                          class="font-sans text-blue-600 ml-1"
-                        >
-                          ← {{ draftEntries.find(e => e.code === perm.code)?.roles.join(' / ') }}
-                        </span>
-                        <span
-                          v-else-if="permState(perm.code) === 'INHERIT'"
-                          class="font-sans text-slate-300 ml-1"
-                        >
-                          未授予
-                        </span>
-                      </div>
+              <div v-show="advancedOpen" class="mt-3 space-y-4">
+                <div class="space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-semibold text-slate-700">逐项权限（默认跟随角色，无需修改）</span>
+                    <div class="flex items-center gap-3 text-[10px] text-slate-500">
+                      <span class="inline-flex items-center gap-1"><Lock class="w-3 h-3" />继承角色</span>
+                      <span class="inline-flex items-center gap-1 text-emerald-700"><Plus class="w-3 h-3" />单独授予</span>
+                      <span class="inline-flex items-center gap-1 text-rose-600"><X class="w-3 h-3" />单独禁止</span>
                     </div>
-                    <div
-                      class="inline-flex p-0.5 rounded-md bg-slate-100 shrink-0"
-                      :class="draftHasSuperAdmin ? 'opacity-40' : ''"
-                    >
-                      <button
-                        v-for="opt in [
-                          { key: 'INHERIT', label: '继承' },
-                          { key: 'GRANT', label: '授予' },
-                          { key: 'DENY', label: '禁止' }
-                        ]"
-                        :key="opt.key"
-                        type="button"
-                        @click="setPermState(perm.code, opt.key as any)"
-                        class="px-2.5 py-1.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer"
-                        :class="
-                          permState(perm.code) === opt.key
-                            ? opt.key === 'DENY'
-                              ? 'bg-rose-600 text-white'
-                              : opt.key === 'GRANT'
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-white text-slate-700 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-800'
-                        "
+                  </div>
+
+                  <div class="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+                    <div v-for="group in permissionGroups" :key="group.module" class="space-y-1">
+                      <div class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">{{ group.module }}</div>
+                      <div
+                        v-for="perm in group.items"
+                        :key="perm.code"
+                        class="flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg hover:bg-slate-50"
                       >
-                        {{ opt.label }}
-                      </button>
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-medium text-slate-800">{{ perm.label }}</span>
+                            <span v-if="perm.sensitivity === 'HIGH'" class="text-[9px] px-1 rounded bg-rose-50 text-rose-600 font-semibold">高敏</span>
+                          </div>
+                          <div class="text-[10px] text-slate-400 mt-0.5">
+                            <span v-if="permState(perm.code) === 'INHERIT' && draftEntries.find(e => e.code === perm.code)?.roles.length" class="text-blue-600">
+                              ← {{ draftEntries.find(e => e.code === perm.code)?.roles.join(' / ') }}
+                            </span>
+                            <span v-else-if="permState(perm.code) === 'INHERIT'" class="text-slate-300">未授予</span>
+                            <span v-else-if="permState(perm.code) === 'GRANT'" class="text-emerald-600">单独授予</span>
+                            <span v-else class="text-rose-500">已禁止</span>
+                          </div>
+                        </div>
+                        <div class="inline-flex p-0.5 rounded-md bg-slate-100 shrink-0" :class="draftHasSuperAdmin ? 'opacity-40' : ''">
+                          <button
+                            v-for="opt in [{ key: 'INHERIT', label: '继承' }, { key: 'GRANT', label: '授予' }, { key: 'DENY', label: '禁止' }]"
+                            :key="opt.key"
+                            type="button"
+                            @click="setPermState(perm.code, opt.key as any)"
+                            class="px-2 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer"
+                            :class="
+                              permState(perm.code) === opt.key
+                                ? opt.key === 'DENY'
+                                  ? 'bg-rose-600 text-white'
+                                  : opt.key === 'GRANT'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-white text-slate-700 shadow-sm'
+                                : 'text-slate-500 hover:text-slate-800'
+                            "
+                          >{{ opt.label }}</button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <!-- 数据范围与有效期 -->
-            <div class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="text-[11px] font-semibold text-slate-700 block mb-1">③ 数据可见范围</label>
-                <NSelect v-model:value="draft.dataScope" size="small" :options="scopeOptions" />
-                <p class="text-[10px] text-slate-400 mt-1">
-                  决定他在后台能管理哪些部门的数据，不只是按钮权限
-                </p>
-              </div>
-              <div>
-                <label class="text-[11px] font-semibold text-slate-700 block mb-1">④ 授权有效期（留空=长期）</label>
-                <NInput v-model:value="draft.expiresAt" size="small" type="date" />
-                <p class="text-[10px] text-slate-400 mt-1">临时授权到期自动失效，适合代班/项目支持</p>
-              </div>
-            </div>
-
-            <!-- 生效预览 + 保存 -->
-            <div class="pt-3 border-t border-slate-100 space-y-2.5">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 class="text-xs font-bold text-slate-900">⑤ 保存后生效的权限（{{ draftEffective.length }} 项）</h4>
-                <span
-                  v-if="draftDirty"
-                  class="text-[10px] px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold"
-                >
-                  有未保存的改动
-                </span>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                <span
-                  v-for="entry in draftEntries.filter(e => e.effective)"
-                  :key="entry.code"
-                  class="text-[10px] font-mono px-1.5 py-0.5 rounded"
-                  :class="
-                    entry.source === 'DIRECT'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-slate-100 text-slate-600'
-                  "
-                >
-                  {{ entry.code }}
-                </span>
-                <span v-if="draftEffective.length === 0" class="text-[11px] text-slate-400">
-                  当前无任何后台权限，此人只能访问员工文化前台
-                </span>
-              </div>
-              <div class="flex items-center justify-end gap-2 pt-1">
-                <span class="text-[10px] text-slate-400 mr-auto">
-                  变更即时影响该成员的前台导航与后台入口；服务端写操作仍校验登录令牌角色
-                </span>
-                <NButton size="small" :disabled="!draftDirty" @click="resetDraft">还原</NButton>
-                <NButton size="small" type="primary" :disabled="!draftDirty" @click="requestSaveGrant">
-                  保存权限配置
-                </NButton>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-700 block mb-1">数据可见范围</label>
+                    <NSelect v-model:value="draft.dataScope" size="small" :options="scopeOptions" />
+                    <p class="text-[10px] text-slate-400 mt-1">决定他在后台能管理哪些部门的数据</p>
+                  </div>
+                  <div>
+                    <label class="text-[11px] font-semibold text-slate-700 block mb-1">授权有效期（留空=长期）</label>
+                    <NInput v-model:value="draft.expiresAt" size="small" type="date" />
+                    <p class="text-[10px] text-slate-400 mt-1">临时授权到期自动失效，适合代班</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- 反查：谁有这个权限 -->
-          <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <KeyRound class="w-4 h-4 text-blue-600" />
-                <span>权限反查：谁能操作这个功能</span>
-              </h3>
+          <!-- 反查（低频，默认收起） -->
+          <div class="bg-white rounded-xl border border-slate-200 p-4">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 cursor-pointer"
+              @click="lookupOpen = !lookupOpen"
+            >
+              <Eye class="w-3.5 h-3.5 text-slate-500" />
+              权限反查：谁能操作某个功能
+              <span class="text-[10px] font-normal text-slate-400">{{ lookupOpen ? '收起' : '展开' }}</span>
+            </button>
+            <div v-show="lookupOpen" class="mt-3 space-y-2">
               <NSelect
                 v-model:value="lookupCode"
                 size="small"
-                style="width: 280px;"
+                style="width: 100%; max-width: 320px;"
                 :options="iamStore.permissionDefinitions.map(p => ({ label: `${p.label} (${p.code})`, value: p.code }))"
               />
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              <span
-                v-for="item in lookupResult"
-                :key="item.member.id"
-                class="inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg border border-slate-200"
-                :title="item.source"
-              >
-                <span class="font-semibold text-slate-800">{{ item.member.name }}</span>
-                <span class="text-slate-400 font-mono text-[10px]">{{ item.member.empNo }}</span>
-                <span class="text-[10px] text-blue-600">{{ item.source }}</span>
-              </span>
-              <span v-if="lookupResult.length === 0" class="text-[11px] text-slate-400">
-                当前没有任何成员拥有该权限
-              </span>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="item in lookupResult"
+                  :key="item.member.id"
+                  class="inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-lg border border-slate-200"
+                  :title="item.source"
+                >
+                  <span class="font-semibold text-slate-800">{{ item.member.name }}</span>
+                  <span class="text-slate-400 font-mono text-[10px]">{{ item.member.empNo }}</span>
+                  <span class="text-[10px] text-blue-600">{{ item.source }}</span>
+                </span>
+                <span v-if="lookupResult.length === 0" class="text-[11px] text-slate-400">当前没有成员拥有该权限</span>
+              </div>
             </div>
           </div>
         </div>
