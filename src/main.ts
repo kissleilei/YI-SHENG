@@ -26,6 +26,8 @@ app.use(pinia);
 // BUG-3 修复（2026-12-04）：首次导航前恢复会话，避免刷新即掉登录
 const userStore = useUserStore(pinia);
 userStore.restoreSession();
+// 2026-12-10：后台改完自己的权限后，刷新页面即可同步身份（服务端 /api/auth/me 已套用授权表）
+if (userStore.isAuthenticated) void userStore.refreshIdentity();
 
 app.use(router);
 

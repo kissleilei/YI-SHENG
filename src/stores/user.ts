@@ -168,8 +168,19 @@ export const useUserStore = defineStore('user', () => {
     const iamStore = useIamStore();
     const grant = iamStore.isDirectoryMember(member.id) ? iamStore.memberGrants[member.id] : undefined;
     const grantedRoles = grant?.roleKeys?.length ? [...grant.roleKeys] : null;
+    // 身份标签按"权限最高"取，不能按数组顺序取第一个：
+    // 一个人可能同时被叠加 骨干+内容运营+超管，取第一个会显示成职级最低的那个。
+    const ROLE_DISPLAY_PRIORITY = [
+      'SUPER_ADMIN',
+      'DEPT_HEAD',
+      'CONTENT_OPS',
+      'ACTIVITY_OPS',
+      'STAFF_CORE',
+      'EMPLOYEE'
+    ];
     const effectivePrimary =
-      (grantedRoles?.find(r => r !== 'EMPLOYEE') as UserRole | undefined) || member.primaryRole;
+      (ROLE_DISPLAY_PRIORITY.find(r => grantedRoles?.includes(r)) as UserRole | undefined) ||
+      member.primaryRole;
     user.value = {
       id: member.id,
       empNo: member.empNo,
@@ -316,6 +327,29 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  /**
+   * 刷新当前身份：重新拉 /api/auth/me（服务端会套用最新授权表），
+   * 这样在后台改完自己的权限，刷新页面就能看到新身份，不必退出重登。
+   */
+  async function refreshIdentity(): Promise<boolean> {
+    if (!accessToken.value) return false;
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${accessToken.value}` }
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) return false;
+      const data = await res.json();
+      if (!data?.member) return false;
+      hydrateFromMember(data.member, user.value || undefined);
+      if (data.session) sessionContext.value = data.session;
+      persistSession();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function logout() {
     if (accessToken.value) {
       try {
@@ -425,6 +459,7 @@ export const useUserStore = defineStore('user', () => {
     fetchUser,
     restoreSession,
     syncFromDirectoryMember,
+    refreshIdentity,
     equipBadge,
     updatePreferences,
     updateProfile

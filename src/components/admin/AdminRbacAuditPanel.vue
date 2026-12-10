@@ -417,10 +417,6 @@ async function confirmSaveGrant() {
     reason: grantReason.value.trim()
   });
 
-  const updated = iamStore.members.find(m => m.id === member.id);
-  if (updated && userStore.user?.id === member.id) {
-    userStore.syncFromDirectoryMember(updated);
-  }
 
   adminOps.recordAuditSnapshot({
     action: '变更成员后台权限',
@@ -442,6 +438,11 @@ async function confirmSaveGrant() {
     afterSnapshot: afterSnapshot
   });
   await syncPermissionsToServer(`「${member.name}」的后台权限`);
+
+  // 如果改的是自己，立刻重新拉一次身份（服务端已写入授权表），身份标签马上更新
+  if (userStore.user?.id === member.id) {
+    await userStore.refreshIdentity();
+  }
 }
 
 function resetDraft() {

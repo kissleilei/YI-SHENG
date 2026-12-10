@@ -324,10 +324,11 @@ export const useIamStore = defineStore('iam', () => {
     // 主角色同步到组织目录（保证前台导航/徽章与授权一致）
     const member = members.value.find(m => m.id === memberId);
     if (member && next.roleKeys.length) {
-      const primary = next.roleKeys.includes(member.primaryRole)
-        ? member.primaryRole
-        : (next.roleKeys.find(k => k !== 'EMPLOYEE') as UserRole) ||
-          member.primaryRole;
+      const DISPLAY_PRIORITY = ['SUPER_ADMIN', 'DEPT_HEAD', 'CONTENT_OPS', 'ACTIVITY_OPS', 'STAFF_CORE'];
+      const primary =
+        (DISPLAY_PRIORITY.find(k => next.roleKeys.includes(k)) as UserRole) ||
+        (next.roleKeys.find(k => k !== 'EMPLOYEE') as UserRole) ||
+        member.primaryRole;
       member.primaryRole = primary;
       member.roles = [...new Set([...next.roleKeys, 'EMPLOYEE'])] as UserRole[];
     }
