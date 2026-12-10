@@ -243,6 +243,8 @@ export interface Post {
   isLiked: boolean;
   isCollected: boolean;
   isTop?: boolean;
+  /** 内容来源：AI = 演示/系统生成，STAFF = 真人发布。缺省时按"作者是否在组织目录"自动判定 */
+  origin?: 'AI' | 'STAFF';
   createdAt: string;
 }
 

@@ -17,6 +17,7 @@ import { MessageSquare, Bookmark, Share2, ShieldAlert, Trash2, Hash } from 'luci
 import { useFeedStore } from '@/stores/feed';
 import { useUserStore } from '@/stores/user';
 import { useConfigStore } from '@/stores/config';
+import { useIamStore } from '@/stores/iam';
 import type { Post } from '@/types';
 import LikeButton from './LikeButton.vue';
 import CommentPanel from './CommentPanel.vue';
@@ -36,6 +37,21 @@ const isAuthorEquipped = computed(() => {
     props.post.author.level >= 5
   );
 });
+const iamStore = useIamStore();
+
+/**
+ * 是否 AI 生成内容（2026-12-10）：
+ * 优先看数据标记；没有标记时按「作者是否在当前组织目录里」判定——
+ * 目录里的真人员工发的动态不加标，演示/系统生成的内容加 AI 标。
+ */
+const isAiGenerated = computed(() => {
+  if (props.post.origin === 'AI') return true;
+  if (props.post.origin === 'STAFF') return false;
+  const authorId = props.post.author?.id || '';
+  if (!authorId) return true;
+  return !iamStore.members.some(m => m.id === authorId);
+});
+
 const authorBadgeName = computed(() => {
   if (props.post.author.id === userStore.user?.id) {
     return userStore.equippedBadge || '极致创新践行者';
@@ -132,7 +148,12 @@ function handleCommentsLoaded(realCount: number) {
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-xs font-bold text-slate-900">{{ post.author.name }}</span>
+            <span
+              class="text-xs font-bold text-slate-900"
+              :title="isAiGenerated ? '该内容为 AI 生成的演示内容，非真人发布' : ''"
+            >
+              {{ post.author.name }}<span v-if="isAiGenerated" class="text-violet-500 font-semibold">-AI</span>
+            </span>
             <NTag size="tiny" type="info" :bordered="false" round>
               Lv.{{ post.author.level }}
             </NTag>
