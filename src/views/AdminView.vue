@@ -12,7 +12,7 @@ import {
   useMessage
 } from 'naive-ui';
 import { useUserStore } from '@/stores/user';
-import { useConfigStore } from '@/stores/config';
+import { useConfigStore, NAV_MODULES } from '@/stores/config';
 import { useFeedStore } from '@/stores/feed';
 import { useGrowthStore } from '@/stores/growth';
 import { useHonorStore } from '@/stores/honor';
@@ -446,6 +446,12 @@ function handleCreateHonor() {
   message.success('荣誉已颁发并同步展示至前台荣誉中心');
 }
 
+
+function handleToggleNav(key: string, value: boolean) {
+  configStore.setNavEnabled(key, value);
+  const label = NAV_MODULES.find(m => m.key === key)?.label || key;
+  message.success(`前台板块「${label}」已${value ? '启用' : '隐藏'}，员工端刷新后生效`);
+}
 
 function handleToggleModule(key: any, value: boolean) {
   configStore.setModule(key, value);
@@ -1054,6 +1060,34 @@ function handleToggleModule(key: any, value: boolean) {
               <NSwitch
                 :value="configStore.moduleConfig.showGrowthCard"
                 @update:value="(v: boolean) => handleToggleModule('showGrowthCard', v)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 overflow-hidden self-start">
+          <div class="px-5 py-4 border-b border-slate-100">
+            <div class="text-sm font-bold text-slate-900">前台导航板块显隐</div>
+            <div class="text-[11px] text-slate-500 mt-1">
+              关掉某个板块后，员工端左侧菜单不再出现；数据保留，随时可以再打开
+            </div>
+          </div>
+          <div class="px-5 divide-y divide-slate-100">
+            <div
+              v-for="mod in NAV_MODULES"
+              :key="mod.key"
+              class="py-3.5 flex items-center justify-between gap-4"
+            >
+              <div>
+                <div class="font-semibold text-slate-900">
+                  {{ mod.label }}
+                  <span class="text-[10px] text-slate-400 ml-2">{{ mod.group }}</span>
+                </div>
+                <div class="text-slate-500 text-[11px] mt-0.5">{{ mod.desc }}</div>
+              </div>
+              <NSwitch
+                :value="configStore.isNavEnabled(mod.key)"
+                @update:value="(v: boolean) => handleToggleNav(mod.key, v)"
               />
             </div>
           </div>

@@ -50,6 +50,16 @@ const userStore = useUserStore();
 const growthStore = useGrowthStore();
 const feedStore = useFeedStore();
 const configStore = useConfigStore();
+
+// 2026-12-10：后台隐藏某个前台板块后，首页快捷入口也同步隐藏，避免"菜单没了但入口还在"
+const PATH_TO_NAV_KEY: Record<string, string> = {
+  '/community': 'community',
+  '/activities': 'activities',
+  '/growth': 'growth',
+  '/honor': 'honor',
+  '/mall': 'mall',
+  '/culture': 'culture'
+};
 const messageStore = useMessageStore();
 
 const currentBannerIndex = ref(0);
@@ -228,6 +238,15 @@ const quickActions = [
     path: '/profile'
   }
 ];
+// 按后台「前台板块显隐」过滤快捷入口（送夸夸卡归到夸夸墙板块）
+const visibleQuickActions = computed(() =>
+  quickActions.filter(action => {
+    if (action.name === '送夸夸卡') return configStore.isNavEnabled('praise');
+    const key = action.path ? PATH_TO_NAV_KEY[action.path] : '';
+    return !key || configStore.isNavEnabled(key);
+  })
+);
+
 
 async function handleClaimTask(taskId: string) {
   try {
@@ -540,7 +559,7 @@ function openNotice(id: string, url?: string) {
       </div>
 
       <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
-        <template v-for="action in quickActions" :key="action.name">
+        <template v-for="action in visibleQuickActions" :key="action.name">
           <button
             v-if="action.action"
             @click="action.action"

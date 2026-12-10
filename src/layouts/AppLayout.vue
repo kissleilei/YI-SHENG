@@ -66,24 +66,25 @@ function isLinkActive(path: string): boolean {
   return [...expected.entries()].every(([k, v]) => String(route.query[k] ?? '') === v);
 }
 
-// 左侧分组导航链接
-const navGroups = computed(() => [
+// 左侧分组导航链接（navKey 对应后台「前台板块显隐」开关，隐藏后菜单不出现）
+const navGroups = computed(() => {
+  const groups = [
   {
     title: '文化互动中心',
     links: [
-      { name: '员工工作台', path: '/dashboard', icon: Layers, badge: '' },
-      { name: '社区广场', path: '/community?tab=feed', icon: MessageSquare, badge: '' },
-      { name: '夸夸墙', path: '/community?tab=praise', icon: HeartHandshake, badge: 'Hot' },
-      { name: '企业文化中心', path: '/culture', icon: Compass, badge: '' },
-      { name: '文化活动中心', path: '/activities', icon: Calendar, badge: '' }
+      { navKey: 'dashboard', name: '员工工作台', path: '/dashboard', icon: Layers, badge: '' },
+      { navKey: 'community', name: '社区广场', path: '/community?tab=feed', icon: MessageSquare, badge: '' },
+      { navKey: 'praise', name: '夸夸墙', path: '/community?tab=praise', icon: HeartHandshake, badge: 'Hot' },
+      { navKey: 'culture', name: '企业文化中心', path: '/culture', icon: Compass, badge: '' },
+      { navKey: 'activities', name: '文化活动中心', path: '/activities', icon: Calendar, badge: '' }
     ]
   },
   {
     title: '成长激励体系',
     links: [
-      { name: '成长中心', path: '/growth', icon: Award, badge: '' },
-      { name: '荣誉与名人堂', path: '/honor', icon: Medal, badge: '勋章' },
-      { name: '积分商城', path: '/mall', icon: ShoppingBag, badge: '' }
+      { navKey: 'growth', name: '成长中心', path: '/growth', icon: Award, badge: '' },
+      { navKey: 'honor', name: '荣誉与名人堂', path: '/honor', icon: Medal, badge: '勋章' },
+      { navKey: 'mall', name: '积分商城', path: '/mall', icon: ShoppingBag, badge: '' }
     ]
   },
   {
@@ -105,7 +106,16 @@ const navGroups = computed(() => [
       }
     ]
   }
-]);
+  ];
+
+  // 按后台「前台板块显隐」过滤；整组都被隐藏时该分组标题也不显示
+  return groups
+    .map(group => ({
+      ...group,
+      links: group.links.filter(link => !('navKey' in link) || configStore.isNavEnabled((link as { navKey: string }).navKey))
+    }))
+    .filter(group => group.links.length > 0);
+});
 
 // 各页面对应的文化专属标语
 const pageSlogans: Record<string, string> = {

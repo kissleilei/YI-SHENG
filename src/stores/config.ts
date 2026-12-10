@@ -11,9 +11,22 @@ import { useUserStore } from './user';
 
 const CONFIG_KEYS = {
   MODULE: 'yisheng_module_config_v1',
+  NAV: 'yisheng_nav_config_v1',
   BANNERS: 'yisheng_banners_v1',
   AUDIT_LOGS: 'yisheng_audit_logs_v1'
 };
+
+/** 员工端左侧导航板块（可整体隐藏，不影响数据） */
+export const NAV_MODULES: Array<{ key: string; label: string; group: string; desc: string }> = [
+  { key: 'dashboard', label: '员工工作台', group: '文化互动中心', desc: '打卡、待办、动态与活动聚合首页' },
+  { key: 'community', label: '社区广场', group: '文化互动中心', desc: '动态流与话题频道' },
+  { key: 'praise', label: '夸夸墙', group: '文化互动中心', desc: '文化感谢卡与互夸' },
+  { key: 'culture', label: '企业文化中心', group: '文化互动中心', desc: '价值观、故事、文化案例' },
+  { key: 'activities', label: '文化活动中心', group: '文化互动中心', desc: '活动报名与回顾' },
+  { key: 'growth', label: '成长中心', group: '成长激励体系', desc: '成长任务与等级' },
+  { key: 'honor', label: '荣誉与名人堂', group: '成长激励体系', desc: '勋章、荣誉证书、名人堂' },
+  { key: 'mall', label: '积分商城', group: '成长激励体系', desc: '积分兑换与订单' }
+];
 
 export const useConfigStore = defineStore('config', () => {
   // 首页各模块显隐开关（持久化）
@@ -48,6 +61,33 @@ export const useConfigStore = defineStore('config', () => {
     moduleConfig.value[key] = !moduleConfig.value[key];
     setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
     addAuditLog('切换模块开关', `设置 ${key} 为 ${moduleConfig.value[key] ? '启用' : '隐藏'}`);
+  }
+
+  // 前台导航板块显隐（2026-12-10）：只控制菜单是否出现，不删数据
+  const navConfig = ref<Record<string, boolean>>(getStored<Record<string, boolean>>(CONFIG_KEYS.NAV, {}));
+
+  function isNavEnabled(key: string): boolean {
+    return navConfig.value[key] !== false;
+  }
+
+  function setNavEnabled(key: string, value: boolean) {
+    navConfig.value = { ...navConfig.value, [key]: value };
+    setStored(CONFIG_KEYS.NAV, navConfig.value);
+
+    // 联动：隐藏板块时，首页对应的卡片也一并关掉，避免"菜单没了但首页入口还在"
+    const linkedCards: Record<string, keyof DashboardModuleConfig> = {
+      activities: 'showActivities',
+      growth: 'showGrowthCard',
+      community: 'showFeed'
+    };
+    const cardKey = linkedCards[key];
+    if (cardKey && moduleConfig.value[cardKey] !== value) {
+      moduleConfig.value[cardKey] = value;
+      setStored(CONFIG_KEYS.MODULE, moduleConfig.value);
+    }
+
+    const label = NAV_MODULES.find(m => m.key === key)?.label || key;
+    addAuditLog('切换前台板块显隐', `${label} → ${value ? '启用' : '隐藏'}`);
   }
 
   /** 直接设置模块开关值（NSwitch 的 @update:value 传新值进来）*/
@@ -101,6 +141,9 @@ export const useConfigStore = defineStore('config', () => {
     auditLogs,
     toggleModule,
     setModule,
+    navConfig,
+    isNavEnabled,
+    setNavEnabled,
     toggleBannerStatus,
     addBanner,
     updateBanner,
