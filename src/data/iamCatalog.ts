@@ -63,6 +63,61 @@ export const ORG_DEPARTMENTS: OrgDepartment[] = [
     costCenter: 'CC-300',
     headcount: 1
   },
+  // ===== 综合管理部（2026-12-10 按真实组织导入 31 人）=====
+  {
+    id: 'dept_1005366231',
+    name: '综合管理部',
+    code: 'ORG-HRC-GA',
+    parentId: 'dept_root',
+    leaderName: '张其美',
+    costCenter: 'CC-310',
+    headcount: 1
+  },
+  {
+    id: 'dept_hr_policy',
+    name: '人力政策与方案课',
+    code: 'ORG-HRC-POLICY',
+    parentId: 'dept_1005366231',
+    leaderName: '李洁雪',
+    costCenter: 'CC-311',
+    headcount: 4
+  },
+  {
+    id: 'dept_hr_bp',
+    name: '业务伙伴课',
+    code: 'ORG-HRC-BP',
+    parentId: 'dept_1005366231',
+    leaderName: '何欣艳',
+    costCenter: 'CC-312',
+    headcount: 5
+  },
+  {
+    id: 'dept_hr_service',
+    name: '员工服务课',
+    code: 'ORG-HRC-SVC',
+    parentId: 'dept_1005366231',
+    leaderName: '袁占儿',
+    costCenter: 'CC-313',
+    headcount: 2
+  },
+  {
+    id: 'dept_hr_logistics',
+    name: '后勤及安全管理课',
+    code: 'ORG-HRC-EHS',
+    parentId: 'dept_1005366231',
+    leaderName: '石义军',
+    costCenter: 'CC-314',
+    headcount: 10
+  },
+  {
+    id: 'dept_hr_reception',
+    name: '接待服务课',
+    code: 'ORG-HRC-REC',
+    parentId: 'dept_1005366231',
+    leaderName: '李璐',
+    costCenter: 'CC-315',
+    headcount: 9
+  },
   {
     id: 'dept_exec',
     name: '集团管理层',
