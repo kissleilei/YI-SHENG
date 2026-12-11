@@ -57,7 +57,12 @@ async function main() {
   const isListening = () => {
     try {
       const out = execSync('netstat -ano', { encoding: 'utf8', windowsHide: true });
-      return out.split(/\r?\n/).some((l) => l.includes(`:${PORT}`) && l.includes('LISTENING'));
+      return out.split(/\r?\n/).some((l) => {
+        if (!l.includes('LISTENING')) return false;
+        // 精确匹配端口号，避免误命中 10.6.197.78:30008 这类同前缀端口
+        const m = l.trim().match(/^(?:TCP|UDP)\s+(\S+):(\d+)\s/);
+        return !!m && m[2] === String(PORT);
+      });
     } catch { return false; }
   };
 
@@ -65,7 +70,7 @@ async function main() {
   if (!listening) {
     console.log('\n  → 端口未监听，自动拉起服务...');
     try {
-      execSync('"' + process.execPath + '" "' + path.join(ROOT, '内网服务守护.cjs') + '" --once', {
+      execSync('"' + process.execPath + '" "' + path.join(ROOT, 'intranet-guard.cjs') + '" --once', {
         stdio: 'ignore', timeout: 45000, cwd: ROOT
       });
     } catch { /* 忽略 */ }

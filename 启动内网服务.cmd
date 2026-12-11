@@ -1,59 +1,19 @@
 @echo off
 chcp 65001 >nul
-title ç¿¼å£° IAM æ–‡åŒ– OS - å†…ç½‘æœåŠ¡ (ç«¯å£ 3000)
+title Yisheng IAM Intranet Service
 cd /d "%~dp0"
 
 rem ============================================================
-rem  ç¿¼å£° IAM æ–‡åŒ– OS å†…ç½‘æœåŠ¡å¯åŠ¨å…¥å£
+rem  ÒíÉù IAM ÎÄ»¯ OS ÄÚÍø·şÎñ ¡ª¡ª ÊÖ¶¯Æô¶¯Èë¿Ú
 rem
-rem  åŒå‡»æœ¬æ–‡ä»¶å³å¯å¯åŠ¨ï¼ˆæœåŠ¡ä¼šè„±ç¦»æœ¬çª—å£è¿è¡Œï¼Œçª—å£å¯å…³ï¼‰ã€‚
-rem  è®¿é—®åœ°å€ï¼šhttp://10.6.197.78:3000/
+rem  ·ÃÎÊµØÖ·£ºhttp://10.6.197.78:3000/
 rem
-rem  æœºåˆ¶ï¼šå†…ç½‘æœåŠ¡å®ˆæŠ¤.cjs ä»¥ detached æ–¹å¼æ‹‰èµ·çœŸæ­£çš„å®ˆæŠ¤è¿›ç¨‹ï¼Œ
-rem        å®ˆæŠ¤è¿›ç¨‹æ¯ 15 ç§’å·¡æ£€ä¸€æ¬¡ï¼Œç«¯å£æ‰äº†è‡ªåŠ¨é‡æ‹‰ã€‚
-rem        åŒæ—¶å·²æ³¨å†Œç™»å½•è‡ªå¯ï¼ˆHKCU\...\Run\YishengIAMIntranetï¼‰ï¼Œ
-rem        å¼€æœºç™»å½•åæ— éœ€æ‰‹åŠ¨è¿è¡Œæœ¬æ–‡ä»¶ã€‚
+rem  ×¢Òâ£º±¾ÎÄ¼şÇëÓÃ¡¸Ë«»÷¡¹ÔËĞĞ£¬²»Òª´ÓÃüÁîĞĞ/É³ÏäÀïÅÜ¡£
+rem  É³Ïä»áÔÚÃüÁî½áÊøÊ±ÇåÀíËüÅÉÉúµÄ½ø³ÌÊ÷£¬Ë«»÷Æô¶¯ÔòÓÉ
+rem  Explorer À­Æğ£¬·şÎñÄÜ³¤ÆÚ×¤Áô¡£
+rem
+rem  ÒÑÅäÖÃµÇÂ¼×ÔÆô£¨HKCU\...\Run\YishengIAMIntranet£©£¬
+rem  ¿ª»úµÇÂ¼ºó»á×Ô¶¯Æô¶¯£¬ÎŞĞèÊÖ¶¯ÔËĞĞ±¾ÎÄ¼ş¡£
 rem ============================================================
 
-set NODE_EXE=C:\Users\HYNN\.workbuddy\binaries\node\versions\24.14.0\node.exe
-if not exist "%NODE_EXE%" set NODE_EXE=node
-
-rem ç”Ÿäº§æ¨¡å¼å¿…é¡»æœ‰ distï¼›ç¼ºå¤±æ—¶å…ˆæ„å»ºä¸€æ¬¡
-if not exist "dist\index.html" (
-  echo é¦–æ¬¡è¿è¡Œï¼Œæ­£åœ¨æ„å»ºå‰ç«¯äº§ç‰©ï¼Œè¯·ç¨å€™...
-  call npm run build
-)
-
-rem æ¸…ç† vite ç¼“å­˜ï¼Œé¿å…æ—§æ¨¡å—å¯¼è‡´æ”¹åŠ¨ä¸ç”Ÿæ•ˆ
-if exist "node_modules\.vite" rmdir /s /q "node_modules\.vite" 2>nul
-if exist "node_modules\.vite-temp" rmdir /s /q "node_modules\.vite-temp" 2>nul
-
-rem å¯åŠ¨å®ˆæŠ¤ï¼ˆ--daemon ä¼šæ´¾ç”Ÿç‹¬ç«‹è¿›ç¨‹åç«‹å³é€€å‡ºï¼‰
-"%NODE_EXE%" "%~dp0å†…ç½‘æœåŠ¡å®ˆæŠ¤.cjs" --daemon
-
-rem ç­‰å¾…ç«¯å£å°±ç»ª
-set /a WAIT=0
-:WAIT_LOOP
-netstat -ano | findstr ":3000" | findstr "LISTENING" >nul
-if not errorlevel 1 goto READY
-set /a WAIT+=1
-if %WAIT% geq 30 goto TIMEOUT
-ping -n 2 127.0.0.1 >nul
-goto WAIT_LOOP
-
-:READY
-echo.
-echo ============================================
-echo   æœåŠ¡å·²å¯åŠ¨
-echo   è®¿é—®åœ°å€ï¼š http://10.6.197.78:3000/
-echo   æœ¬çª—å£å¯å®‰å…¨å…³é—­ï¼ŒæœåŠ¡ä¼šç»§ç»­è¿è¡Œ
-echo ============================================
-echo.
-timeout /t 6 >nul
-exit /b 0
-
-:TIMEOUT
-echo.
-echo å¯åŠ¨è¶…æ—¶ï¼Œè¯·æŸ¥çœ‹ server.log ä¸­çš„é”™è¯¯ä¿¡æ¯ã€‚
-pause
-exit /b 1
+call "%~dp0intranet-guard.cmd"

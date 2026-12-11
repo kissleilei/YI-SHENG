@@ -26,3 +26,9 @@ src/data/communityStore.json
 .guard.pid
 server.log
 守护日志.log
+
+# 内网服务运行时产物（不入库）
+server.bundle.mjs
+.server.pid
+.guard.pid
+service.log
