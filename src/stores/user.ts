@@ -157,8 +157,16 @@ export const useUserStore = defineStore('user', () => {
   const canEnterAdminConsole = computed(() => can('admin:console:enter'));
 
   function hydrateFromMember(member: OrgMember, baseStats?: Partial<User>) {
-    const nextBadge = baseStats?.equippedBadge ?? '';
-    const nextPrefs = baseStats?.preferences || {
+    /**
+     * 只接受「同一个用户」的历史统计（2026-12-11 修复）：
+     * 会话恢复时会把整个 user 对象塞回来，如果换了账号（或快照来自默认演示账号），
+     * 头像/简介/技能会串成别人的。这里按 id 校验，跨账号一律不继承。
+     */
+    const sameUser = Boolean(baseStats?.id && baseStats.id === member.id);
+    const stats: Partial<User> | undefined = sameUser ? baseStats : undefined;
+
+    const nextBadge = stats?.equippedBadge ?? '';
+    const nextPrefs = stats?.preferences || {
       notifyEmail: true,
       notifyPraise: true,
       publicProfile: true
@@ -185,7 +193,8 @@ export const useUserStore = defineStore('user', () => {
       id: member.id,
       empNo: member.empNo,
       name: member.name,
-      avatar: baseStats?.avatar || member.avatar,
+      // 头像以组织目录为准；目录缺失时才回落到本人历史值（绝不继承他人）
+      avatar: member.avatar || stats?.avatar || '',
       jobTitle: member.jobTitle,
       department: member.department,
       deptId: member.deptId,
@@ -197,15 +206,15 @@ export const useUserStore = defineStore('user', () => {
       workLocation: member.workLocation,
       email: member.email,
       joinedAt: member.joinedAt,
-      bio: baseStats?.bio || `所属 ${member.deptPath}，践行第一性原理与同侪文化。`,
-      skills: baseStats?.skills?.length
-        ? baseStats.skills
+      bio: stats?.bio || `所属 ${member.deptPath}，践行第一性原理与同侪文化。`,
+      skills: stats?.skills?.length
+        ? stats.skills
         : ['企业协同', '敏捷实践', member.jobTitle],
-      praiseCount: baseStats?.praiseCount ?? 0,
-      praiseSentCount: baseStats?.praiseSentCount ?? 0,
+      praiseCount: stats?.praiseCount ?? 0,
+      praiseSentCount: stats?.praiseSentCount ?? 0,
       equippedBadge: nextBadge,
       preferences: { ...nextPrefs },
-      unreadNoticeCount: baseStats?.unreadNoticeCount ?? 0
+      unreadNoticeCount: stats?.unreadNoticeCount ?? 0
     };
     equippedBadge.value = nextBadge;
   }

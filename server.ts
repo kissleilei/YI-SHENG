@@ -1048,9 +1048,16 @@ async function startServer() {
     const distPath = path.resolve(__dirname, 'dist');
     // 构建产物以 base '/YI-SHENG/' 输出（GitHub Pages 同构），静态资源必须带前缀挂载，
     // 否则 /YI-SHENG/assets/*.js 会落到 SPA fallback 返回 HTML，浏览器拒绝执行 → 白屏。
-    app.use('/YI-SHENG', express.static(distPath));
-    app.use(express.static(distPath));
+    // HTML 不缓存：改了版立刻生效，避免浏览器拿旧 index.html 指向已删除的旧 JS（表现为白屏/图片破图）
+    const staticOpts = {
+      setHeaders: (res: any, filePath: string) => {
+        if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-store, must-revalidate');
+      }
+    };
+    app.use('/YI-SHENG', express.static(distPath, staticOpts));
+    app.use(express.static(distPath, staticOpts));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
