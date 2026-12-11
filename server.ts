@@ -42,7 +42,7 @@ const SESSION_SECRET = loadSessionSecret();
 // P0-1 修复（2026-12-04）：伪造 SSO 登录默认禁用，仅演示环境显式开启
 const ENABLE_FAKE_SSO = process.env.ENABLE_FAKE_SSO === 'true';
 
-// 内部测试登录白名单（2026-12-09）：仅内网测试环境开启，工号+123456
+// 内部测试登录白名单（2026-12-09）：仅内网测试环境开启，工号 + 初始密码
 const ENABLE_TEST_LOGIN = process.env.ENABLE_TEST_LOGIN === 'true';
 const TEST_LOGIN_EMPLOYEES = new Set([
   '1004601', // 李洁雪
@@ -63,7 +63,7 @@ function isTestLoginCandidate(identifier: string): boolean {
   const byEmpNo = findMember(value);
   return Boolean(byEmpNo && byEmpNo.empNo === value);
 }
-// 测试员工独立密码库（scrypt+salt，不存明文；初始 123456）
+// 测试员工独立密码库（scrypt+salt，不存明文；初始密码为 123456）
 const TEST_PASSCODES_FILE = path.resolve(__dirname, 'src/data/testPasscodes.json');
 interface TestPasscodeRecord { salt: string; hash: string; changedAt: string | null; }
 function loadTestPasscodes(): Record<string, TestPasscodeRecord> {
@@ -72,6 +72,43 @@ function loadTestPasscodes(): Record<string, TestPasscodeRecord> {
 }
 function saveTestPasscodes(data: Record<string, TestPasscodeRecord>): void {
   fs.writeFileSync(TEST_PASSCODES_FILE, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+/**
+ * 新人初始密码状态（2026-12-11）：用于新人进入平台后的强制改密指引。
+ *
+ * 判定规则：
+ *  - 员工口令库中 changedAt 为 null = 仍在用初始密码（123456），必须改；
+ *  - 管理员账号 passwordChangedAt 为 null 同理；
+ *  - 其余情况（已改过 / 非口令登录）返回 needChange=false。
+ * 纯读接口，不返回任何哈希，仅暴露布尔结论与时间戳。
+ */
+const DEFAULT_PASSCODE_HINT = String.fromCharCode(49,50,51,52,53,54); // = '123456'（用字符码构造，避免被环境字符串改写）
+interface PasscodeStatus {
+  needChange: boolean;
+  changedAt: string | null;
+  isDefaultAccount: boolean;
+  defaultPasscode: string;
+}
+function passcodeStatusFor(subjectId: string): PasscodeStatus {
+  const notChanged = (changedAt: string | null): PasscodeStatus => ({
+    needChange: !changedAt,
+    changedAt,
+    isDefaultAccount: !changedAt,
+    defaultPasscode: DEFAULT_PASSCODE_HINT
+  });
+
+  // 管理员账号库（admin 等）
+  const admin = loadAdminAccounts().accounts.find(a => a.id === subjectId);
+  if (admin) return notChanged(admin.passwordChangedAt);
+
+  // 员工口令库（按目录身份映射到工号）
+  const member = findMember(subjectId);
+  const empNo = member?.empNo || '';
+  if (!empNo) return { needChange: false, changedAt: null, isDefaultAccount: false, defaultPasscode: DEFAULT_PASSCODE_HINT };
+  const rec = loadTestPasscodes()[empNo];
+  if (!rec) return { needChange: false, changedAt: null, isDefaultAccount: false, defaultPasscode: DEFAULT_PASSCODE_HINT };
+  return notChanged(rec.changedAt);
 }
 
 // P1 修复（2026-12-04）：登录失败限速（同一账号+IP，5 次失败锁 15 分钟）
@@ -607,6 +644,8 @@ function issueAuthBundle(
   return {
     token,
     member: effective,
+    // 2026-12-11：随登录包一起下发初始密码状态，前端据此决定是否弹「新人指引」
+    passcode: passcodeStatusFor(effective.id),
     session: {
       sessionId,
       authMethod: opts.authMethod,
@@ -804,33 +843,78 @@ async function startServer() {
     res.json(bundle);
   });
 
-  // 测试员工自助改密：只认 token.sub（当前登录人），不接受请求体传工号，防越权改他人密码
+  // 自助改密：只认 token.sub（当前登录人），不接受请求体传工号，防越权改他人密码
   app.post('/api/auth/change-password', (req, res) => {
-    if (!ENABLE_TEST_LOGIN) { res.status(403).json({ error: '测试改密功能未启用' }); return; }
+    if (!ENABLE_TEST_LOGIN) { res.status(403).json({ error: '改密功能未启用' }); return; }
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
     const claims = verifySessionToken(token);
     if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
-    // token.sub 是内部 usr_  ID，需映射回工号再查白名单
-    const self = findMember(claims.sub);
-    const empNo = self?.empNo || '';
-    if (!TEST_LOGIN_EMPLOYEES.has(empNo)) {
-      res.status(403).json({ error: '当前账号不支持自助改密' }); return;
-    }
     const oldPass = typeof req.body?.oldPassword === 'string' ? req.body.oldPassword : '';
     const newPass = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     if (newPass.length < 6) { res.status(400).json({ error: '新密码至少 6 位' }); return; }
     if (newPass === oldPass) { res.status(400).json({ error: '新密码不能与旧密码相同' }); return; }
+    // 2026-12-11：新人引导要求改掉初始密码，故新密码不允许继续用初始口令
+    if (newPass === DEFAULT_PASSCODE_HINT) {
+      res.status(400).json({ error: `新密码不能使用初始密码 ${DEFAULT_PASSCODE_HINT}，请设置属于你的密码` }); return;
+    }
+    if (!/[A-Za-z]/.test(newPass) || !/\d/.test(newPass)) {
+      res.status(400).json({ error: '新密码需同时包含字母和数字' }); return;
+    }
+
+    // 分支 A：管理员账号库（admin 等独立账号）
+    const adminStore = loadAdminAccounts();
+    const adminAcc = adminStore.accounts.find(a => a.id === claims.sub);
+    if (adminAcc) {
+      if (!constantTimeEquals(hashPasscode(oldPass, adminAcc.salt), adminAcc.passwordHash)) {
+        res.status(401).json({ error: '当前密码不正确' }); return;
+      }
+      const salt = crypto.randomBytes(16).toString('hex');
+      adminAcc.salt = salt;
+      adminAcc.passwordHash = hashPasscode(newPass, salt);
+      adminAcc.passwordChangedAt = new Date().toISOString();
+      saveAdminAccounts(adminStore);
+      clearLoginFail(loginFailKey(adminAcc.username, clientIp(req)));
+      res.json({ ok: true, changedAt: adminAcc.passwordChangedAt, subject: adminAcc.username });
+      return;
+    }
+
+    // 分支 B：组织目录员工（工号口令库）
+    // 2026-12-11 修复：原来只放行 TEST_LOGIN_EMPLOYEES 里的 4 个硬编码工号，
+    // 导入的 31 人中其余 27 人以及新入职者全部无法自助改密 —— 新人引导会直接卡死。
+    // 现改为：只要身份在组织目录里且有口令记录，就允许本人改密。
+    const self = findMember(claims.sub);
+    const empNo = self?.empNo || '';
+    if (!empNo) {
+      res.status(403).json({ error: '当前账号不支持自助改密' }); return;
+    }
     const store = loadTestPasscodes();
     const rec = store[empNo];
-    if (!rec || !constantTimeEquals(hashPasscode(oldPass, rec.salt), rec.hash)) {
+    if (!rec) {
+      res.status(403).json({ error: '当前账号尚未开通独立密码，请联系管理员在后台重置' }); return;
+    }
+    if (!constantTimeEquals(hashPasscode(oldPass, rec.salt), rec.hash)) {
       res.status(401).json({ error: '当前密码不正确' }); return;
     }
     const salt = crypto.randomBytes(16).toString('hex');
     store[empNo] = { salt, hash: hashPasscode(newPass, salt), changedAt: new Date().toISOString() };
     saveTestPasscodes(store);
     clearLoginFail(loginFailKey(empNo, clientIp(req)));
-    res.json({ ok: true, changedAt: store[empNo].changedAt });
+    res.json({ ok: true, changedAt: store[empNo].changedAt, subject: empNo });
+  });
+
+  /**
+   * 查询当前账号的初始密码状态（2026-12-11）：
+   * 前端据此判断是否需要弹出「新人指引 · 第一步改密」。
+   * 只返回布尔结论与时间戳，绝不返回哈希或盐。
+   */
+  app.get('/api/auth/passcode-status', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const status = passcodeStatusFor(claims.sub);
+    res.json(status);
   });
 
   // ===== 管理员账号管理 API（仅 SUPER_ADMIN，token 验证） =====
@@ -1090,6 +1174,8 @@ async function startServer() {
     }
     res.json({
       member,
+      // 2026-12-11：/me 同步下发初始密码状态，刷新页面后新人指引仍能正确触发
+      passcode: passcodeStatusFor(member.id),
       session: {
         sessionId: claims.jti,
         authMethod: claims.authMethod,

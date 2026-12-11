@@ -34,6 +34,7 @@ import {
   ExternalLink,
   LogOut
 } from 'lucide-vue-next';
+import OnboardingGuide from '@/components/common/OnboardingGuide.vue';
 
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
@@ -46,13 +47,45 @@ const message = useMessage();
 const isMobileSidebarOpen = ref(false);
 const isAccountMenuOpen = ref(false);
 
+// ===== 新人首次进入引导（2026-12-11）=====
+// 触发：仍在用初始密码（强制，先改密）→ 或首次登录（一次性功能速览）
+const showOnboarding = ref(false);
+const ONBOARDING_KEY = 'yisheng_onboarding_v1';
+
+function hasCompletedOnboarding(): boolean {
+  try {
+    const raw = localStorage.getItem(ONBOARDING_KEY) || '{}';
+    const parsed = JSON.parse(raw) as Record<string, boolean>;
+    return Boolean(parsed[userStore.user?.id || '']);
+  } catch {
+    return false;
+  }
+}
+
+/** 指引触发判定：必须改密 > 首次进入 */
+function shouldShowOnboarding(): boolean {
+  if (userStore.passcodeState.needChange) return true;
+  return !hasCompletedOnboarding();
+}
+
 onMounted(async () => {
   await Promise.all([
     userStore.fetchUser(),
     growthStore.loadGrowthData(),
     messageStore.loadNotices()
   ]);
+  // 拉取初始密码状态（服务端权威），拿到后再决定是否弹指引，避免先闪一下再弹
+  await userStore.pullPasscodeStatus();
+  if (shouldShowOnboarding()) {
+    // 延后一帧，等用户身份渲染完成再弹，避免遮罩卡在加载态
+    setTimeout(() => { showOnboarding.value = true; }, 260);
+  }
 });
+
+/** 指引完成后：不再重复打扰（改密状态已由 store 更新） */
+function handleOnboardingCompleted() {
+  showOnboarding.value = false;
+}
 
 // 品牌 Logo（带 Vite base，兼容 GitHub Pages 子路径与内网根路径）
 const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
@@ -517,6 +550,12 @@ async function handleLogout() {
       </footer>
 
     </div>
+
+    <!-- 新人首次进入引导：第一步强制改密（初始密码 123456），之后是平台功能速览 -->
+    <OnboardingGuide
+      v-model:show="showOnboarding"
+      @completed="handleOnboardingCompleted"
+    />
 
   </div>
 </template>

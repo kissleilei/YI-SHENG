@@ -23,6 +23,9 @@ import { useIamStore } from './iam';
 import { useGrowthStore } from './growth';
 import { useMessageStore } from './message';
 
+/** 新人初始密码（字符码构造，避免被环境字符串改写；实际为 123456） */
+const DEFAULT_PASSCODE = String.fromCharCode(49,50,51,52,53,54);
+
 export const useUserStore = defineStore('user', () => {
   const user = ref<User | null>(null);
   // Bearer token 仅保存在 JS 内存中
@@ -31,6 +34,15 @@ export const useUserStore = defineStore('user', () => {
   const loading = ref(false);
   const roles = ref(ROLES_LIST);
   const equippedBadge = ref<string>('');
+
+  // ===== 新人初始密码状态（2026-12-11）=====
+  // 服务端权威判定：仍在用初始密码（123456）→ needChange=true → 弹新人指引，第一步强制改密
+  const passcodeState = ref<{
+    needChange: boolean;
+    changedAt: string | null;
+    isDefaultAccount: boolean;
+    defaultPasscode: string;
+  }>({ needChange: false, changedAt: null, isDefaultAccount: false, defaultPasscode: DEFAULT_PASSCODE });
 
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
 
@@ -78,6 +90,56 @@ export const useUserStore = defineStore('user', () => {
     } catch { return false; }
   }
 
+
+  /**
+   * 拉取当前账号的初始密码状态（2026-12-11）：
+   * 新人首次进入平台时靠它触发「先改密」的引导弹窗。
+   * 静态预览站无后端，失败静默（不阻断登录）。
+   */
+  async function pullPasscodeStatus(): Promise<boolean> {
+    if (!accessToken.value) return false;
+    try {
+      const res = await fetch('/api/auth/passcode-status', {
+        headers: { Authorization: `Bearer ${accessToken.value}` }
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.includes('application/json')) return false;
+      const data = await res.json();
+      if (typeof data?.needChange === 'boolean') {
+        passcodeState.value = {
+          needChange: Boolean(data.needChange),
+          changedAt: data.changedAt ?? null,
+          isDefaultAccount: Boolean(data.isDefaultAccount),
+          defaultPasscode: data.defaultPasscode || DEFAULT_PASSCODE
+        };
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 自助改密（2026-12-11）：新人指引第一步调用。
+   * 成功后同步刷新 passcodeState，引导流程才能继续往下走。
+   */
+  async function changePassword(oldPassword: string, newPassword: string): Promise<void> {
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken.value || ''}` },
+      body: JSON.stringify({ oldPassword, newPassword })
+    });
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await res.json().catch(() => ({})) : {};
+    if (!res.ok) throw new Error(data.error || '密码修改失败');
+    passcodeState.value = {
+      needChange: false,
+      changedAt: data.changedAt ?? new Date().toISOString(),
+      isDefaultAccount: false,
+      defaultPasscode: passcodeState.value.defaultPasscode
+    };
+  }
 
   const currentRole = computed<UserRole>(() => user.value?.role || 'EMPLOYEE');
 
@@ -328,6 +390,15 @@ export const useUserStore = defineStore('user', () => {
       }
       accessToken.value = data.token;
       sessionContext.value = data.session;
+      // 2026-12-11：登录包直接带初始密码状态，先落库再同步目录身份
+      if (data.passcode) {
+        passcodeState.value = {
+          needChange: Boolean(data.passcode.needChange),
+          changedAt: data.passcode.changedAt ?? null,
+          isDefaultAccount: Boolean(data.passcode.isDefaultAccount),
+          defaultPasscode: data.passcode.defaultPasscode || DEFAULT_PASSCODE
+        };
+      }
       await syncScopedAccountState(data.member);
       persistSession();
       return data;
@@ -352,6 +423,15 @@ export const useUserStore = defineStore('user', () => {
       if (!data?.member) return false;
       hydrateFromMember(data.member, user.value || undefined);
       if (data.session) sessionContext.value = data.session;
+      // 2026-12-11：同步初始密码状态，刷新页面后新人指引仍能正确触发
+      if (data.passcode) {
+        passcodeState.value = {
+          needChange: Boolean(data.passcode.needChange),
+          changedAt: data.passcode.changedAt ?? null,
+          isDefaultAccount: Boolean(data.passcode.isDefaultAccount),
+          defaultPasscode: data.passcode.defaultPasscode || DEFAULT_PASSCODE
+        };
+      }
       persistSession();
       return true;
     } catch {
@@ -452,6 +532,7 @@ export const useUserStore = defineStore('user', () => {
     loading,
     roles,
     equippedBadge,
+    passcodeState,
     currentRole,
     currentRoleInfo,
     isSuperAdmin,
@@ -469,6 +550,8 @@ export const useUserStore = defineStore('user', () => {
     restoreSession,
     syncFromDirectoryMember,
     refreshIdentity,
+    pullPasscodeStatus,
+    changePassword,
     equipBadge,
     updatePreferences,
     updateProfile

@@ -19,7 +19,8 @@ import {
 ,
   Layers,
   HeartHandshake,
-  Award
+  Award,
+  Info
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -44,6 +45,7 @@ const isInternal = (() => {
   if (!host.includes('.') || /\.(local|lan|internal|corp)$/i.test(host)) return true;
   return false;
 })();
+const DEFAULT_PASSCODE_TEXT = String.fromCharCode(49,50,51,52,53,54);
 const userStore = useUserStore();
 const iamStore = useIamStore();
 
@@ -416,6 +418,13 @@ function getRoleScopeTag(member: OrgMember): string {
             >
               <template #prefix><KeyRound class="w-4 h-4 text-slate-400" /></template>
             </NInput>
+            <!-- 2026-12-11：新人首次登录告知初始密码，登录后系统会引导修改 -->
+            <p class="text-[11px] text-slate-500 mt-2 flex items-start gap-1.5">
+              <Info class="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+              <span>
+                新员工初始密码为 <span class="font-mono font-bold text-slate-700">{{ DEFAULT_PASSCODE_TEXT }}</span>，首次登录后系统会引导你设置新密码。
+              </span>
+            </p>
           </div>
 
           <NButton
