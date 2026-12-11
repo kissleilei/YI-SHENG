@@ -26,7 +26,24 @@ const route = useRoute();
 const router = useRouter();
 const message = useMessage();
 const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
-const isInternal = import.meta.env.DEV; // 内网完整版(dev)隐藏演示登录入口
+/**
+ * 是否内网完整版（2026-12-11 修正）：
+ * 原来判 `import.meta.env.DEV`，但内网已切生产模式（NODE_ENV=production），
+ * DEV 变 false → 内网被误判成"公开预览站"，演示入口就冒出来了。
+ * 改为按访问地址判断：局域网/本机 = 内网版；GitHub Pages 等公网 = 预览站。
+ */
+const isInternal = (() => {
+  if (import.meta.env.DEV) return true;
+  const host = location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  // 私有网段：10.x / 172.16-31.x / 192.168.x
+  if (/^10\./.test(host)) return true;
+  if (/^192\.168\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+  // 内网域名（无点或 .local/.lan/.internal）
+  if (!host.includes('.') || /\.(local|lan|internal|corp)$/i.test(host)) return true;
+  return false;
+})();
 const userStore = useUserStore();
 const iamStore = useIamStore();
 

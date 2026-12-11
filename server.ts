@@ -1046,6 +1046,9 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distPath = path.resolve(__dirname, 'dist');
+    // 构建产物以 base '/YI-SHENG/' 输出（GitHub Pages 同构），静态资源必须带前缀挂载，
+    // 否则 /YI-SHENG/assets/*.js 会落到 SPA fallback 返回 HTML，浏览器拒绝执行 → 白屏。
+    app.use('/YI-SHENG', express.static(distPath));
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

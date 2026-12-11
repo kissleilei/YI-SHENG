@@ -4,7 +4,8 @@ title 翼声 IAM 文化 OS - 内网服务 (端口 3000)
 cd /d "%~dp0"
 
 set PORT=3000
-set DISABLE_HMR=true
+rem 生产模式：直接服务 dist 静态产物，加载快、多人访问稳定（改代码后需重新 build）
+set NODE_ENV=production
 set ENABLE_FAKE_SSO=true
 set ENABLE_TEST_LOGIN=true
 
@@ -27,6 +28,12 @@ echo   访问地址： http://10.6.197.78:3000/
 echo   关闭此窗口 = 停止服务
 echo ============================================
 echo.
+
+rem 生产模式必须有 dist；缺失时先构建一次
+if not exist "dist\index.html" (
+  echo 首次运行，正在构建前端产物，请稍候...
+  call npm run build
+)
 
 rem 清理 vite 缓存，避免旧模块导致改动不生效
 if exist "node_modules\.vite" rmdir /s /q "node_modules\.vite" 2>nul
