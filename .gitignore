@@ -20,3 +20,9 @@ src/data/testPasscodes.json
 src/data/.session-secret
 src/data/iamPermissionStore.json
 src/data/communityStore.json
+
+# 内网服务运行时状态（不入库）
+.server.pid
+.guard.pid
+server.log
+守护日志.log
