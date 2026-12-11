@@ -19,3 +19,4 @@ src/data/auditLog.json
 src/data/testPasscodes.json
 src/data/.session-secret
 src/data/iamPermissionStore.json
+src/data/communityStore.json

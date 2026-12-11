@@ -6,6 +6,12 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import type { Post, PraiseCard } from '@/types';
 import { cultureApi } from '@/services/api';
+import {
+  onCommunityRemoteChange,
+  scheduleCommunityPush,
+  startCommunityPolling,
+  syncCommunityOnStart
+} from '@/services/communitySync';
 import { useGrowthStore } from './growth';
 import { useUserStore } from './user';
 
@@ -20,6 +26,25 @@ export const useFeedStore = defineStore('feed', () => {
   const selectedTag = ref('');
   const searchQuery = ref('');
   const loading = ref(false);
+
+  // ===== 服务端社区同步（2026-12-11）=====
+  let syncReady = false;
+  async function ensureSynced(): Promise<void> {
+    if (syncReady) return;
+    syncReady = true;
+    onCommunityRemoteChange(() => {
+      void loadPosts();
+      void loadPraiseCards();
+    });
+    const result = await syncCommunityOnStart();
+    // 服务端快照可能已覆盖本地缓存，必须重新读一次，否则界面还停留在旧数据
+    // （syncReady 已置 true，这里重载不会递归触发同步）
+    if (result !== 'offline') {
+      void loadPosts();
+      void loadPraiseCards();
+    }
+    startCommunityPolling();
+  }
 
   // 频道列表（开放多元社区频道，避免窄话题限制）
   const channels = [
@@ -57,6 +82,7 @@ export const useFeedStore = defineStore('feed', () => {
   });
 
   async function loadPosts(channel?: string) {
+    await ensureSynced();
     if (posts.value.length === 0) {
       loading.value = true;
     }
@@ -92,6 +118,7 @@ export const useFeedStore = defineStore('feed', () => {
   }
 
   async function loadPraiseCards() {
+    await ensureSynced();
     try {
       praiseCards.value = await cultureApi.getPraiseCards();
     } catch (e) {
@@ -126,6 +153,7 @@ export const useFeedStore = defineStore('feed', () => {
     });
 
     posts.value.unshift(res.post);
+    scheduleCommunityPush();
     growthStore.growth = res.growth;
     growthStore.point = res.point;
     growthStore.tasks = res.tasks;
@@ -142,6 +170,7 @@ export const useFeedStore = defineStore('feed', () => {
       post.isLiked = res.isLiked;
       post.likesCount = res.likesCount;
     }
+    scheduleCommunityPush();
     return res;
   }
 
@@ -152,6 +181,7 @@ export const useFeedStore = defineStore('feed', () => {
       post.isCollected = res.isCollected;
       post.collectCount += res.isCollected ? 1 : -1;
     }
+    scheduleCommunityPush();
     return res;
   }
 
@@ -161,16 +191,19 @@ export const useFeedStore = defineStore('feed', () => {
     if (post) {
       post.isTop = res.isTop;
     }
+    scheduleCommunityPush();
     return res;
   }
 
   async function deletePost(postId: string) {
     await cultureApi.deletePost(postId);
     posts.value = posts.value.filter(p => p.id !== postId);
+    scheduleCommunityPush(0);
   }
 
   async function markPraiseCardOpened(cardId: string) {
     praiseCards.value = await cultureApi.markPraiseCardOpened(cardId);
+    scheduleCommunityPush();
     return praiseCards.value;
   }
 
@@ -198,6 +231,7 @@ export const useFeedStore = defineStore('feed', () => {
         : undefined
     });
     praiseCards.value.unshift(res.card);
+    scheduleCommunityPush();
 
     growthStore.point = res.point;
     growthStore.tasks = res.tasks;
@@ -216,6 +250,7 @@ export const useFeedStore = defineStore('feed', () => {
       card.isLiked = res.isLiked;
       card.likesCount = res.likesCount;
     }
+    scheduleCommunityPush();
     return res;
   }
 
@@ -226,6 +261,7 @@ export const useFeedStore = defineStore('feed', () => {
     note = ''
   ): Promise<PraiseCard[]> {
     praiseCards.value = await cultureApi.moderatePraiseCard(cardId, status, note);
+    scheduleCommunityPush(0);
     return praiseCards.value;
   }
 
@@ -241,6 +277,7 @@ export const useFeedStore = defineStore('feed', () => {
     channels,
     postingChannels,
     loading,
+    ensureSynced,
     loadPosts,
     selectChannel,
     selectTag,

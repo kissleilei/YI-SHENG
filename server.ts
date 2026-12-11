@@ -407,6 +407,36 @@ function constantTimeEquals(a: string, b: string): boolean {
 // 权限配置从浏览器 localStorage 迁到服务端：登录时用授权表签发角色，
 // 否则「给人设了超管，他登录后能看页面但写接口 403」——token 里还是目录旧角色。
 const IAM_STORE_FILE = path.resolve(__dirname, 'src/data/iamPermissionStore.json');
+
+// ===== 社区数据桶（2026-12-11：让 31 人看到同一份社区，而非各自浏览器本地）=====
+const COMMUNITY_STORE_FILE = path.resolve(__dirname, 'src/data/communityStore.json');
+
+interface CommunityStore {
+  version: number;          // 乐观锁：每次写入 +1，冲突返回 409 让前端重新拉取
+  updatedAt: string;
+  posts: unknown[];
+  praiseCards: unknown[];
+  comments: Record<string, unknown[]>;
+}
+
+function loadCommunityStore(): CommunityStore {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(COMMUNITY_STORE_FILE, 'utf8')) as Partial<CommunityStore>;
+    return {
+      version: Number(parsed.version) || 0,
+      updatedAt: parsed.updatedAt || '',
+      posts: Array.isArray(parsed.posts) ? parsed.posts : [],
+      praiseCards: Array.isArray(parsed.praiseCards) ? parsed.praiseCards : [],
+      comments: parsed.comments && typeof parsed.comments === 'object' ? parsed.comments : {}
+    };
+  } catch {
+    return { version: 0, updatedAt: '', posts: [], praiseCards: [], comments: {} };
+  }
+}
+
+function saveCommunityStore(store: CommunityStore): void {
+  fs.writeFileSync(COMMUNITY_STORE_FILE, JSON.stringify(store, null, 2) + '\n', 'utf8');
+}
 // 2026-12-10 角色精简：后台入口不再按固定角色名，改为按「是否有 admin:console:enter」动态判定
 const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'AUDITOR'];
 
@@ -593,7 +623,7 @@ function issueAuthBundle(
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' })); // 社区配图为内联 base64，单帖可能数百 KB
 
   // 钉钉 OAuth2：前端询问是否可用 + 拿授权地址
   app.get('/api/auth/dingtalk/config', (_req, res) => {
@@ -916,6 +946,47 @@ async function startServer() {
   };
   // 白名单动态化：内置 4 个后台角色 + 授权表里含 admin:console:enter 的自定义角色
   const opsGuard = requireRole(resolveOpsRole, opsAllowedRoles, verifySessionToken);
+
+  // ===== 社区数据共享接口（2026-12-11）=====
+  // 读取：任何登录用户。写入：任何登录用户，带 baseVersion 做乐观锁防并发覆盖。
+  app.get('/api/community/state', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) {
+      res.status(401).json({ error: '会话未认证或已过期' }); return;
+    }
+    res.json(loadCommunityStore());
+  });
+
+  app.put('/api/community/state', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) {
+      res.status(401).json({ error: '会话未认证或已过期' }); return;
+    }
+    const body = req.body || {};
+    if (
+      !Array.isArray(body.posts) ||
+      !Array.isArray(body.praiseCards) ||
+      !body.comments ||
+      typeof body.comments !== 'object'
+    ) {
+      res.status(400).json({ error: '社区数据结构非法：需要 posts / praiseCards 数组与 comments 对象' }); return;
+    }
+    const current = loadCommunityStore();
+    if (typeof body.baseVersion === 'number' && body.baseVersion !== current.version) {
+      res.status(409).json({ error: '社区数据已被他人更新，请刷新后重试', state: current }); return;
+    }
+    const next: CommunityStore = {
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+      posts: body.posts,
+      praiseCards: body.praiseCards,
+      comments: body.comments
+    };
+    saveCommunityStore(next);
+    res.json({ ok: true, version: next.version, updatedAt: next.updatedAt });
+  });
 
   // ===== IAM 权限授权表接口（2026-12-09）=====
   // 自己的授权：任何登录用户可读（前端登录后同步，普通员工也能拿到自己被授予的角色）
