@@ -137,12 +137,23 @@ const LOCAL_SCENE_FALLBACKS = [
   sceneNightRunImg
 ];
 
+/**
+ * 配图地址清洗（2026-12-11 改为白名单）：
+ * 只放行「内联 base64」与「构建产物里的静态资源」，其余一律换成内置场景图。
+ * 原实现只挡 unsplash，导致开发模式遗留的 /src/assets/... 路径、其他外链、
+ * 旧 hash 资源都会原样保留 → 内网加载失败 → 破图。
+ */
 function sanitizeSceneUrl(url: string | undefined, idx = 0): string {
   if (!url) return '';
-  if (url.includes('unsplash.com')) {
-    return LOCAL_SCENE_FALLBACKS[idx % LOCAL_SCENE_FALLBACKS.length];
-  }
-  return url;
+  const s = String(url).trim();
+  if (!s) return '';
+  const fallback = LOCAL_SCENE_FALLBACKS[idx % LOCAL_SCENE_FALLBACKS.length];
+  // 1) 内联图片
+  if (s.startsWith('data:image/') && s.includes('base64')) return s;
+  // 2) 构建产物静态资源（带 hash 的 assets 目录）
+  if (/\/assets\/[A-Za-z0-9._-]+\.(webp|png|jpe?g|avif|gif)$/i.test(s)) return s;
+  // 3) 其余：外链、开发模式路径、旧资源、未知协议 → 用本地场景图兜底
+  return fallback;
 }
 
 export function recalculateLevel(growth: GrowthAccount): GrowthAccount {
