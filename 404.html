@@ -1,66 +1,22 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="./logo-wing.png" />
-    <script>
-      // SPA fallback：404.html 把原路径编码到 ?redirect=，这里恢复成 History 路径
-      (function () {
-        var m = location.search.match(/[?&]redirect=([^&]*)/);
-        if (!m) return;
-        var target = decodeURIComponent(m[1]);
-        if (!target) return;
-        var base = location.pathname.replace(/\/index\.html$/, '').replace(/\/$/, '');
-        var url = base + '/' + target.replace(/^\//, '');
-        history.replaceState(null, '', url);
-      })();
-    </script>
-    <title>翼声 - 企业文化社区平台</title>
-    <meta name="description" content="翼声（Yisheng）企业内部文化运营平台，连接员工与企业文化，激发组织活力。" />
-    <meta property="og:title" content="翼声 - 企业文化社区平台" />
-    <meta property="og:description" content="企业内部文化运营平台（Culture Operating System），把企业文化从制度要求变成员工主动参与。" />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    
-    <!-- 拦截第三方浏览器插件注入造成的 cross-origin SecurityError -->
-    <script>
-      (function() {
-        window.addEventListener('error', function(event) {
-          var isExtension = event.filename && (event.filename.indexOf('chrome-extension://') !== -1 || event.filename.indexOf('moz-extension://') !== -1);
-          var isSecurity = event.message && (
-            event.message.indexOf('Blocked a frame with origin') !== -1 ||
-            event.message.indexOf('cross-origin frame') !== -1 ||
-            event.message.indexOf('SecurityError') !== -1
-          );
-          if (isExtension || isSecurity) {
-            event.stopImmediatePropagation();
-            event.preventDefault();
-            return true;
-          }
-        }, true);
-
-        window.addEventListener('unhandledrejection', function(event) {
-          var msg = event.reason && (event.reason.message || String(event.reason));
-          if (msg && (
-            msg.indexOf('Blocked a frame with origin') !== -1 ||
-            msg.indexOf('cross-origin frame') !== -1 ||
-            msg.indexOf('SecurityError') !== -1
-          )) {
-            event.stopImmediatePropagation();
-            event.preventDefault();
-          }
-        });
-      })();
-    </script>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <script type="module" crossorigin src="/YI-SHENG/assets/index-D4Mn32GI.js"></script>
-    <link rel="stylesheet" crossorigin href="/YI-SHENG/assets/index-7ZyY-jVE.css">
-  </head>
-  <body class="bg-slate-50 text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900 min-h-screen">
-    <div id="app"></div>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <title>翼声 - 正在跳转…</title>
+  <script>
+    // GitHub Pages 没有 SPA fallback：直接访问 /YI-SHENG/dashboard 会落到这个 404.html。
+    // 把当前路径编码后跳回子路径首页，让 Vue Router 恢复路由。
+    (function () {
+      var BASE = '/YI-SHENG/';
+      var path = location.pathname;
+      var sub = path.indexOf(BASE) === 0 ? path.slice(BASE.length) : '';
+      var target = BASE + '?redirect=' + encodeURIComponent(sub + location.search + location.hash);
+      location.replace(target);
+    })();
+  </script>
+</head>
+<body>
+  <p>正在跳转，请稍候…</p>
+  <a href="/YI-SHENG/">如果未自动跳转，请点击这里</a>
+</body>
 </html>
