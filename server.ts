@@ -297,6 +297,79 @@ function loadDirectory(): DirectoryIdentity[] {
 }
 const DIRECTORY_IDENTITIES: DirectoryIdentity[] = loadDirectory();
 
+interface DepartmentNode {
+  id: string;
+  name: string;
+  code: string;
+  parentId: string | null;
+  leaderName: string;
+  costCenter: string;
+  headcount: number;
+}
+
+/**
+ * 由真实人员目录推导部门树（2026-12-11）。
+ *
+ * 目录里的 deptPath 形如「东莞公司 / 综合管理部 / 人力政策与方案课」，
+ * 按路径逐级建节点：叶子节点用成员自己的 deptId，中间层级用 dept_seg_* 生成，
+ * 保证「同一个部门既作为上级出现、又作为直属部门出现」时不会分裂成两个节点。
+ */
+function buildDepartments(list: DirectoryIdentity[]): DepartmentNode[] {
+  // 叶子路径 → 部门 id（同一路径下的成员 deptId 一致）
+  const leafIdByPath = new Map<string, string>();
+  for (const m of list) {
+    const p = (m.deptPath || '').trim();
+    if (p && m.deptId) leafIdByPath.set(p, m.deptId);
+  }
+
+  const segId = (path: string): string =>
+    leafIdByPath.get(path) || `dept_seg_${path.split(' / ').length}_${path.split(' / ').pop()}`;
+
+  const paths = new Set<string>();
+  for (const m of list) {
+    const segs = (m.deptPath || m.department || '').split('/').map(s => s.trim()).filter(Boolean);
+    for (let i = 1; i <= segs.length; i++) paths.add(segs.slice(0, i).join(' / '));
+  }
+
+  // 节点 id：叶子用成员自己的 deptId；根节点固定 dept_root；中间层级用 dept_seg_*
+  const nodeIdOf = (path: string): string => {
+    const leaf = leafIdByPath.get(path);
+    if (leaf) return leaf;
+    const segs = path.split(' / ');
+    return segs.length === 1 ? 'dept_root' : segId(path);
+  };
+
+  const nodes = new Map<string, DepartmentNode>();
+  for (const path of paths) {
+    const segs = path.split(' / ');
+    const name = segs[segs.length - 1];
+    const parentPath = segs.length > 1 ? segs.slice(0, -1).join(' / ') : null;
+    const id = nodeIdOf(path);
+    nodes.set(path, {
+      id,
+      name,
+      code: `ORG-${id}`,
+      parentId: parentPath ? nodeIdOf(parentPath) : null,
+      leaderName: '',
+      costCenter: '',
+      headcount: 0
+    });
+  }
+
+  // headcount 按子树统计：根节点=全员数，中间节点=含下级
+  for (const m of list) {
+    const segs = (m.deptPath || m.department || '').split('/').map(s => s.trim()).filter(Boolean);
+    for (let i = 1; i <= segs.length; i++) {
+      const node = nodes.get(segs.slice(0, i).join(' / '));
+      if (node) node.headcount += 1;
+    }
+  }
+
+  return [...nodes.values()];
+}
+
+const DIRECTORY_DEPARTMENTS: DepartmentNode[] = buildDepartments(DIRECTORY_IDENTITIES);
+
 interface TokenPayload {
   jti: string;
   sub: string;
@@ -1070,6 +1143,25 @@ async function startServer() {
     };
     saveCommunityStore(next);
     res.json({ ok: true, version: next.version, updatedAt: next.updatedAt });
+  });
+
+  // ===== 真实人员目录接口（2026-12-11）=====
+  // 背景：前端打包时内置的是「脱敏演示目录」（GitHub Pages 公开站用），
+  // 内网跑同一份产物就会看到「演示员工01」这类假人名。
+  // 解决：内网登录后由前端拉本接口，用真实钉钉目录替换演示目录；
+  //      公开静态站没有后端，拉取失败自动回退打包数据，行为不变。
+  app.get('/api/directory', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) {
+      res.status(401).json({ error: '会话未认证或已过期' }); return;
+    }
+    res.json({
+      source: process.env.USE_MOCK_DIRECTORY === 'true' ? 'MOCK' : 'DINGTALK',
+      updatedAt: new Date().toISOString(),
+      members: DIRECTORY_IDENTITIES,
+      departments: DIRECTORY_DEPARTMENTS
+    });
   });
 
   // ===== IAM 权限授权表接口（2026-12-09）=====

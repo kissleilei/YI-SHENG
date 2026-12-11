@@ -21,7 +21,7 @@ import {
   LEVEL_PRIVILEGES
 } from '@/mock/data';
 import { loadTaskTemplates } from '@/data/taskTemplates';
-import { ORG_MEMBERS } from '@/data/iamCatalog';
+import { getDirectoryMembers } from '@/services/directory';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
@@ -186,7 +186,8 @@ export function getLevelDiscountRate(level: number): {
 }
 
 function findMember(uid: string): OrgMember | undefined {
-  return ORG_MEMBERS.find(m => m.id === uid);
+  // 2026-12-11：走运行时目录（内网=服务端真实钉钉目录），不再直接读打包内的演示目录
+  return getDirectoryMembers().find(m => m.id === uid);
 }
 
 interface AccountSeedBundle {
@@ -1063,7 +1064,9 @@ export const cultureApi = {
     const senderFlows = getFlowsFor(senderId);
     const senderTasks = getTasksFor(senderId);
 
-    const matchedRecipient = ORG_MEMBERS.find(
+    // 2026-12-11：收件人按运行时目录匹配（内网=真实钉钉目录），
+    // 这样卡上的 recipient.id 才是真实工号 id，致谢榜才统计得准
+    const matchedRecipient = getDirectoryMembers().find(
       m => m.name === payload.recipientName.trim() || m.id === payload.recipientName.trim()
     );
     if (matchedRecipient && matchedRecipient.id === senderId) {
@@ -1108,6 +1111,8 @@ export const cultureApi = {
       isOpened: false,
       // 后台开启「夸夸卡先审后发」时，新卡进入待审队列，前台不展示
       status: getStored<boolean>('yisheng_praise_review_v1', false) ? 'PENDING' : 'NORMAL',
+      // 2026-12-11：写入精确时间戳，「本周文化榜样」按它做时间窗口统计
+      createdAtIso: new Date().toISOString(),
       createdAt: '刚刚'
     };
 
@@ -1599,7 +1604,7 @@ export const cultureApi = {
   },
 
   async getAllMallOrders(): Promise<MallOrder[]> {
-    const knownUids = Array.from(new Set(['usr_001', ...ORG_MEMBERS.map(m => m.id)]));
+    const knownUids = Array.from(new Set(['usr_001', ...getDirectoryMembers().map(m => m.id)]));
     const merged: MallOrder[] = [];
     for (const uid of knownUids) {
       const list = getOrdersFor(uid);
@@ -1754,7 +1759,7 @@ export const cultureApi = {
   ): Promise<MallOrder[]> {
     const searchUids =
       actorRole === 'ADMIN'
-        ? Array.from(new Set([activeUserId, 'usr_001', ...ORG_MEMBERS.map(m => m.id)]))
+        ? Array.from(new Set([activeUserId, 'usr_001', ...getDirectoryMembers().map(m => m.id)]))
         : [activeUserId];
 
     for (const uid of searchUids) {

@@ -43,6 +43,8 @@ import LetterOpenModal from '@/components/common/LetterOpenModal.vue';
 import PraiseShareModal from '@/components/common/PraiseShareModal.vue';
 import type { PraiseCard } from '@/types';
 import { getAvatarForName } from '@/utils/avatars';
+import { isDemoContent } from '@/data/demoContent';
+import { isServerDirectory } from '@/services/directory';
 import { findTaskByTrigger } from '@/utils/taskUtils';
 
 const route = useRoute();
@@ -251,14 +253,10 @@ function removeRecognizedTag(tag: string) {
 }
 
 // 热门 #标签 动态聚合统计
+// 2026-12-11：去掉写死的基线数字（极致创新 141 / 坦诚有爱 85 …），
+// 改为完全按真实动态里出现的标签计数，统计不到就不展示，绝不编造热度。
 const hotTagsList = computed(() => {
-  const baseCounts: Record<string, number> = {
-    极致创新: 141,
-    坦诚有爱: 85,
-    客户第一: 63,
-    组织协同: 50
-  };
-  const counts = new Map<string, number>(Object.entries(baseCounts));
+  const counts = new Map<string, number>();
   for (const post of feedStore.posts) {
     for (const tag of post.tags || []) {
       counts.set(tag, (counts.get(tag) || 0) + 1);
@@ -268,46 +266,85 @@ const hotTagsList = computed(() => {
     .map(([tag, posts]) => ({
       tag,
       posts,
-      isHot: posts >= 80 || (feedStore.posts.some(p => p.tags.includes(tag) && p.createdAt === '刚刚'))
+      isHot: posts >= 3
     }))
     .sort((a, b) => b.posts - a.posts)
     .slice(0, 6);
 });
 
-// 文化之星榜单（基于组织成员目录与实时感谢卡数据聚合）
+/**
+ * 本周文化榜样（2026-12-11 改为真实数据）
+ *
+ * 之前是写死的假榜单：人数取自打包内的演示目录（显示「演示员工01」），
+ * 致谢次数取自硬编码 basePraises，命中不到就一律兜底成「10 次致谢」。
+ * 现在完全基于真实数据计算：
+ *   人员 = 运行时人员目录（内网为服务端真实钉钉目录）
+ *   次数 = 实际收到的感谢卡张数（服务端社区快照同步而来，非写死）
+ *   窗口 = 本周（周一 00:00 起），用卡片的 createdAtIso 判定
+ * 平台内置的演示内容（虚构人物）不计入真实榜单。
+ */
+function startOfThisWeek(): number {
+  const now = new Date();
+  const day = (now.getDay() + 6) % 7; // 周一=0
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 0, 0, 0, 0);
+  return monday.getTime();
+}
+
 const culturalStars = computed(() => {
-  const basePraises: Record<string, number> = {
-    usr_001: 42,
-    usr_002: 38,
-    usr_003: 46,
-    usr_004: 31,
-    usr_005: 64,
-    usr_006: 4
-  };
-  const extraFromCards = new Map<string, number>();
+  const roster = iamStore.members;
+  const byId = new Map(roster.map(m => [m.id, m]));
+  const byName = new Map(roster.map(m => [m.name, m]));
+  // 公开静态站没有后端，跑的是打包内置的脱敏演示目录 → 允许展示演示内容；
+  // 内网（真实目录）只认真人收到的卡，平台内置演示内容不计入。
+  const demoMode = !isServerDirectory();
+  const weekStart = startOfThisWeek();
+  const acc = new Map<string, {
+    id: string;
+    name: string;
+    dept: string;
+    avatar: string;
+    week: number;
+    total: number;
+    lastAt: number;
+  }>();
+
   for (const card of feedStore.visiblePraiseCards) {
-    if (card.createdAt === '刚刚') {
-      extraFromCards.set(
-        card.recipient.name,
-        (extraFromCards.get(card.recipient.name) || 0) + 1
-      );
-    }
+    if ((card.status || 'NORMAL') !== 'NORMAL') continue;
+    if (!demoMode && isDemoContent(card.id)) continue;
+
+    const member = byId.get(card.recipient?.id || '') || byName.get(card.recipient?.name || '');
+    if (!member && !demoMode) continue; // 真实目录模式下，目录外的人不进榜
+
+    const key = member
+      ? member.id
+      : `demo:${card.recipient?.id || card.recipient?.name || card.id}`;
+
+    const at = card.createdAtIso ? Date.parse(card.createdAtIso) : NaN;
+    const inWeek = Number.isFinite(at) && at >= weekStart;
+    const cur = acc.get(key) || {
+      id: key,
+      name: member?.name || card.recipient?.name || '同事',
+      dept: member?.department || member?.deptPath || card.recipient?.department || '',
+      avatar: member?.avatar || card.recipient?.avatar || getAvatarForName(member?.name || card.recipient?.name || ''),
+      week: 0,
+      total: 0,
+      lastAt: 0
+    };
+    cur.total += 1;
+    if (inWeek) cur.week += 1;
+    if (Number.isFinite(at)) cur.lastAt = Math.max(cur.lastAt, at);
+    acc.set(key, cur);
   }
-  return iamStore.members
-    .map(m => {
-      const isSelf = userStore.user?.id === m.id;
-      const base = isSelf
-        ? userStore.user?.praiseCount ?? basePraises[m.id] ?? 0
-        : (basePraises[m.id] ?? 10) + (extraFromCards.get(m.name) || 0);
-      return {
-        name: m.name,
-        dept: m.department,
-        praises: base,
-        avatar: m.avatar || getAvatarForName(m.name)
-      };
-    })
-    .sort((a, b) => b.praises - a.praises)
-    .slice(0, 4);
+
+  return [...acc.values()]
+    .sort((a, b) => b.week - a.week || b.total - a.total || b.lastAt - a.lastAt)
+    .slice(0, 5)
+    .map(x => ({
+      ...x,
+      // 主数字优先给本周次数；本周为 0 时退回累计，并在标签上标明
+      praises: x.week || x.total,
+      scopeLabel: x.week ? '次致谢' : '次致谢·累计'
+    }));
 });
 
 // 本地图片读取与画布压缩（适配 localStorage 存储配额并保障秒开）
@@ -842,14 +879,14 @@ async function handlePublishPost() {
                 <Award class="w-4 h-4 text-amber-500" />
                 <span>本周文化榜样</span>
               </span>
-              <span class="text-[11px] text-slate-600 font-normal">获赠致谢排序</span>
+              <span class="text-[11px] text-slate-600 font-normal">按实际收到的感谢卡排序</span>
             </div>
           </template>
 
           <div class="space-y-3">
             <div
               v-for="(star, index) in culturalStars"
-              :key="star.name"
+              :key="star.id"
               class="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50 transition-colors"
             >
               <div class="flex items-center gap-3">
@@ -873,8 +910,27 @@ async function handlePublishPost() {
 
               <div class="text-right">
                 <span class="text-xs font-bold text-amber-600 tabular-nums">{{ star.praises }}</span>
-                <span class="text-[10px] text-slate-600 block">次致谢</span>
+                <span class="text-[10px] text-slate-600 block">{{ star.scopeLabel }}</span>
               </div>
+            </div>
+
+            <!-- 没有真实致谢记录时如实说明，不编造榜单 -->
+            <div
+              v-if="!culturalStars.length"
+              class="py-5 px-3 text-center rounded-lg bg-slate-50 border border-dashed border-slate-200"
+            >
+              <div class="text-xs font-bold text-slate-700">本周还没有人收到致谢</div>
+              <div class="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                榜单只统计同事之间真实互发的感谢卡，<br />送出第一张卡就能让 TA 上榜。
+              </div>
+              <button
+                type="button"
+                class="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-orange-700 hover:underline cursor-pointer"
+                @click="isPraiseModalOpen = true"
+              >
+                <HeartHandshake class="w-3.5 h-3.5" />
+                去送一张感谢卡
+              </button>
             </div>
           </div>
         </NCard>
@@ -910,6 +966,11 @@ async function handlePublishPost() {
                 <NTag v-if="item.isHot" size="tiny" type="error" :bordered="false" round>爆</NTag>
               </div>
               <span class="text-[11px] text-slate-600 tabular-nums">{{ item.posts }} 讨论</span>
+            </div>
+
+            <!-- 没有真实动态时如实说明 -->
+            <div v-if="!hotTagsList.length" class="py-4 text-center text-[11px] text-slate-500">
+              还没有动态使用标签，发布动态后这里会显示真实热度
             </div>
           </div>
         </NCard>

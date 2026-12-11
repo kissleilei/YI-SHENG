@@ -26,7 +26,7 @@ import type {
   ViolationReasonCode
 } from '@/types/adminOps';
 import { getStored, setStored } from '@/services/api';
-import { ORG_MEMBERS } from '@/data/iamCatalog';
+import { getDirectoryMembers } from '@/services/directory';
 import { useFeedStore } from './feed';
 import { useConfigStore } from './config';
 import { useUserStore } from './user';
@@ -400,7 +400,7 @@ function createDefaultUserGovernance(): Record<string, UserGovernanceProfile> {
   };
 
   const map: Record<string, UserGovernanceProfile> = {};
-  for (const m of ORG_MEMBERS) {
+  for (const m of getDirectoryMembers()) {
     const p = presets[m.id] || {};
     map[m.id] = {
       userId: m.id,

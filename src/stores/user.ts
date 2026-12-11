@@ -85,7 +85,11 @@ export const useUserStore = defineStore('user', () => {
         } as any;
       }
       // 刷新页面时也把服务端授权表同步一次（失败静默，静态站无后端）
-      void useIamStore().pullFromServer(accessToken.value || '');
+      // 先换真实人员目录，再同步授权表——授权表按成员 id 挂载，目录错了授权就对不上人
+      const iamStore = useIamStore();
+      void iamStore.pullDirectory(accessToken.value || '').then(() =>
+        iamStore.pullFromServer(accessToken.value || '')
+      );
       return true;
     } catch { return false; }
   }
@@ -284,6 +288,9 @@ export const useUserStore = defineStore('user', () => {
   async function syncScopedAccountState(member: OrgMember) {
     // 2026-12-09：先同步服务端 IAM 授权表，保证角色以服务端配置为准（内网完整版）
     const iamStore = useIamStore();
+    // 2026-12-11：先换真实人员目录（内网为钉钉真实目录，公开站无后端自动保留演示目录），
+    // 再同步授权表——否则授权表挂到「演示员工」id 上，真实目录一换就全错位
+    await iamStore.pullDirectory(accessToken.value || '').catch(() => false);
     await iamStore.pullFromServer(accessToken.value || '').catch(() => false);
     cultureApi.setActiveUser(member);
     const growthStore = useGrowthStore();

@@ -265,7 +265,7 @@ const ROLE_ALIAS: Record<string, UserRole> = {
   LEADER: 'EMPLOYEE'
 };
 
-function normalizeRole(raw: unknown): UserRole {
+export function normalizeRole(raw: unknown): UserRole {
   const key = String(raw ?? '').toUpperCase();
   return ROLE_ALIAS[key] || (key as UserRole) || 'EMPLOYEE';
 }

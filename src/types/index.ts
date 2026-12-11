@@ -299,6 +299,8 @@ export interface PraiseCard {
   moderateNote?: string;
   /** 赠分是否已回退（防止删→恢复→再删导致重复退分） */
   pointRefunded?: boolean;
+  /** 精确创建时间（ISO）。2026-12-11 起新建卡片必写，用于「本周」窗口统计 */
+  createdAtIso?: string;
   createdAt: string;
 }
 

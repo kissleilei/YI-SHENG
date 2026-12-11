@@ -34,6 +34,11 @@ import {
 } from '@/data/iamCatalog';
 import { evaluateAccess, getSubtreeDeptIds } from '@/utils/iam';
 import {
+  getDirectoryDepartments,
+  getDirectoryMembers,
+  pullDirectoryFromServer
+} from '@/services/directory';
+import {
   EMPLOYEE_ROLE,
   GRADE_ROLES,
   GRADE_SCOPE_KEYWORD,
@@ -456,6 +461,46 @@ export const useIamStore = defineStore('iam', () => {
   }
 
   /** 拉取授权表：普通员工拿到自己的授权，后台管理员拿全量 */
+  /**
+   * 拉取服务端真实人员目录（2026-12-11）。
+   *
+   * 打包产物内置的是脱敏演示目录（公开站用），内网必须换成服务端真实钉钉目录，
+   * 否则组织架构、感谢卡收件人、文化榜样榜单全是「演示员工」这类假数据。
+   * 公开静态站没有后端 → 拉取失败，静默保留打包目录，行为不变。
+   */
+  async function pullDirectory(token: string): Promise<boolean> {
+    const ok = await pullDirectoryFromServer(token);
+    if (!ok) return false;
+
+    members.value = getDirectoryMembers().map(m => ({ ...m, roles: [...m.roles] }));
+    const nextDepartments = getDirectoryDepartments();
+    if (nextDepartments.length) {
+      departments.value = nextDepartments.map(d => ({ ...d }));
+      selectedDeptId.value = nextDepartments[0].id;
+    }
+
+    // 成员 id 整体换了一套（演示目录 → 真实目录），成员授权表必须按新 id 重建，
+    // 否则后台授权、角色统计会全部对不上人。
+    const saved = loadJSON<Record<string, MemberGrant>>(MEMBER_GRANTS_KEY, {});
+    const rebuilt: Record<string, MemberGrant> = {};
+    for (const m of members.value) {
+      const base = buildDefaultGrant(m);
+      const prev = saved[m.id];
+      rebuilt[m.id] = prev
+        ? {
+            ...base,
+            ...prev,
+            roleKeys: normalizeRoleKeys(prev.roleKeys?.length ? prev.roleKeys : base.roleKeys),
+            extraPermissions: [...(prev.extraPermissions || [])],
+            deniedPermissions: [...(prev.deniedPermissions || [])]
+          }
+        : base;
+    }
+    memberGrants.value = rebuilt;
+    saveMemberGrants();
+    return true;
+  }
+
   async function pullFromServer(token: string): Promise<boolean> {
     if (!token) return false;
     let changed = false;
@@ -690,6 +735,7 @@ export const useIamStore = defineStore('iam', () => {
     effectivePermissionsOf,
     saveMemberGrant,
     membersWithPermission,
+    pullDirectory,
     pullFromServer,
     pushToServer,
     applyGradeRules,

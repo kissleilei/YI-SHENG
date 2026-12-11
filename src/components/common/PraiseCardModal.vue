@@ -15,8 +15,8 @@ import { HeartHandshake, Sparkles, Coins } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useGrowthStore } from '@/stores/growth';
 import { useCultureTheme } from '@/composables/useCultureTheme';
-import type { PraiseCard } from '@/types';
-import { ORG_MEMBERS } from '@/data/iamCatalog';
+import type { OrgMember, PraiseCard } from '@/types';
+import { getDirectoryMembers } from '@/services/directory';
 
 const props = defineProps<{
   show: boolean;
@@ -33,15 +33,16 @@ const growthStore = useGrowthStore();
 const { corporateValues, getValueTagType } = useCultureTheme();
 
 const recipientName = ref('');
-const recipientDept = ref('平台研发中心');
+// 2026-12-11：默认值不再写死演示部门「平台研发中心」，按所选同事的真实部门自动带出
+const recipientDept = ref('');
 const valueTag = ref<PraiseCard['valueTag']>('客户第一');
 const praiseText = ref('');
 const pointGift = ref(30);
 const cardTheme = ref<PraiseCard['cardTheme']>('amber');
 const isSubmitting = ref(false);
 
-// 快捷选择：从组织目录动态取（不再硬编码，内部测试员工也能被选到）
-const colleagues = computed(() => ORG_MEMBERS.slice(0, 6).map(m => ({
+// 快捷选择：运行时人员目录（内网=真实钉钉目录，公开站=脱敏演示目录）
+const colleagues = computed(() => getDirectoryMembers().slice(0, 8).map(m => ({
   name: m.name,
   dept: `${m.department} · ${m.jobTitle || m.primaryRole}`
 })));
@@ -50,7 +51,7 @@ const colleagues = computed(() => ORG_MEMBERS.slice(0, 6).map(m => ({
 const memberMatches = computed(() => {
   const q = recipientName.value.trim().toLowerCase();
   if (!q) return [];
-  return ORG_MEMBERS
+  return getDirectoryMembers()
     .filter(m => m.empNo.toLowerCase().includes(q) || m.name.toLowerCase().includes(q))
     .slice(0, 8);
 });
@@ -59,7 +60,7 @@ function selectColleague(c: { name: string; dept: string }) {
   recipientName.value = c.name;
   recipientDept.value = c.dept;
 }
-function selectMember(m: (typeof ORG_MEMBERS)[number]) {
+function selectMember(m: OrgMember) {
   recipientName.value = m.name;
   recipientDept.value = `${m.department} · ${m.jobTitle || m.primaryRole}`;
 }
@@ -153,7 +154,7 @@ async function handleSubmit() {
         <label class="font-bold text-slate-800">所在部门 / 团队</label>
         <NInput
           v-model:value="recipientDept"
-          placeholder="例如：平台研发中心 · 架构部"
+          placeholder="例如：综合管理部 · 人力政策与方案课"
           size="medium"
         />
       </div>
