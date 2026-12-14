@@ -29,6 +29,7 @@ import {
   TriangleAlert
 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
+import { isPasscodeSkipActive, markPasscodeSkipped } from '@/utils/passcodeSkip';
 
 const props = defineProps<{
   show: boolean;
@@ -65,8 +66,15 @@ const isSuperAdmin = computed(() => {
   return u.role === 'SUPER_ADMIN' || (u.roles || []).includes('SUPER_ADMIN');
 });
 
-/** 强制改密：还在用初始密码时，第 1 步不可跳过（超管豁免） */
-const mustChangePassword = computed(() => userStore.passcodeState.needChange && !isSuperAdmin.value);
+/**
+ * 强制改密：还在用初始密码时，第 1 步标为「必须」（超管豁免）。
+ * 2026-12-14：点过「跳过」且未满 24 小时 → 视为非强制，弹窗可关闭、可跳过。
+ * 注意：服务端 needChange 仍是权威状态，跳过只是前端暂缓提醒，不改服务端数据。
+ */
+const skipActive = ref(false);
+const mustChangePassword = computed(() =>
+  userStore.passcodeState.needChange && !isSuperAdmin.value && !skipActive.value
+);
 const defaultPasscode = computed(() => userStore.passcodeState.defaultPasscode || DEFAULT_PASSCODE);
 
 /** 功能速览步骤（不含改密步骤） */
@@ -225,6 +233,21 @@ function handleSkip() {
   finish();
 }
 
+/**
+ * 2026-12-14：跳过初始密码修改，24 小时内不再提醒。
+ * 只写前端标记，服务端 needChange 保持权威；到期后若仍是初始密码，下次登录照常弹。
+ */
+function handleSkipPassword() {
+  if (pwdSaving.value) return;
+  markPasscodeSkipped(userStore.user?.id);
+  skipActive.value = true;
+  // 清空表单，避免下次弹出时残留
+  pwdOld.value = ''; pwdNew.value = ''; pwdConfirm.value = ''; pwdError.value = '';
+  message.info('已跳过密码设置，24 小时内不再提醒。建议尽快在个人中心修改为自己的密码');
+  emit('completed');
+  emit('update:show', false);
+}
+
 /** 完成 */
 function finish() {
   writeOnboardingFlag();
@@ -246,6 +269,8 @@ watch(
         emit('update:show', false);
         return;
       }
+      // 读取该账号的跳过状态（过期会自动清理），决定改密步骤是否强制
+      skipActive.value = isPasscodeSkipActive(userStore.user?.id);
       // 需要改密 → 从第 0 步（强制改密）开始；否则若首次进入 → 从速览开始
       step.value = mustChangePassword.value ? 0 : (readOnboardingFlag() ? 0 : 1);
       if (!mustChangePassword.value && readOnboardingFlag()) {
@@ -424,6 +449,18 @@ onMounted(() => {
 
       <NButton
         v-if="isPasswordStep"
+        size="large"
+        quaternary
+        type="default"
+        :disabled="pwdSaving"
+        class="shrink-0"
+        @click="handleSkipPassword"
+      >
+        跳过，24 小时内不再提醒
+      </NButton>
+
+      <NButton
+        v-if="isPasswordStep"
         type="primary"
         size="large"
         :loading="pwdSaving"
@@ -458,7 +495,7 @@ onMounted(() => {
       v-if="isMandatory"
       class="mt-2 -mb-4 -mx-4 px-6 py-2.5 bg-slate-50 border-t border-slate-200 text-[10px] text-slate-500 text-center"
     >
-      完成密码设置前无法关闭本窗口 · 密码仅保存在服务端加密存储
+      可跳过：24 小时内不再提醒，到期后若仍为初始密码会再次提示 · 密码仅保存在服务端加密存储
     </div>
   </NModal>
 </template>

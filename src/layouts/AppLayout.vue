@@ -35,6 +35,7 @@ import {
   LogOut
 } from 'lucide-vue-next';
 import OnboardingGuide from '@/components/common/OnboardingGuide.vue';
+import { isPasscodeSkipActive } from '@/utils/passcodeSkip';
 
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
@@ -73,9 +74,12 @@ function isSuperAdminUser(): boolean {
   return u.role === 'SUPER_ADMIN' || (u.roles || []).includes('SUPER_ADMIN');
 }
 
-/** 指引触发判定：必须改密 > 首次进入；超管直接跳过 */
+/** 指引触发判定：必须改密 > 首次进入；超管、24h 内已跳过者直接跳过 */
 function shouldShowOnboarding(): boolean {
   if (isSuperAdminUser()) return false;
+  // 2026-12-14：用户点了「跳过改密」后 24 小时内不再打扰；
+  // 服务端 needChange 仍是权威状态，到期后会自动恢复弹出。
+  if (isPasscodeSkipActive(userStore.user?.id)) return false;
   if (userStore.passcodeState.needChange) return true;
   return !hasCompletedOnboarding();
 }
