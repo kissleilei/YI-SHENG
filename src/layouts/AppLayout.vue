@@ -62,8 +62,20 @@ function hasCompletedOnboarding(): boolean {
   }
 }
 
-/** 指引触发判定：必须改密 > 首次进入 */
+/**
+ * 是否超级管理员（2026-12-14）。
+ * 超管是平台运营者，不是「新人」——不弹新人引导（不改初始密码、不做功能速览）。
+ * 角色来源有两处，都要认：管理员账号库（admin）与后台授予 SUPER_ADMIN 的目录成员。
+ */
+function isSuperAdminUser(): boolean {
+  const u = userStore.user;
+  if (!u) return false;
+  return u.role === 'SUPER_ADMIN' || (u.roles || []).includes('SUPER_ADMIN');
+}
+
+/** 指引触发判定：必须改密 > 首次进入；超管直接跳过 */
 function shouldShowOnboarding(): boolean {
+  if (isSuperAdminUser()) return false;
   if (userStore.passcodeState.needChange) return true;
   return !hasCompletedOnboarding();
 }

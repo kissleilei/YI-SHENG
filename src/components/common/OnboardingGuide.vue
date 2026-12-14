@@ -55,8 +55,18 @@ const pwdConfirm = ref('');
 const pwdSaving = ref(false);
 const pwdError = ref('');
 
-/** 强制改密：还在用初始密码时，第 1 步不可跳过 */
-const mustChangePassword = computed(() => userStore.passcodeState.needChange);
+/**
+ * 是否超级管理员（2026-12-14）：超管是平台运营者，不参与新人引导。
+ * 组件内再兜一层，避免任何路径把 show 置 true 后漏出弹窗。
+ */
+const isSuperAdmin = computed(() => {
+  const u = userStore.user;
+  if (!u) return false;
+  return u.role === 'SUPER_ADMIN' || (u.roles || []).includes('SUPER_ADMIN');
+});
+
+/** 强制改密：还在用初始密码时，第 1 步不可跳过（超管豁免） */
+const mustChangePassword = computed(() => userStore.passcodeState.needChange && !isSuperAdmin.value);
 const defaultPasscode = computed(() => userStore.passcodeState.defaultPasscode || DEFAULT_PASSCODE);
 
 /** 功能速览步骤（不含改密步骤） */
@@ -231,6 +241,11 @@ watch(
   (val) => {
     if (val) {
       pwdError.value = '';
+      // 2026-12-14：超级管理员不弹新人引导（兜底关闭）
+      if (isSuperAdmin.value) {
+        emit('update:show', false);
+        return;
+      }
       // 需要改密 → 从第 0 步（强制改密）开始；否则若首次进入 → 从速览开始
       step.value = mustChangePassword.value ? 0 : (readOnboardingFlag() ? 0 : 1);
       if (!mustChangePassword.value && readOnboardingFlag()) {

@@ -90,6 +90,27 @@ interface PasscodeStatus {
   isDefaultAccount: boolean;
   defaultPasscode: string;
 }
+/**
+ * 判断账号是否为超级管理员（2026-12-14）。
+ *
+ * 超管有两条来源，都要认：
+ *  1. 管理员账号库里的独立账号（username=admin，role=SUPER_ADMIN）；
+ *  2. 组织目录成员被后台 IAM 授权表授予 SUPER_ADMIN（角色以授权表为准）。
+ *
+ * 超管是平台运营者，不是「新人」，不参与新人初始密码流程：
+ * 既不强制改初始密码，也不弹新人功能速览。
+ */
+function isSuperAdminSubject(subjectId: string): boolean {
+  const admin = loadAdminAccounts().accounts.find(a => a.id === subjectId);
+  if (admin) return admin.role === 'SUPER_ADMIN';
+
+  const member = findMember(subjectId);
+  if (!member) return false;
+  const applied = applyGrantToMember(member);
+  return applied.primaryRole === 'SUPER_ADMIN'
+    || (applied.roles || []).includes('SUPER_ADMIN');
+}
+
 function passcodeStatusFor(subjectId: string): PasscodeStatus {
   const notChanged = (changedAt: string | null): PasscodeStatus => ({
     needChange: !changedAt,
@@ -97,6 +118,11 @@ function passcodeStatusFor(subjectId: string): PasscodeStatus {
     isDefaultAccount: !changedAt,
     defaultPasscode: DEFAULT_PASSCODE_HINT
   });
+
+  // 2026-12-14：超级管理员豁免初始密码强制修改
+  if (isSuperAdminSubject(subjectId)) {
+    return { needChange: false, changedAt: null, isDefaultAccount: false, defaultPasscode: DEFAULT_PASSCODE_HINT };
+  }
 
   // 管理员账号库（admin 等）
   const admin = loadAdminAccounts().accounts.find(a => a.id === subjectId);
