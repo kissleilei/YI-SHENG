@@ -105,6 +105,62 @@ const permissionGroups = computed(() => {
   return sorted.map(([module, items]) => ({ module, items }));
 });
 
+// ==================== ①-A 新增员工（2026-12-14） ====================
+// 后台此前只能给已有成员授权，无法加人。此弹窗调用服务端 POST /api/directory/members，
+// 一次性写人员目录 + 初始口令并热加载，无需重启服务即可在列表中看到新人。
+const showCreateMember = ref(false);
+const creatingMember = ref(false);
+const createMemberError = ref('');
+const newMember = reactive({
+  empNo: '', name: '', department: '', deptId: '', title: '',
+  level: 'L2', email: '', location: '', dingtalkId: ''
+});
+
+function openCreateMember() {
+  createMemberError.value = '';
+  newMember.empNo = ''; newMember.name = ''; newMember.department = '';
+  newMember.deptId = ''; newMember.title = ''; newMember.level = 'L2';
+  newMember.email = ''; newMember.location = ''; newMember.dingtalkId = '';
+  showCreateMember.value = true;
+}
+
+async function submitCreateMember() {
+  createMemberError.value = '';
+  if (!newMember.empNo.trim() || !newMember.name.trim()) {
+    createMemberError.value = '工号和姓名必填'; return;
+  }
+  creatingMember.value = true;
+  try {
+    const token = userStore.accessToken || '';
+    const res = await fetch('/api/directory/members', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        empNo: newMember.empNo.trim(), name: newMember.name.trim(),
+        department: newMember.department.trim(), deptId: newMember.deptId.trim(),
+        deptPath: newMember.department.trim(), title: newMember.title.trim(),
+        level: newMember.level, email: newMember.email.trim(),
+        location: newMember.location.trim(), dingtalkId: newMember.dingtalkId.trim(),
+        reason: '后台新增钉钉正式员工'
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '新增失败');
+
+    // 重新拉服务端目录（热加载后立即拿到新人），并自动选中方便接着授权
+    await iamStore.pullDirectory(token);
+    const created = data.member;
+    if (created?.id) selectedMemberId.value = created.id;
+
+    message.success(`已新增 ${created?.name || '员工'}（${data.member?.empNo || ''}），初始密码 123456`);
+    showCreateMember.value = false;
+  } catch (e: any) {
+    createMemberError.value = e.message || '新增员工失败，请重试';
+  } finally {
+    creatingMember.value = false;
+  }
+}
+
 // ==================== ① 成员授权（按人分配权限） ====================
 const memberSearch = ref('');
 const memberDeptFilter = ref<string>('ALL');
@@ -739,9 +795,13 @@ function openDiffModal(item: EnhancedAuditDiff) {
               <Users class="w-4 h-4 text-blue-600" />
               <span>选择要授权的成员</span>
             </h3>
-            <span class="text-[11px] text-slate-500 tabular-nums">
-              {{ adminCapableCount }} 人已有后台权限
-            </span>
+            <NButton size="tiny" type="primary" ghost @click="openCreateMember">
+              <template #icon><Plus class="w-3.5 h-3.5" /></template>
+              新增员工
+            </NButton>
+          </div>
+          <div class="text-[11px] text-slate-500 tabular-nums">
+            {{ adminCapableCount }} 人已有后台权限 · 共 {{ memberList.length }} 人
           </div>
 
           <div class="space-y-2">
@@ -1701,6 +1761,81 @@ function openDiffModal(item: EnhancedAuditDiff) {
           </div>
         </div>
       </div>
+    </NModal>
+
+    <!-- ===== 新增员工弹窗（2026-12-14） ===== -->
+    <NModal
+      v-model:show="showCreateMember"
+      preset="card"
+      title="新增员工（钉钉正式员工）"
+      style="width: 620px; max-width: 94vw;"
+      :bordered="false"
+      :mask-closable="!creatingMember"
+      :close-on-esc="!creatingMember"
+    >
+      <div class="space-y-3">
+        <div class="p-3 rounded-lg bg-blue-50 border border-blue-100 text-[11px] text-blue-800 leading-relaxed">
+          新增后会立即出现在成员列表，用工号 + 初始密码 <strong class="font-mono">123456</strong> 登录。
+          新人默认是普通员工（仅前台）；要开后台权限，请在列表里选中他后按正常授权流程操作。
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">工号 <span class="text-rose-500">*</span></label>
+            <NInput v-model:value="newMember.empNo" size="small" placeholder="如 1007999" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">姓名 <span class="text-rose-500">*</span></label>
+            <NInput v-model:value="newMember.name" size="small" placeholder="真实姓名" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">部门</label>
+            <NInput v-model:value="newMember.department" size="small" placeholder="如 综合管理部" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">部门 ID</label>
+            <NInput v-model:value="newMember.deptId" size="small" placeholder="可留空，沿用 dept_unassigned" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">岗位</label>
+            <NInput v-model:value="newMember.title" size="small" placeholder="如 薪酬专员" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">安全等级</label>
+            <NSelect
+              v-model:value="newMember.level" size="small"
+              :options="[{label:'L2 · 普通员工',value:'L2'},{label:'L3 · 负责人',value:'L3'},{label:'L4 · 管理层',value:'L4'}]"
+            />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">邮箱</label>
+            <NInput v-model:value="newMember.email" size="small" placeholder="选填" />
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-700 block mb-1.5">工作地点</label>
+            <NInput v-model:value="newMember.location" size="small" placeholder="选填" />
+          </div>
+        </div>
+
+        <div>
+          <label class="text-xs font-semibold text-slate-700 block mb-1.5">钉钉 userId</label>
+          <NInput v-model:value="newMember.dingtalkId" size="small" placeholder="选填，便于日后与钉钉目录对照" />
+          <p class="text-[10px] text-slate-400 mt-1">这里只是手动记录，不会自动与钉钉通讯录双向同步。</p>
+        </div>
+
+        <div v-if="createMemberError" class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-medium">
+          {{ createMemberError }}
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <NButton size="small" :disabled="creatingMember" @click="showCreateMember = false">取消</NButton>
+          <NButton size="small" type="primary" :loading="creatingMember" @click="submitCreateMember">
+            确认新增
+          </NButton>
+        </div>
+      </template>
     </NModal>
   </div>
 </template>

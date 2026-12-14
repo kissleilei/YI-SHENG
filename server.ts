@@ -321,7 +321,12 @@ function loadDirectory(): DirectoryIdentity[] {
   }
   return MOCK_DIRECTORY_IDENTITIES;
 }
-const DIRECTORY_IDENTITIES: DirectoryIdentity[] = loadDirectory();
+/**
+ * 人员目录缓存（2026-12-14）：从 const 改为 let，支持后台新增员工后热加载。
+ * 原先是启动一次性加载，新增员工必须重启服务；现在写入 directory.json 后
+ * 调 reloadDirectory() 即可让 /api/directory 与 findMember 立即看到新人。
+ */
+let DIRECTORY_IDENTITIES: DirectoryIdentity[] = loadDirectory();
 
 interface DepartmentNode {
   id: string;
@@ -394,7 +399,13 @@ function buildDepartments(list: DirectoryIdentity[]): DepartmentNode[] {
   return [...nodes.values()];
 }
 
-const DIRECTORY_DEPARTMENTS: DepartmentNode[] = buildDepartments(DIRECTORY_IDENTITIES);
+let DIRECTORY_DEPARTMENTS: DepartmentNode[] = buildDepartments(DIRECTORY_IDENTITIES);
+
+/** 热加载目录：新增员工写入 directory.json 后调用，立即生效无需重启 */
+function reloadDirectory(): void {
+  DIRECTORY_IDENTITIES = loadDirectory();
+  DIRECTORY_DEPARTMENTS = buildDepartments(DIRECTORY_IDENTITIES);
+}
 
 interface TokenPayload {
   jti: string;
@@ -1187,6 +1198,112 @@ async function startServer() {
       updatedAt: new Date().toISOString(),
       members: DIRECTORY_IDENTITIES,
       departments: DIRECTORY_DEPARTMENTS
+    });
+  });
+
+  // ===== 后台新增员工（2026-12-14）=====
+  // 人员目录此前只能改文件 + 重启，运营无法在后台自助加人。
+  // 本接口：超管（或带 iam:org:manage 的角色）可新增钉钉正式员工，
+  // 一次性写 directory.json（名单）+ testPasscodes.json（初始口令），并热加载目录免重启。
+  // 注意：新增的人默认是普通员工（无后台权限），若要给后台角色走「成员权限分配」授权流程。
+  // 用与权限表写入相同的守卫：超管 + 显式带 iam:org:manage 的角色
+  const memberWriteGuard = requireRole(resolveOpsRole, iamAdminRoles, verifySessionToken);
+  app.post('/api/directory/members', memberWriteGuard, (req, res) => {
+    const b = req.body || {};
+    const empNo = String(b.empNo || '').trim();
+    const name = String(b.name || '').trim();
+    if (!empNo || !name) {
+      res.status(400).json({ error: '工号和姓名不能为空' }); return;
+    }
+    if (!/^[0-9A-Za-z_-]{3,32}$/.test(empNo)) {
+      res.status(400).json({ error: '工号格式非法（3-32 位数字/字母/下划线/连字符）' }); return;
+    }
+    if (name.length > 40) {
+      res.status(400).json({ error: '姓名过长' }); return;
+    }
+    const directoryFile = path.resolve(__dirname, 'src/data/directory.json');
+    let members: Array<Record<string, unknown>> = [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(directoryFile, 'utf8'));
+      if (Array.isArray(parsed)) members = parsed;
+    } catch {
+      res.status(500).json({ error: '人员目录文件读取失败，操作已中止' }); return;
+    }
+    if (members.some(m => String(m.empNo) === empNo)) {
+      res.status(409).json({ error: `工号 ${empNo} 已存在，请勿重复添加` }); return;
+    }
+
+    // 头像：与现有风格一致的内置 SVG（取姓名后两字，按姓名散列取色）
+    const initials = name.slice(-2);
+    const hue = Array.from(name).reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="hsl(${hue},70%,55%)"/><stop offset="100%" stop-color="hsl(${(hue + 40) % 360},70%,45%)"/></linearGradient></defs><rect width="120" height="120" rx="60" fill="url(#g)"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="700">${initials.replace(/[<>&"']/g, '')}</text></svg>`;
+
+    const deptPath = String(b.deptPath || b.department || '未分配部门').trim();
+    const newMember = {
+      id: 'usr_' + crypto.randomBytes(4).toString('hex'),
+      empNo,
+      name,
+      email: String(b.email || '').trim(),
+      avatar: 'data:image/svg+xml;utf8,' + encodeURIComponent(svg),
+      jobTitle: String(b.title || '').trim(),
+      deptId: String(b.deptId || 'dept_unassigned').trim(),
+      deptPath,
+      department: String(b.department || deptPath.split(' / ').pop() || '未分配部门').trim(),
+      roles: ['EMPLOYEE'],
+      primaryRole: 'EMPLOYEE',
+      securityLevel: String(b.level || 'L2').trim(),
+      employmentType: 'REGULAR',
+      workLocation: String(b.location || '').trim(),
+      joinedAt: new Date().toISOString().slice(0, 10),
+      _source: 'admin-created-' + new Date().toISOString().slice(0, 10),
+      ...(b.dingtalkId ? { _dingtalkUserId: String(b.dingtalkId).trim() } : {})
+    };
+
+    // 初始口令：scrypt + 随机盐，与 hashPasscode 完全一致的算法
+    const initialPasscode = String(b.passcode || DEFAULT_PASSCODE_HINT);
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = hashPasscode(initialPasscode, salt);
+
+    // 先写文件再热加载：任一写失败都不影响内存目录（不产生"列表有但登不上"的中间态）
+    try {
+      const tmp = directoryFile + '.tmp-' + process.pid;
+      fs.writeFileSync(tmp, JSON.stringify([...members, newMember], null, 2) + '\n', 'utf8');
+      fs.renameSync(tmp, directoryFile);
+
+      const passcodes = loadTestPasscodes();
+      if (!passcodes[empNo]) {
+        passcodes[empNo] = { salt, hash, changedAt: null };
+        saveTestPasscodes(passcodes);
+      }
+    } catch (e) {
+      res.status(500).json({ error: '写入人员数据失败，操作已中止：' + (e as Error).message }); return;
+    }
+
+    reloadDirectory();
+    try {
+      appendAudit({
+        action: '新增员工',
+        operator: (req as any).operator || 'unknown',
+        targetId: newMember.id as string,
+        targetLabel: `${name}（${empNo}）`,
+        reason: String(b.reason || '后台新增钉钉正式员工'),
+        before: null,
+        after: { empNo, name, department: newMember.department, title: newMember.jobTitle }
+      });
+    } catch { /* 审计失败不回滚人员数据，但已写文件成功 */ }
+
+    res.json({
+      ok: true,
+      member: {
+        id: newMember.id,
+        empNo,
+        name,
+        department: newMember.department,
+        jobTitle: newMember.jobTitle,
+        securityLevel: newMember.securityLevel
+      },
+      totalMembers: DIRECTORY_IDENTITIES.length,
+      message: `已新增 ${name}（${empNo}），初始密码 ${initialPasscode}，无需重启即可在列表中看到`
     });
   });
 
