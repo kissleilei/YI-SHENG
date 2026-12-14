@@ -928,32 +928,6 @@ function openDiffModal(item: EnhancedAuditDiff) {
                 <span class="text-[10px] text-slate-400">勾选「普通员工」可一键降回基线（仅前台）</span>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <!-- 普通员工：显式角色卡片（2026-12-14）。勾选=降回基线（发内容+用前台，不进后台） -->
-                <button
-                  type="button"
-                  @click="toggleDraftRole('EMPLOYEE')"
-                  class="text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
-                  :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-50 border-slate-300' : 'border-slate-200 hover:border-slate-300'"
-                >
-                  <span
-                    class="mt-0.5 w-4 h-4 rounded border grid place-items-center shrink-0"
-                    :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-600 border-slate-600 text-white' : 'border-slate-300'"
-                  >
-                    <Check v-if="draft.roleKeys.includes('EMPLOYEE')" class="w-3 h-3" />
-                  </span>
-                  <span class="min-w-0">
-                    <span class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs font-bold text-slate-900">普通员工</span>
-                      <span class="text-[9px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">基线</span>
-                      <span class="text-[10px] text-slate-400 tabular-nums">
-                        {{ (iamStore.roleDefs.find(r => r.key === 'EMPLOYEE')?.permissionCodes || []).length }} 项 · {{ iamStore.roleUsage['EMPLOYEE'] || 0 }} 人
-                      </span>
-                    </span>
-                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
-                      发内容、用前台，不进后台。全员基线，勾选即降回此权限。
-                    </span>
-                  </span>
-                </button>
                 <button
                   v-for="role in iamStore.roleDefs.filter(r => r.key !== 'EMPLOYEE')"
                   :key="role.key"
@@ -980,6 +954,32 @@ function openDiffModal(item: EnhancedAuditDiff) {
                       </span>
                     </span>
                     <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">{{ role.desc }}</span>
+                  </span>
+                </button>
+                <!-- 普通员工：放在最后（2026-12-14）。勾选=降回基线（发内容+用前台，不进后台） -->
+                <button
+                  type="button"
+                  @click="toggleDraftRole('EMPLOYEE')"
+                  class="text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
+                  :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-50 border-slate-300' : 'border-slate-200 hover:border-slate-300'"
+                >
+                  <span
+                    class="mt-0.5 w-4 h-4 rounded border grid place-items-center shrink-0"
+                    :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-600 border-slate-600 text-white' : 'border-slate-300'"
+                  >
+                    <Check v-if="draft.roleKeys.includes('EMPLOYEE')" class="w-3 h-3" />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-bold text-slate-900">普通员工</span>
+                      <span class="text-[9px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">基线</span>
+                      <span class="text-[10px] text-slate-400 tabular-nums">
+                        {{ (iamStore.roleDefs.find(r => r.key === 'EMPLOYEE')?.permissionCodes || []).length }} 项 · {{ iamStore.roleUsage['EMPLOYEE'] || 0 }} 人
+                      </span>
+                    </span>
+                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
+                      发内容、用前台，不进后台。全员基线，勾选即降回此权限。
+                    </span>
                   </span>
                 </button>
               </div>
