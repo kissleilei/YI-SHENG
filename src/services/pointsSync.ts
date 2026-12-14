@@ -1,0 +1,162 @@
+/**
+ * 用户成长/积分服务端同步层（2026-12-14）
+ *
+ * 背景：积分/成长/流水/任务原本只在浏览器 localStorage —— 清缓存丢分、可篡改、
+ * 换设备看不到。服务端按 uid 存权威快照（GET/PUT /api/points/me），
+ * 本地 localStorage 退化为缓存。
+ *
+ * 方案（与 communitySync 同构）：
+ *  - 登录进入：拉服务端快照覆盖本地（服务端为空则把本地首次上传/迁移）
+ *  - 任何积分变更后：防抖推送本地快照
+ *  - 服务端做单调校验（单次增长上限 + 乐观锁），异常增长拦截并记审计
+ *
+ * 公开站无后端：fetch 静默降级，继续用本地数据（行为不变）。
+ */
+import { useUserStore } from '@/stores/user';
+
+// 注意：point/tasks 的前缀本身已带 _v2，userKey 会再加一层 _v2，
+// 与 api.ts 保持一致必须是 point_v2_v2 / tasks_v2_v2（历史遗留 key）。
+const KEYS = {
+  growth: 'yisheng_growth_v2',
+  point: 'yisheng_point_v2_v2',
+  flows: 'yisheng_flows_v2',
+  tasks: 'yisheng_tasks_v2_v2',
+  records: 'yisheng_growth_records_v2',
+  quota: 'yisheng_daily_quota_v2'
+};
+
+export interface PointsSnapshot {
+  version: number;
+  updatedAt: string;
+  point: Record<string, unknown>;
+  growth: Record<string, unknown>;
+  flows: unknown[];
+  tasks: unknown[];
+  records: unknown[];
+  quota: Record<string, unknown>;
+}
+
+let version = -1;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+const listeners = new Set<() => void>();
+
+function currentToken(): string {
+  try { return useUserStore().accessToken || ''; } catch { return ''; }
+}
+let cachedUid = '';
+function currentUid(): string {
+  try {
+    const id = useUserStore().user?.id || '';
+    if (id) cachedUid = id; // 缓存，避免页面切换时 user 短暂为空导致读到空 key
+    return id || cachedUid;
+  } catch { return cachedUid; }
+}
+function uidSuffix(): string {
+  return currentUid();
+}
+function readJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(`${key}:${uidSuffix()}`);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch { return fallback; }
+}
+function writeJSON(key: string, data: unknown): void {
+  try { localStorage.setItem(`${key}:${uidSuffix()}`, JSON.stringify(data)); } catch { /* 配额满降级 */ }
+}
+
+/** 读取本地用户态快照（按当前 uid） */
+export function readLocalSnapshot(): Omit<PointsSnapshot, 'version' | 'updatedAt'> {
+  return {
+    point: readJSON<Record<string, unknown>>(KEYS.point, {}),
+    growth: readJSON<Record<string, unknown>>(KEYS.growth, {}),
+    flows: readJSON<unknown[]>(KEYS.flows, []),
+    tasks: readJSON<unknown[]>(KEYS.tasks, []),
+    records: readJSON<unknown[]>(KEYS.records, []),
+    quota: readJSON<Record<string, unknown>>(KEYS.quota, {})
+  };
+}
+
+export function writeLocalSnapshot(snap: Partial<PointsSnapshot>): void {
+  if (snap.point) writeJSON(KEYS.point, snap.point);
+  if (snap.growth) writeJSON(KEYS.growth, snap.growth);
+  if (snap.flows) writeJSON(KEYS.flows, snap.flows);
+  if (snap.tasks) writeJSON(KEYS.tasks, snap.tasks);
+  if (snap.records) writeJSON(KEYS.records, snap.records);
+  if (snap.quota) writeJSON(KEYS.quota, snap.quota);
+}
+
+function notify(): void {
+  listeners.forEach(fn => { try { fn(); } catch { /* 忽略单个失败 */ } });
+}
+function authHeaders(): Record<string, string> {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${currentToken()}` };
+}
+
+async function fetchState(): Promise<PointsSnapshot | null> {
+  if (!currentToken()) return null;
+  try {
+    const res = await fetch('/api/points/me', { headers: { Authorization: `Bearer ${currentToken()}` } });
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return null;
+    const body = await res.json();
+    return body?.state || null;
+  } catch { return null; }
+}
+
+/**
+ * 登录进入时调用：服务端有快照 → 覆盖本地；服务端为空 → 把本地首次上传（迁移老用户）。
+ */
+export async function syncPointsOnStart(): Promise<'offline' | 'seeded' | 'synced'> {
+  const remote = await fetchState();
+  if (!remote) return 'offline';
+  const localHasData = Object.keys(readLocalSnapshot().point || {}).length > 0;
+  if (!remote.point || Object.keys(remote.point).length === 0) {
+    if (localHasData) {
+      await pushPoints(true);
+      return 'seeded';
+    }
+    return 'synced';
+  }
+  version = Number(remote.version) || 0;
+  writeLocalSnapshot(remote);
+  notify();
+  return 'synced';
+}
+
+export async function pushPoints(force = false): Promise<'ok' | 'conflict' | 'offline' | 'rejected'> {
+  if (!currentToken()) return 'offline';
+  try {
+    const res = await fetch('/api/points/me', {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        state: readLocalSnapshot(),
+        ...(force || version < 0 ? {} : { baseVersion: version })
+      })
+    });
+    if (res.status === 409) {
+      const body = await res.json().catch(() => ({}));
+      if (body?.state) {
+        version = Number(body.state.version) || 0;
+        writeLocalSnapshot(body.state);
+        notify();
+      }
+      return 'conflict';
+    }
+    if (res.status === 403) return 'rejected'; // 服务端判定异常增长
+    if (!res.ok) return 'offline';
+    const body = await res.json();
+    version = Number(body.version) || version + 1;
+    return 'ok';
+  } catch { return 'offline'; }
+}
+
+export function schedulePointsPush(delay = 500): void {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { pushTimer = null; void pushPoints(); }, delay);
+}
+
+export function onPointsRemoteChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}

@@ -635,6 +635,39 @@ function loadActivitiesStore(): ActivitiesStore {
 function saveActivitiesStore(store: ActivitiesStore): void {
   writeJsonAtomic(ACTIVITIES_STORE_FILE, store);
 }
+
+// ===== 用户成长/积分权威账本（2026-12-14）=====
+// 原积分/成长/流水/任务全在浏览器 localStorage：清缓存就丢分、可随意篡改。
+// 服务端按 uid 存一份权威快照，前端退化为缓存 + 同步；服务端做单调校验兜底。
+const POINTS_STORE_FILE = path.resolve(__dirname, 'src/data/pointsStore.json');
+
+interface UserPointsState {
+  version: number;
+  updatedAt: string;
+  point: unknown;
+  growth: unknown;
+  flows: unknown[];
+  tasks: unknown[];
+  records: unknown[];
+  quota: unknown;
+}
+
+interface PointsStore {
+  users: Record<string, UserPointsState>;
+}
+
+function loadPointsStore(): PointsStore {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(POINTS_STORE_FILE, 'utf8')) as Partial<PointsStore>;
+    return { users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {} };
+  } catch {
+    return { users: {} };
+  }
+}
+
+function savePointsStore(store: PointsStore): void {
+  writeJsonAtomic(POINTS_STORE_FILE, store);
+}
 // 2026-12-10 角色精简：后台入口不再按固定角色名，改为按「是否有 admin:console:enter」动态判定
 const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'AUDITOR'];
 
@@ -1409,6 +1442,75 @@ async function startServer() {
       totalMembers: DIRECTORY_IDENTITIES.length,
       message: `已新增 ${name}（${empNo}），初始密码 ${initialPasscode}，无需重启即可在列表中看到`
     });
+  });
+
+  // ===== 用户成长/积分同步接口（2026-12-14）=====
+  // 读：本人。写：本人，带 version 乐观锁 + 服务端单调校验（防篡改/防刷）。
+  app.get('/api/points/me', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const state = loadPointsStore().users[claims.sub] || null;
+    res.json({ state });
+  });
+
+  app.put('/api/points/me', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+
+    const body = req.body || {};
+    const s = body.state;
+    if (!s || !s.point || !s.growth || !Array.isArray(s.flows) || !Array.isArray(s.tasks)) {
+      res.status(400).json({ error: '积分快照结构非法' }); return;
+    }
+    const balance = Number((s.point as any).balance);
+    const totalEarned = Number((s.point as any).totalEarned);
+    if (!Number.isFinite(balance) || balance < 0 || !Number.isFinite(totalEarned) || totalEarned < 0) {
+      res.status(400).json({ error: '积分数值非法（不可为负）' }); return;
+    }
+
+    const store = loadPointsStore();
+    const uid = claims.sub;
+    const prev = store.users[uid];
+    if (body.baseVersion !== undefined && prev && Number(body.baseVersion) !== prev.version) {
+      // 版本冲突：让前端以服务端为准重新合并（避免多标签页互相覆盖）
+      res.status(409).json({ error: '积分数据已被其他会话更新，请刷新后重试', state: prev }); return;
+    }
+
+    // 单调校验：balance 增长不得超过单日理论上限（基础50+进阶10+每周75+成就单次150，留足余量）
+    // 超过则记录审计并拒绝，防止客户端直接改 localStorage 提分。
+    const MAX_SINGLE_DELTA = 260;
+    if (prev) {
+      const prevBalance = Number((prev.point as any)?.balance) || 0;
+      const delta = balance - prevBalance;
+      if (delta > MAX_SINGLE_DELTA) {
+        appendAudit({
+          operator: uid,
+          action: '积分异常增长被拦截',
+          targetId: uid,
+          targetLabel: `balance ${prevBalance} -> ${balance}`,
+          reason: `单次同步增长 ${delta} 分，超过上限 ${MAX_SINGLE_DELTA}`
+        });
+        res.status(403).json({ error: '积分增长异常，已拦截并记录', state: prev }); return;
+      }
+    }
+
+    const next: UserPointsState = {
+      version: (prev?.version || 0) + 1,
+      updatedAt: new Date().toISOString(),
+      point: s.point,
+      growth: s.growth,
+      flows: s.flows,
+      tasks: s.tasks,
+      records: Array.isArray(s.records) ? s.records : [],
+      quota: s.quota || {}
+    };
+    store.users[uid] = next;
+    savePointsStore(store);
+    res.json({ ok: true, version: next.version });
   });
 
   // ===== IAM 权限授权表接口（2026-12-09）=====

@@ -37,6 +37,7 @@ import {
 import OnboardingGuide from '@/components/common/OnboardingGuide.vue';
 import { isPasscodeSkipActive } from '@/utils/passcodeSkip';
 import { useActivitySync } from '@/composables/useActivitySync';
+import { syncPointsOnStart } from '@/services/pointsSync';
 
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
@@ -89,11 +90,17 @@ function shouldShowOnboarding(): boolean {
 }
 
 onMounted(async () => {
+  // V13：先确定用户身份，再加载其成长数据（seedWrite 依赖 user.id，不能并行）
+  await userStore.fetchUser();
   await Promise.all([
-    userStore.fetchUser(),
     growthStore.loadGrowthData(),
     messageStore.loadNotices()
   ]);
+  // V13：从服务端拉取积分/成长权威快照覆盖本地（防清缓存丢分、跨设备同步）
+  const pointsResult = await syncPointsOnStart();
+  if (pointsResult !== 'offline') {
+    await growthStore.loadGrowthData(); // 用服务端数据刷新 store
+  }
   // 拉取初始密码状态（服务端权威），拿到后再决定是否弹指引，避免先闪一下再弹
   await userStore.pullPasscodeStatus();
   if (shouldShowOnboarding()) {

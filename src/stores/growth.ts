@@ -16,6 +16,8 @@ import type {
   Coupon
 } from '@/types';
 import { cultureApi, getLevelDiscountRate } from '@/services/api';
+import { useUserStore } from './user';
+import { resetTasksByPeriod } from '@/services/activityPoints';
 
 export const useGrowthStore = defineStore('growth', () => {
   const growth = ref<GrowthAccount | null>(null);
@@ -91,6 +93,12 @@ export const useGrowthStore = defineStore('growth', () => {
           cultureApi.getWishlistItemId(),
           cultureApi.getGrowthRecords()
         ]);
+      // V13：跨天/跨周重置任务状态（DAILY 每日、WEEKLY 每周一），成就不重置
+      const uid0 = useUserStore().user?.id || '';
+      if (uid0 && resetTasksByPeriod(uid0, tasksData as any)) {
+        // 重置后持久化任务
+        localStorage.setItem(`yisheng_tasks_v2_v2:${uid0}`, JSON.stringify(tasksData));
+      }
       growth.value = growthData;
       point.value = pointData;
       flows.value = flowsData;
@@ -98,6 +106,21 @@ export const useGrowthStore = defineStore('growth', () => {
       mallItems.value = itemsData;
       wishlistItemId.value = wishId;
       growthRecords.value = recordsData;
+      // V13：新用户首次进入时，把种子账户落盘到 localStorage，
+      // 否则积分同步层 readLocalSnapshot() 读到空、无法把初始账户推到服务端。
+      const uid = useUserStore().user?.id || '';
+      if (uid) {
+        const seedWrite = (k: string, v: unknown) => {
+          const key = `${k}:${uid}`;
+          if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(v));
+        };
+        seedWrite('yisheng_growth_v2', growthData);
+        // point/tasks 的 key 带双 _v2（与 api.ts 的 userKey 保持一致）
+        seedWrite('yisheng_point_v2_v2', pointData);
+        seedWrite('yisheng_flows_v2', flowsData);
+        seedWrite('yisheng_tasks_v2_v2', tasksData);
+        seedWrite('yisheng_growth_records_v2', recordsData);
+      }
     } finally {
       loading.value = false;
     }

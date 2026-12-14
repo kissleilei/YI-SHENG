@@ -23,6 +23,8 @@ import {
 import { loadTaskTemplates } from '@/data/taskTemplates';
 import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
+import { decideAward } from '@/services/activityPoints';
+import { schedulePointsPush } from '@/services/pointsSync';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
@@ -484,6 +486,7 @@ function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: st
     });
     setStored(userKey('point_v2', senderId), pt);
     setStored(userKey('flows', senderId), flows);
+    schedulePointsPush();
   }
 
   const recipientId = card.recipient?.id;
@@ -507,6 +510,7 @@ function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: st
     });
     setStored(userKey('point_v2', recipientId), pt);
     setStored(userKey('flows', recipientId), flows);
+    schedulePointsPush();
   }
 }
 
@@ -599,6 +603,85 @@ export const cultureApi = {
 
   getActiveUserId(): string {
     return activeUserId;
+  },
+
+  /**
+   * V13 通用发分入口：给指定用户加积分 + 流水 + 成长(EXP=积分×2) + 升级检测。
+   * 只写本地账户，推送由 pointsSync 统一负责（避免多处推送打架）。
+   */
+  grantPoints(uid: string, amount: number, reason: string): void {
+    if (!amount || amount <= 0) return;
+    const point = getPointFor(uid);
+    const growth = getGrowthFor(uid);
+    const flows = getFlowsFor(uid);
+    const records = getGrowthRecordsFor(uid);
+    const exp = amount * 2;
+    const prevLevel = growth.level;
+
+    point.balance += amount;
+    point.totalEarned += amount;
+    growth.currentExp += exp;
+    recalculateLevel(growth);
+    flows.unshift({
+      id: `flow_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      userId: uid, type: 'EARN', amount,
+      reason: `${reason} +${amount} 心意积分`,
+      source: 'DAILY_TASK', createdAt: '刚刚'
+    });
+    records.unshift({
+      id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: `${reason} +${amount} 积分`,
+      desc: `获得 +${exp} EXP · +${amount} 心意积分`,
+      date: '刚刚', type: 'TASK', expChange: exp
+    });
+    if (growth.level > prevLevel) {
+      records.unshift({
+        id: `rec_lvl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title: `晋级至 ${growth.levelTitle}`,
+        desc: `累计成长经验达到 ${growth.currentExp} EXP`,
+        date: '刚刚', type: 'LEVEL_UP', expChange: 0
+      });
+    }
+    setStored(userKey('point_v2', uid), point);
+    setStored(userKey('growth', uid), growth);
+    setStored(userKey('flows', uid), flows);
+    setStored(userKey('growth_records', uid), records);
+    schedulePointsPush();
+  },
+
+  /**
+   * V13 进阶分：动态作者因「被点赞/被评论」得分。
+   * 基于该帖的有效互动数按阶梯折算（赞每5个+2顶6，评论每2条+2顶4），
+   * 去重防互刷；只不计分+审计，不扣作者分（用户拍板）。
+   */
+  awardQualityToAuthor(authorId: string, postId: string): void {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const post = posts.find(p => p.id === postId);
+    if (!post) return;
+    // 被赞：该帖 likesCount 作为阶梯基数
+    const likeDecision = decideAward(authorId, 'LIKE_RECEIVED', {
+      dedupeKey: `liked|${postId}|${todayStr}`,
+      step: post.likesCount
+    });
+    if (likeDecision.granted > 0) {
+      this.grantPoints(authorId, likeDecision.granted, '动态获赞');
+    }
+  },
+
+  /** 评论触发的进阶分（评论数作为阶梯基数） */
+  awardQualityCommentToAuthor(authorId: string, postId: string): void {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const post = posts.find(p => p.id === postId);
+    if (!post) return;
+    const decision = decideAward(authorId, 'COMMENT_RECEIVED', {
+      dedupeKey: `commented|${postId}|${todayStr}`,
+      step: post.commentsCount
+    });
+    if (decision.granted > 0) {
+      this.grantPoints(authorId, decision.granted, '动态获评');
+    }
   },
 
   // 1. 用户与权限
@@ -696,8 +779,10 @@ export const cultureApi = {
     }
 
     const prevLevel = growth.level;
-    const gainedExp = 30;
-    const gainedPoints = 15;
+    // V13 规则：签到 10 分，EXP = 积分×2；额度与去重由 activityPoints 统一管
+    const decision = decideAward(uid, 'CHECKIN');
+    const gainedPoints = decision.granted;
+    const gainedExp = decision.exp;
 
     growth.isCheckedInToday = true;
     growth.continuousCheckInDays += 1;
@@ -854,8 +939,10 @@ export const cultureApi = {
     setStored(SHARED_KEYS.POSTS, posts);
 
     const prevLevel = growth.level;
-    const gainedExp = 30;
-    const gainedPoints = 15;
+    // V13：发动态 10 分/次，每日上限 20（2 条）；EXP = 积分×2
+    const postDecision = decideAward(uid, 'POST');
+    const gainedPoints = postDecision.granted;
+    const gainedExp = postDecision.exp;
     growth.currentExp += gainedExp;
     recalculateLevel(growth);
     point.balance += gainedPoints;
@@ -898,20 +985,41 @@ export const cultureApi = {
     setStored(userKey('tasks_v2', uid), tasks);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
+    schedulePointsPush();
 
     return { post: newPost, growth, point, tasks, flows, records };
   },
 
-  async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number }> {
+  async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number; gainedPoints?: number }> {
+    const uid = activeUserId;
     const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
     const post = posts.find(p => p.id === postId);
     if (!post) throw new Error('Post not found');
 
+    const wasLiked = post.isLiked;
     post.isLiked = !post.isLiked;
     post.likesCount = Math.max(0, post.likesCount + (post.isLiked ? 1 : -1));
     setStored(SHARED_KEYS.POSTS, posts);
 
-    return { isLiked: post.isLiked, likesCount: post.likesCount };
+    // V13：点赞者得 2 分/次，每日上限 10（5 次）；取消点赞不扣分、不计分。
+    // 去重键含日期，保证同一帖当天点赞只计一次（撤销再点不重复）。
+    let gainedPoints = 0;
+    if (post.isLiked && !wasLiked) {
+      const decision = decideAward(uid, 'LIKE', {
+        dedupeKey: `like|${postId}|${new Date().toISOString().slice(0, 10)}`
+      });
+      if (decision.granted > 0) {
+        gainedPoints = decision.granted;
+        this.grantPoints(uid, decision.granted, '点赞互动');
+      }
+    }
+
+    // V13 进阶：动态作者获得「被赞」积分（每 5 个有效赞 +2，日顶 6）
+    if (post.isLiked && !wasLiked && post.author?.id && post.author.id !== uid) {
+      this.awardQualityToAuthor(post.author.id, postId);
+    }
+
+    return { isLiked: post.isLiked, likesCount: post.likesCount, gainedPoints };
   },
 
   async toggleCollectPost(postId: string): Promise<{ isCollected: boolean }> {
@@ -1021,6 +1129,19 @@ export const cultureApi = {
       targetPost.commentsCount += 1;
       nextCount = targetPost.commentsCount;
       setStored(SHARED_KEYS.POSTS, posts);
+    }
+
+    // V13：评论者得 5 分/次，每日上限 10（2 条）；同一帖当天只计一次
+    const commenterId = newComment.author?.id || activeUserId;
+    const cDecision = decideAward(commenterId, 'COMMENT', {
+      dedupeKey: `comment|${payload.postId}|${new Date().toISOString().slice(0, 10)}`
+    });
+    if (cDecision.granted > 0) {
+      this.grantPoints(commenterId, cDecision.granted, '评论互动');
+    }
+    // 进阶：动态作者获得「被评」分（排除自评）
+    if (targetPost?.author?.id && targetPost.author.id !== commenterId) {
+      this.awardQualityCommentToAuthor(targetPost.author.id, payload.postId);
     }
 
     return { comment: newComment, comments: nextList, commentsCount: nextCount };
@@ -1292,29 +1413,35 @@ export const cultureApi = {
     task.progress = task.target;
     setStored(userKey('tasks_v2', uid), tasks);
 
-    growth.currentExp += task.expReward;
+    // V13：每日基础分已由行为自动发放（activityPoints），DAILY 任务仅作展示，
+    // 领取时不再重复发分；WEEKLY / ACHIEVEMENT 保留手动领取奖励。
+    const isDaily = task.type === 'DAILY';
+    const rewardPoint = isDaily ? 0 : task.pointReward;
+    const rewardExp = isDaily ? 0 : task.expReward;
+    growth.currentExp += rewardExp;
     recalculateLevel(growth);
-    point.balance += task.pointReward;
-    point.totalEarned += task.pointReward;
+    point.balance += rewardPoint;
+    point.totalEarned += rewardPoint;
 
-    flows.unshift({
-      id: `flow_${Date.now()}`,
-      userId: uid,
-      type: 'EARN',
-      amount: task.pointReward,
-      reason: `达成任务奖励：${task.title}`,
-      source: 'DAILY_TASK',
-      createdAt: '刚刚'
-    });
-
-    records.unshift({
-      id: `rec_${Date.now()}`,
-      title: `达成任务：${task.title}`,
-      desc: `领取奖励 +${task.expReward} EXP · +${task.pointReward} 积分`,
-      date: '刚刚',
-      type: 'TASK',
-      expChange: task.expReward
-    });
+    if (rewardPoint > 0) {
+      flows.unshift({
+        id: `flow_${Date.now()}`,
+        userId: uid,
+        type: 'EARN',
+        amount: rewardPoint,
+        reason: `达成任务奖励：${task.title}`,
+        source: 'DAILY_TASK',
+        createdAt: '刚刚'
+      });
+      records.unshift({
+        id: `rec_${Date.now()}`,
+        title: `达成任务：${task.title}`,
+        desc: `领取奖励 +${rewardExp} EXP · +${rewardPoint} 积分`,
+        date: '刚刚',
+        type: 'TASK',
+        expChange: rewardExp
+      });
+    }
 
     if (growth.level > prevLevel) {
       records.unshift({
@@ -1331,6 +1458,7 @@ export const cultureApi = {
     setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
+    schedulePointsPush();
 
     return { growth, point, records };
   },
@@ -1570,6 +1698,7 @@ export const cultureApi = {
     setStored(userKey('flows', uid), flows);
     setStored(userKey('tasks_v2', uid), tasks);
     setStored(userKey('growth_records', uid), records);
+    schedulePointsPush();
 
     pushNoticeFor(uid, {
       type: 'ACTIVITY',
@@ -1787,6 +1916,7 @@ export const cultureApi = {
     setStored(userKey('orders', uid), orders);
     setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
+    schedulePointsPush();
 
     if (deliveryType === 'HR_APPROVAL') {
       pushNoticeFor(uid, {
