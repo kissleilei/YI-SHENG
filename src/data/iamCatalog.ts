@@ -356,7 +356,8 @@ export const PERMISSION_MODULE_ORDER = [
 export const RBAC_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
   // 2026-12-10 精简：角色只保留「系统管理员 + 员工」两个基础身份，
   // 中间的部门总监/经理/主管由 src/data/gradeRules.ts 的职级规则提供。
-  EMPLOYEE: ['portal:access', 'admin:console:enter', 'content:publish'],
+  // 2026-12-14：普通员工基线不含后台入口（与 gradeRules.EMPLOYEE_ROLE 保持一致）
+  EMPLOYEE: ['portal:access', 'content:publish'],
   SUPER_ADMIN: PERMISSION_DEFINITIONS.map(p => p.code)
 };
 

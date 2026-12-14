@@ -65,13 +65,23 @@ function defaultRoleDefs(): AdminRoleDef[] {
 /** 全部权限码（超级管理员是全权角色，始终拥有这一份清单，含未来新增的权限点） */
 export const ALL_PERMISSION_CODES: PermissionCode[] = PERMISSION_DEFINITIONS.map(p => p.code);
 
-/** 超级管理员归一化：忽略历史 localStorage 里被逐项收回的结果，永远保持全量 */
+/** 角色模板归一化：修正历史缓存/服务端旧数据，确保权限口径唯一 */
 function normalizeRoleDefs(defs: AdminRoleDef[]): AdminRoleDef[] {
-  return defs.map(def =>
-    def.key === 'SUPER_ADMIN'
-      ? { ...def, dataScope: 'ALL_ORG', permissionCodes: [...ALL_PERMISSION_CODES] }
-      : def
-  );
+  return defs.map(def => {
+    if (def.key === 'SUPER_ADMIN') {
+      // 超管永远保持全量，忽略历史 localStorage 里被逐项收回的结果
+      return { ...def, dataScope: 'ALL_ORG', permissionCodes: [...ALL_PERMISSION_CODES] };
+    }
+    if (def.key === 'EMPLOYEE') {
+      // 2026-12-14 迁移：历史版本把 admin:console:enter 放进普通员工基线，
+      // 导致未授权员工显示「可进后台」。这里强制剔除，兼容旧浏览器缓存与服务端旧快照。
+      return {
+        ...def,
+        permissionCodes: (def.permissionCodes || []).filter(c => c !== 'admin:console:enter')
+      };
+    }
+    return def;
+  });
 }
 
 /** 角色 → 默认数据范围（新模型：基线 + 可叠加角色） */
@@ -677,8 +687,9 @@ export const useIamStore = defineStore('iam', () => {
 
   /**
    * 收回成员的某项权限码（2026-12-14）。
-   * 平台默认「全员基线」含 admin:console:enter（后台容器门槛），
-   * 公开演示的普通员工账号用它退出后台，与超管演示账号形成清晰区分。
+   * 用于临时收回某项权限（如已授权角色的后台入口）。
+   * 2026-12-14 起普通员工基线已不含 admin:console:enter，
+   * 未授权员工天然只有「发内容 + 用前台」，无需再显式拒绝后台权限。
    */
   function revokeMemberPermission(memberId: string, permissionCode: PermissionCode) {
     const current = memberGrants.value[memberId];

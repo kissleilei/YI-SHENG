@@ -20,10 +20,13 @@ export const EMPLOYEE_ROLE: AdminRoleDef = {
   key: 'EMPLOYEE',
   name: '普通员工',
   bTitle: '普通员工',
-  desc: '全员基线：员工社区前台访问、个人数据可见、可投稿文化内容（故事/动态/案例）。后台受 RBAC + ABAC 拦截。',
+  desc: '全员基线：员工社区前台访问、个人数据可见、可投稿文化内容（故事/动态/案例）。不含后台入口——需后台权限请叠加职级/职能角色。',
   builtin: true,
   dataScope: 'SELF_ONLY',
-  permissionCodes: ['portal:access', 'admin:console:enter', 'content:publish']
+  // 2026-12-14 修正：普通员工基线不再含 admin:console:enter。
+  // 未授权员工只保留「发内容 + 用前台」；需要进后台的角色（STAFF_CORE / DEPT_HEAD /
+  // CONTENT_OPS / ACTIVITY_OPS）各自显式持有该权限码，不受影响。
+  permissionCodes: ['portal:access', 'content:publish']
 };
 
 /** 可叠加的角色（管理 + 职能） */
