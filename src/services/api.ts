@@ -22,6 +22,7 @@ import {
 } from '@/mock/data';
 import { loadTaskTemplates } from '@/data/taskTemplates';
 import { getDirectoryMembers } from '@/services/directory';
+import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
@@ -579,6 +580,16 @@ function getSharedActivitiesTemplate(): Activity[] {
     setStored(SHARED_KEYS.ACTIVITIES, mapped);
   }
   return mapped;
+}
+
+/**
+ * 活动主体写回（2026-12-14）：本地缓存 + 服务端推送。
+ * 所有改活动状态/报名人数的操作都走这里，保证 31 人看到同一份数据。
+ * 公开站没有后端时 push 静默降级，行为与原来一致。
+ */
+function persistActivities(list: Activity[]): void {
+  writeLocalActivities(list);
+  scheduleActivitiesPush();
 }
 
 export const cultureApi = {
@@ -1374,7 +1385,7 @@ export const cultureApi = {
 
     if (!isFull) {
       act.enrolledCount += 1;
-      setStored(SHARED_KEYS.ACTIVITIES, baseList);
+      persistActivities(baseList);
     }
 
     userStateMap[activityId] = {
@@ -1425,7 +1436,7 @@ export const cultureApi = {
     if (prevState?.isEnrolled) {
       if (prevState.enrollmentStatus === 'CONFIRMED') {
         act.enrolledCount = Math.max(0, act.enrolledCount - 1);
-        setStored(SHARED_KEYS.ACTIVITIES, baseList);
+        persistActivities(baseList);
       }
       delete userStateMap[activityId];
       setStored(userKey('user_activities', uid), userStateMap);
@@ -1592,7 +1603,7 @@ export const cultureApi = {
       pointReward: payload.pointReward,
       description: payload.description || '企业文化官方活动，欢迎全员报名参与。'
     });
-    setStored(SHARED_KEYS.ACTIVITIES, baseList);
+    persistActivities(baseList);
     return this.getActivities(activeUserId);
   },
 
@@ -1601,7 +1612,7 @@ export const cultureApi = {
     const target = baseList.find(a => a.id === activityId);
     if (target) {
       target.status = status;
-      setStored(SHARED_KEYS.ACTIVITIES, baseList);
+      persistActivities(baseList);
     }
     return this.getActivities(activeUserId);
   },

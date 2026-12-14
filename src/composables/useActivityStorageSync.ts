@@ -32,11 +32,18 @@ export function useActivityStorageSync(onChanged: () => void): void {
     }
   }
 
+  // 服务端同步层在当前页写入 localStorage 后派发的事件（原生 storage 事件本页不触发）
+  function handleRemoteSync() {
+    try { onChanged(); } catch { /* 单次刷新失败不应影响后续监听 */ }
+  }
+
   onMounted(() => {
     window.addEventListener('storage', handleStorage);
+    window.addEventListener('yisheng:activities-changed', handleRemoteSync);
   });
 
   onBeforeUnmount(() => {
     window.removeEventListener('storage', handleStorage);
+    window.removeEventListener('yisheng:activities-changed', handleRemoteSync);
   });
 }

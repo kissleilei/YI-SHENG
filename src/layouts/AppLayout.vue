@@ -36,11 +36,15 @@ import {
 } from 'lucide-vue-next';
 import OnboardingGuide from '@/components/common/OnboardingGuide.vue';
 import { isPasscodeSkipActive } from '@/utils/passcodeSkip';
+import { useActivitySync } from '@/composables/useActivitySync';
 
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
 const messageStore = useMessageStore();
 const configStore = useConfigStore();
+
+// 活动全局同步：服务端权威快照 + 8 秒轮询，后台改状态/他人报名全局可见
+useActivitySync();
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();

@@ -581,8 +581,53 @@ function loadCommunityStore(): CommunityStore {
   }
 }
 
+/**
+ * 原子写盘（2026-12-14）：先写同目录临时文件再 rename。
+ * 直接 writeFileSync 覆盖大文件（社区 store 已 445KB）时，若进程被 kill 或断电，
+ * 可能留下截断的半截 JSON，导致全员数据损坏。rename 在同一文件系统上是原子操作。
+ */
+function writeJsonAtomic(file: string, data: unknown): void {
+  const tmp = `${file}.tmp-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { /* tmp 不存在则忽略 */ }
+    throw e;
+  }
+}
+
 function saveCommunityStore(store: CommunityStore): void {
-  fs.writeFileSync(COMMUNITY_STORE_FILE, JSON.stringify(store, null, 2) + '\n', 'utf8');
+  writeJsonAtomic(COMMUNITY_STORE_FILE, store);
+}
+
+// ===== 活动数据桶（2026-12-14：让 31 人看到同一份活动状态与报名人数）=====
+// 原来活动整体存在各人浏览器 localStorage：后台改「已结束」只对管理员自己生效，
+// 报名人数各自独立。现在服务端存权威快照，前端退化为缓存 + 轮询。
+// 个人报名态（是否报名/签到）仍按 uid 留在本机，不进这个全局快照。
+const ACTIVITIES_STORE_FILE = path.resolve(__dirname, 'src/data/activitiesStore.json');
+
+interface ActivitiesStore {
+  version: number;          // 乐观锁：每次写入 +1，冲突返回 409
+  updatedAt: string;
+  activities: Record<string, unknown>[];
+}
+
+function loadActivitiesStore(): ActivitiesStore {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ACTIVITIES_STORE_FILE, 'utf8')) as Partial<ActivitiesStore>;
+    return {
+      version: Number(parsed.version) || 0,
+      updatedAt: parsed.updatedAt || '',
+      activities: Array.isArray(parsed.activities) ? parsed.activities : []
+    };
+  } catch {
+    return { version: 0, updatedAt: '', activities: [] };
+  }
+}
+
+function saveActivitiesStore(store: ActivitiesStore): void {
+  writeJsonAtomic(ACTIVITIES_STORE_FILE, store);
 }
 // 2026-12-10 角色精简：后台入口不再按固定角色名，改为按「是否有 admin:console:enter」动态判定
 const BUILTIN_BACKEND_ROLES = ['SUPER_ADMIN', 'AUDITOR'];
@@ -1179,6 +1224,59 @@ async function startServer() {
       comments: body.comments
     };
     saveCommunityStore(next);
+    res.json({ ok: true, version: next.version, updatedAt: next.updatedAt });
+  });
+
+  // ===== 活动共享接口（2026-12-14）=====
+  // 让 31 人看到同一份活动状态与报名人数：服务端权威快照 + 乐观锁。
+  // 读：任何登录用户。写：任何登录用户（报名/取消），但「改活动状态」需后台权限。
+  app.get('/api/activities', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) {
+      res.status(401).json({ error: '会话未认证或已过期' }); return;
+    }
+    res.json(loadActivitiesStore());
+  });
+
+  app.put('/api/activities', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+
+    const body = req.body || {};
+    if (!Array.isArray(body.activities)) {
+      res.status(400).json({ error: '活动数据结构非法：需要 activities 数组' }); return;
+    }
+
+    const current = loadActivitiesStore();
+    // 乐观锁：版本不匹配说明别人刚改过，让前端以服务端为准刷新重试
+    if (typeof body.baseVersion === 'number' && body.baseVersion !== current.version) {
+      res.status(409).json({ error: '活动数据已被他人更新，请刷新后重试', state: current }); return;
+    }
+
+    // 防越权：status 变化只允许后台角色（运营改活动状态）；
+    // 普通员工报名只改 enrolledCount/isEnrolled，status 必须与服务端一致。
+    const currentById = new Map(current.activities.map((a: any) => [String(a?.id), a]));
+    const statusChanged = (body.activities as Record<string, unknown>[]).some((a: any) => {
+      const old = currentById.get(String(a?.id));
+      return old && old.status !== a.status;
+    });
+    if (statusChanged) {
+      const identity = resolveOpsRole(claims.sub);
+      const allowed = identity && identity.roles.some(r => opsAllowedRoles().includes(r));
+      if (!allowed) {
+        res.status(403).json({ error: '只有管理员可以修改活动状态' }); return;
+      }
+    }
+
+    const next: ActivitiesStore = {
+      version: current.version + 1,
+      updatedAt: new Date().toISOString(),
+      activities: body.activities
+    };
+    saveActivitiesStore(next);
     res.json({ ok: true, version: next.version, updatedAt: next.updatedAt });
   });
 
