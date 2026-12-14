@@ -102,22 +102,55 @@ const selectedLevelInfo = computed(() => {
   return LEVEL_PRIVILEGES.find(l => l.level === selectedLevelNum.value) || LEVEL_PRIVILEGES[0];
 });
 
+// ===== V13 统一：任务中心的每日任务 = 额度账本（与上方额度卡同源）=====
+// 把新账本 4 项映射为 Task 形状，进度用"已得分/上限分"，避免与旧模板显示不一致
+const dailyQuotaTasks = computed<Task[]>(() => {
+  const iconMap: Record<string, string> = {
+    CHECKIN: 'Sparkles', LIKE: 'HeartHandshake', COMMENT: 'MessageSquarePlus', POST: 'BookOpen'
+  };
+  const descMap: Record<string, string> = {
+    CHECKIN: '每日签到一次，即可获得 10 积分',
+    LIKE: '为同事的动态点赞，每次 2 积分，每日最多 10 分',
+    COMMENT: '评论同事的动态，每条 5 积分，每日最多 10 分',
+    POST: '发布工作心得动态，每条 10 积分，每日最多 20 分'
+  };
+  return quotaItems.value.map(item => {
+    const full = item.earned >= item.cap;
+    return {
+      id: `quota_${item.key}`,
+      title: item.label,
+      description: descMap[item.key] || '',
+      type: 'DAILY' as const,
+      expReward: item.per * 2,
+      pointReward: item.per,
+      progress: item.earned,
+      target: item.cap,
+      status: (full ? 'DONE' : (item.earned > 0 ? 'DOING' : 'TODO')) as Task['status'],
+      icon: iconMap[item.key] || 'Award'
+    } as Task;
+  });
+});
+
+// 非每日任务（每周/成就）沿用旧模板，仍需手动领取
+const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type !== 'DAILY'));
+
 // 任务筛选与今日进度统计
-const filteredTasks = computed(() => {
+const filteredTasks = computed<Task[]>(() => {
+  const list = [...dailyQuotaTasks.value, ...nonDailyTasks.value];
   if (activeTaskTab.value === 'ALL') {
-    // 优先展示可领取和待完成任务，已达成排在最后
     const order: Record<string, number> = { CLAIMABLE: 0, TODO: 1, DOING: 2, DONE: 3 };
-    return [...growthStore.tasks].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+    return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
   }
-  return growthStore.tasks.filter(t => t.type === activeTaskTab.value);
+  return list.filter(t => t.type === activeTaskTab.value);
 });
 
 const dailyTasksStats = computed(() => {
-  const daily = growthStore.tasks.filter(t => t.type === 'DAILY');
-  const done = daily.filter(t => t.status === 'DONE').length;
-  const pct = daily.length ? Math.round((done / daily.length) * 100) : 0;
-  return { total: daily.length, done, pct };
+  const earned = Math.min(50, basicEarned.value);
+  return { total: 50, done: earned, pct: Math.round(earned / 50 * 100) };
 });
+
+// 待领取数只算非每日任务（每日已改为自动发分，无"领取"概念）
+const claimableCount = computed(() => nonDailyTasks.value.filter(t => t.status === 'CLAIMABLE').length);
 
 // ===== V13 积分额度说明：展示四层规则 + 今日实时进度 =====
 const quotaOpen = ref(true);
@@ -280,6 +313,7 @@ const unlockedBadgesCount = computed(() => {
 
 function getTaskIcon(iconName?: string) {
   switch (iconName) {
+    case 'Sparkles': return Sparkles;
     case 'BookOpen': return BookOpen;
     case 'HeartHandshake': return HeartHandshake;
     case 'MessageSquarePlus': return MessageSquarePlus;
@@ -358,6 +392,15 @@ async function handleClaimAll() {
 }
 
 function handleGoTask(task: Task) {
+  // V13 每日任务：签到在本页签，其余跳社区
+  if (task.id.startsWith('quota_')) {
+    if (task.title.includes('签到')) {
+      handleCheckIn();
+    } else {
+      router.push({ path: '/community', query: { tab: 'feed' } });
+    }
+    return;
+  }
   if (task.title.includes('致谢') || task.title.includes('夸夸')) {
     isPraiseModalOpen.value = true;
   } else if (task.title.includes('心得') || task.title.includes('动态')) {
@@ -377,7 +420,7 @@ async function onPraiseSuccess() {
     (async () => { const t = findTaskByTrigger(growthStore.tasks, 'PRAISE'); if (t && t.status !== 'DONE') await growthStore.markTaskClaimable(t.id); })(),
     messageStore.loadNotices()
   ]);
-  message.success('已致谢同事！任务「在夸夸墙向1位同事致谢」已可领取奖励');
+  message.success('已致谢同事！感谢卡积分已自动到账');
 }
 
 async function toggleEquipBadge(badge: CultureBadgeItem) {
@@ -587,26 +630,26 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <div class="flex items-center gap-2">
               <h3 class="text-base font-bold text-slate-900">任务中心</h3>
               <span
-                v-if="growthStore.claimableTasksCount > 0"
+                v-if="claimableCount > 0"
                 class="text-xs font-semibold text-amber-700 tabular-nums"
               >
-                · {{ growthStore.claimableTasksCount }} 项奖励待领取
+                · {{ claimableCount }} 项奖励待领取
               </span>
             </div>
             <p class="text-xs text-slate-500 mt-0.5">
-              今日日常进度 {{ dailyTasksStats.done }} / {{ dailyTasksStats.total }} 项 · 完成即实时增加 EXP 与商城积分
+              今日基础进度 {{ dailyTasksStats.done }} / {{ dailyTasksStats.total }} 分 · 行为达标自动发放，实时到账
             </p>
           </div>
 
           <div class="flex items-center gap-2.5 flex-wrap">
             <NButton
-              v-if="growthStore.claimableTasksCount > 0"
+              v-if="claimableCount > 0"
               type="warning"
               size="small"
               @click="handleClaimAll"
             >
               <template #icon><Gift class="w-3.5 h-3.5" /></template>
-              一键领取 ({{ growthStore.claimableTasksCount }})
+              一键领取 ({{ claimableCount }})
             </NButton>
 
             <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs">
@@ -695,7 +738,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                   <span class="text-sm font-bold text-slate-900">{{ task.title }}</span>
                   <span class="text-slate-300" aria-hidden="true">·</span>
                   <span class="text-xs font-semibold text-amber-700 tabular-nums">
-                    +{{ task.expReward }} EXP / +{{ task.pointReward }} 积分
+                    {{ task.type === 'DAILY' ? `${task.pointReward} 分/次 · 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分` }}
                   </span>
                 </div>
 
@@ -710,7 +753,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                     />
                   </div>
                   <span class="text-[11px] text-slate-500 tabular-nums shrink-0">
-                    {{ task.progress }} / {{ task.target }}
+                    {{ task.progress }} / {{ task.target }} {{ task.type === 'DAILY' ? '分' : '' }}
                   </span>
                 </div>
               </div>
@@ -718,7 +761,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
             <div class="shrink-0 self-end sm:self-center">
               <NButton
-                v-if="task.status === 'CLAIMABLE'"
+                v-if="task.status === 'CLAIMABLE' && task.type !== 'DAILY'"
                 type="warning"
                 size="small"
                 @click="handleClaim(task)"
