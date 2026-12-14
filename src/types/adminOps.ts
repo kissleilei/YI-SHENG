@@ -78,6 +78,8 @@ export interface ModerationTaskItem {
   creditDeducted?: number;
   handledBy?: string;
   handledAt?: string;
+  /** 先审后发通过后发布的帖子 id（2026-12-14），用于幂等与撤回 */
+  publishedPostId?: string;
 }
 
 export type SensitiveWordSeverity = 'BLOCK' | 'MASK' | 'MANUAL';

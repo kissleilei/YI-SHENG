@@ -26,6 +26,7 @@ import type {
   ViolationReasonCode
 } from '@/types/adminOps';
 import { getStored, setStored } from '@/services/api';
+import { scheduleCommunityPush } from '@/services/communitySync';
 import { getDirectoryMembers } from '@/services/directory';
 import { useFeedStore } from './feed';
 import { useConfigStore } from './config';
@@ -954,6 +955,60 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     task.handledAt = new Date().toLocaleTimeString();
     setStored(OPS_STORAGE_KEYS.MOD_QUEUE, moderationQueue.value);
 
+    // 先审后发通过 → 真正把内容发布到社区 feed（2026-12-14 修复）
+    // 此前审核通过只改任务状态 + 发通知，从未写入 communityStore，
+    // 导致"后台显示已通过、前台社区看不到"。这里补上发布动作：
+    //  - 用任务作者的真实身份（不是当前审核员）构造 Post
+    //  - 写进 feedStore.posts 并走社区同步层，31 人都能看到
+    //  - 记 publishedPostId 幂等，撤回审核时同步删除
+    if (
+      params.decision === 'APPROVED' &&
+      task.queueType === 'PRE_REVIEW' &&
+      task.targetType === 'POST' &&
+      !task.publishedPostId
+    ) {
+      try {
+        const authorMember = getDirectoryMembers().find(m => m.id === task.authorId);
+        const postId = `post_approved_${Date.now()}`;
+        const newPost = {
+          id: postId,
+          author: {
+            id: task.authorId,
+            name: authorMember?.name || task.authorName,
+            avatar: authorMember?.avatar || '',
+            department: authorMember?.department || task.authorDept,
+            jobTitle: authorMember?.jobTitle || '',
+            level: Number((authorMember as any)?.level) || 1
+          },
+          content: task.content || task.title,
+          images: task.images || [],
+          topic: task.topic || '综合广场',
+          tags: [] as string[],
+          likesCount: 0,
+          commentsCount: 0,
+          collectCount: 0,
+          isLiked: false,
+          isCollected: false,
+          createdAt: '刚刚'
+        };
+        // 关键：社区同步层推送的是 localStorage 里的 posts，不是 feedStore.posts。
+        // 管理员可能从没进过社区（feedStore 未初始化），所以必须直接写 localStorage，
+        // 同时更新 feedStore（若已初始化）保证界面即时可见。
+        const POSTS_KEY = 'yisheng_posts_v1';
+        const posts = getStored<typeof newPost[]>(POSTS_KEY, []);
+        posts.unshift(newPost);
+        setStored(POSTS_KEY, posts);
+        const feedStore = useFeedStore();
+        if (!feedStore.posts.some(p => p.id === postId)) feedStore.posts.unshift(newPost as any);
+
+        task.publishedPostId = postId;
+        setStored(OPS_STORAGE_KEYS.MOD_QUEUE, moderationQueue.value);
+        scheduleCommunityPush();
+      } catch {
+        /* 发布失败不阻断审核状态变更，审计仍留痕 */
+      }
+    }
+
     // 联动扣除信用分 / 账号处罚
     // 注意：任务作者不一定已有治理档案（如演示/新导入员工），需按需创建，否则扣分被静默跳过
     const gov = params.decision === 'APPROVED' ? userGovernanceMap.value[task.authorId] : getUserGov(task.authorId);
@@ -1061,6 +1116,19 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     if (!task || task.status === 'PENDING') return;
     const prevStatus = task.status;
     const refundedCredit = task.creditDeducted || 0;
+
+    // 撤回「先审后发通过」时，同步删除刚刚发布的帖子，保持操作可逆
+    if (prevStatus === 'APPROVED' && task.publishedPostId) {
+      const POSTS_KEY = 'yisheng_posts_v1';
+      const posts = getStored<Array<{ id: string }>>(POSTS_KEY, []);
+      const next = posts.filter(p => p.id !== task.publishedPostId);
+      setStored(POSTS_KEY, next);
+      const feedStore = useFeedStore();
+      const idx = feedStore.posts.findIndex(p => p.id === task.publishedPostId);
+      if (idx >= 0) feedStore.posts.splice(idx, 1);
+      scheduleCommunityPush();
+      task.publishedPostId = undefined;
+    }
 
     if (prevStatus !== 'APPROVED') {
       const gov = userGovernanceMap.value[task.authorId];
