@@ -41,7 +41,8 @@ import {
   X,
   UserCog,
   Layers3,
-  ShieldAlert
+  ShieldAlert,
+  Sparkles
 } from 'lucide-vue-next';
 
 const props = withDefaults(
@@ -56,7 +57,10 @@ const userStore = useUserStore();
 const iamStore = useIamStore();
 const adminOps = useAdminOpsStore();
 
-type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'SYSTEM_ACCOUNT' | 'AUDIT_LOGS';
+type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'SYSTEM_ACCOUNT' | 'DEMO_PERSONA' | 'AUDIT_LOGS';
+
+/** 平台内置演示人物（虚构，不属于真实钉钉目录，不计入真实榜单） */
+const demoPersonas = computed(() => iamStore.members.filter(m => m._demo));
 const activeTab = ref<TabKey>(props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'MEMBER_GRANT');
 
 watch(
@@ -788,6 +792,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
             { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
             { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
             { key: 'SYSTEM_ACCOUNT', label: '系统账号', icon: ShieldAlert },
+            { key: 'DEMO_PERSONA', label: `演示人物 (${demoPersonas.length})`, icon: Sparkles },
             { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
           ]"
           :key="tab.key"
@@ -869,6 +874,11 @@ function openDiffModal(item: EnhancedAuditDiff) {
               <span class="min-w-0 flex-1 py-0.5">
                 <span class="flex items-center gap-1.5">
                   <span class="text-xs font-bold text-slate-900 truncate">{{ m.name }}</span>
+                  <span
+                    v-if="m._demo"
+                    class="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold shrink-0"
+                    title="平台内置虚构演示人物，不计入真实榜单"
+                  >演示</span>
                   <span
                     v-if="memberRoleTag(m.id)"
                     class="text-[9px] px-1 py-0.5 rounded bg-blue-600 text-white font-semibold shrink-0"
@@ -1133,6 +1143,46 @@ function openDiffModal(item: EnhancedAuditDiff) {
                 <span v-if="lookupResult.length === 0" class="text-[11px] text-slate-400">当前没有成员拥有该权限</span>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- ==================== ①-B 演示人物（2026-12-14） ==================== -->
+    <template v-else-if="activeTab === 'DEMO_PERSONA'">
+      <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="p-5 border-b border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <Sparkles class="w-4 h-4 text-amber-500" />
+            演示人物（平台内置虚构角色）
+          </h3>
+          <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+            以下人物来自平台内置的 3 条演示动态与 3 张演示致谢卡（如「韩筱婷 致谢 林语澄」），
+            是<strong class="text-amber-700">虚构示例</strong>，不属于真实钉钉通讯录，
+            <strong class="text-amber-700">不计入任何真实榜单统计</strong>。
+            他们已加入员工目录，可在「成员权限分配」中查看其员工角色信息（均为普通员工基线）；
+            工号以 <code class="px-1 bg-slate-100 rounded font-mono">DEMO-</code> 开头，与真实员工区分。
+          </p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-5">
+          <div
+            v-for="p in demoPersonas"
+            :key="p.id"
+            class="flex items-start gap-3 p-3 rounded-lg border border-amber-100 bg-amber-50/40"
+          >
+            <img :src="p.avatar" class="w-10 h-10 rounded-full shrink-0" :alt="p.name" />
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-bold text-slate-900">{{ p.name }}</span>
+                <span class="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 font-semibold">演示</span>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-0.5">{{ p.jobTitle || '演示角色' }}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">{{ p.department || p.deptPath }}</div>
+              <div class="text-[10px] font-mono text-slate-400 mt-1">{{ p.empNo }} · {{ p.securityLevel }}</div>
+            </div>
+          </div>
+          <div v-if="!demoPersonas.length" class="col-span-full py-10 text-center text-xs text-slate-400">
+            未找到演示人物（目录尚未包含演示档案）
           </div>
         </div>
       </div>

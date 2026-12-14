@@ -99,6 +99,10 @@ export interface OrgMember {
   joinedAt: string;
   status: 'ACTIVE' | 'LOCKED';
   mfaEnforced: boolean;
+  /** 数据来源：dingtalk=真实钉钉员工，demo-persona=平台内置演示人物 */
+  _source?: string;
+  /** 是否为平台内置虚构演示人物（不计入真实榜单统计） */
+  _demo?: boolean;
 }
 
 // ABAC 属性访问控制策略

@@ -175,6 +175,10 @@ interface DirectoryIdentity {
   workLocation: string;
   joinedAt: string;
   avatar: string;
+  /** 数据来源：dingtalk / admin-created / demo-persona */
+  _source?: string;
+  /** 平台内置虚构演示人物（不计入真实榜单） */
+  _demo?: boolean;
 }
 
 function makeAvatarSvg(label: string, c1: string, c2: string): string {
@@ -314,6 +318,8 @@ function loadDirectory(): DirectoryIdentity[] {
       employmentType: (r.employmentType as DirectoryIdentity['employmentType']) ?? 'REGULAR',
       workLocation: String(r.workLocation ?? ''),
       joinedAt: String(r.joinedAt ?? ''),
+      _source: r._source ? String(r._source) : undefined,
+      _demo: r._demo === true || String(r._source || '').startsWith('demo')
     })).filter((r) => r.name && r.empNo);
     if (list.length) return list;
   } catch (err) {

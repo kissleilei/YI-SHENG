@@ -31,6 +31,8 @@ interface DirectoryMemberRow {
   employmentType?: unknown;
   workLocation?: unknown;
   joinedAt?: unknown;
+  _source?: unknown;
+  _demo?: unknown;
 }
 
 interface DirectoryDeptRow {
@@ -93,7 +95,9 @@ export function applyServerDirectory(
       workLocation: String(r.workLocation ?? ''),
       joinedAt: String(r.joinedAt ?? ''),
       status: 'ACTIVE' as const,
-      mfaEnforced: false
+      mfaEnforced: false,
+      _source: r._source ? String(r._source) : undefined,
+      _demo: r._demo === true || String(r._source || '').startsWith('demo')
     }));
 
   if (!nextMembers.length) return false;

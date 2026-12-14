@@ -309,6 +309,8 @@ export const ORG_MEMBERS: OrgMember[] = (dingtalkDirectory as unknown as Array<R
   joinedAt: String(r.joinedAt ?? ''),
   status: 'ACTIVE' as const,
   mfaEnforced: false,
+  _source: r._source ? String(r._source) : undefined,
+  _demo: r._demo === true || String(r._source || '').startsWith('demo'),
 }));
 export { MOCK_ORG_MEMBERS };
 
