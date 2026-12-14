@@ -628,5 +628,131 @@
     "joinedAt": "2026-01-01",
     "_source": "demo",
     "_dingtalkUserId": ""
+  },
+  {
+    "id": "usr_001",
+    "empNo": "DEMO-001",
+    "name": "林语澄",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%28168%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E8%AF%AD%E6%BE%84%3C/text%3E%3C/svg%3E",
+    "jobTitle": "资深全栈架构师",
+    "deptId": "dept_arch",
+    "deptPath": "翼声科技集团 / 平台研发中心 / 业务架构部",
+    "department": "平台研发中心 · 业务架构部",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L2",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 A座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
+  },
+  {
+    "id": "usr_005",
+    "empNo": "DEMO-002",
+    "name": "韩筱婷",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%2849%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E7%AD%B1%E5%A9%B7%3C/text%3E%3C/svg%3E",
+    "jobTitle": "文化社区主编 & 体验负责人",
+    "deptId": "dept_ux",
+    "deptPath": "翼声科技集团 / 用户体验与设计中心 / 交互体验设计组",
+    "department": "交互体验设计组",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L3",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 B座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
+  },
+  {
+    "id": "usr_006",
+    "empNo": "DEMO-003",
+    "name": "赵承宇",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%28259%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E6%89%BF%E5%AE%87%3C/text%3E%3C/svg%3E",
+    "jobTitle": "智能算法工程师",
+    "deptId": "dept_ai_lab",
+    "deptPath": "翼声科技集团 / 智能算法实验室",
+    "department": "智能算法实验室",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L2",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 A座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
+  },
+  {
+    "id": "usr_007",
+    "empNo": "DEMO-004",
+    "name": "吴思涵",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%2886%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E6%80%9D%E6%B6%B5%3C/text%3E%3C/svg%3E",
+    "jobTitle": "数据工程师",
+    "deptId": "dept_data",
+    "deptPath": "翼声科技集团 / 数据工程团队",
+    "department": "数据工程团队",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L2",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 A座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
+  },
+  {
+    "id": "usr_008",
+    "empNo": "DEMO-005",
+    "name": "陆伟明",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%28251%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E4%BC%9F%E6%98%8E%3C/text%3E%3C/svg%3E",
+    "jobTitle": "国际业务拓展经理",
+    "deptId": "dept_intl",
+    "deptPath": "翼声科技集团 / 国际业务拓展组",
+    "department": "国际业务拓展组",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L3",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 B座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
+  },
+  {
+    "id": "usr_009",
+    "empNo": "DEMO-006",
+    "name": "唐雪晴",
+    "email": "",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22hsl%28238%2C65%25%2C55%25%29%22/%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%3E%E9%9B%AA%E6%99%B4%3C/text%3E%3C/svg%3E",
+    "jobTitle": "法务与合规专员",
+    "deptId": "dept_legal",
+    "deptPath": "翼声科技集团 / 法务与合规部",
+    "department": "法务与合规部",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L2",
+    "employmentType": "REGULAR",
+    "workLocation": "上海总部园区 A座",
+    "joinedAt": "",
+    "_source": "demo-persona",
+    "_demo": true
   }
 ]
