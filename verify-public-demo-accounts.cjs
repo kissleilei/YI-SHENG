@@ -34,7 +34,9 @@ fs.mkdirSync(OUT, { recursive: true });
  * networkidle 永远不触发，故统一用 domcontentloaded + 显式等待业务元素出现。
  */
 async function gotoAndWait(page, url, settleMs = 1500) {
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  // 线上公网站点的主 JS 约 2.3MB，实测冷加载可达 60s+，超时需放宽（本地 4188 预览站则很快）
+  const navTimeout = Number(process.env.NAV_TIMEOUT_MS || 45000);
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: navTimeout });
   await page.waitForTimeout(settleMs);
 }
 
@@ -68,6 +70,8 @@ async function newPage(browser) {
     if (r.status() < 400) return;
     // 静态站没有后端，/api/* 请求必然失败且代码已做静默降级，不计入资源失败
     if (r.url().includes('/api/')) return;
+    // GitHub Pages 无 SPA fallback，子路由会先命中 404.html 再重定向，属托管固有行为
+    if (r.status() === 404 && /\/YI-SHENG\/[a-z\/-]+\/?(\?|$)/.test(r.url())) return;
     failed.push(r.status() + ' ' + r.url());
   });
   return { ctx, page, errors, failed };
@@ -77,7 +81,7 @@ async function newPage(browser) {
   console.log('\n===== 公网演示账号验收 =====');
   console.log('目标：' + BASE + PREVIEW_FLAG + '\n');
 
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', ...proxyArgs()] });
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--ignore-certificate-errors', ...proxyArgs()] });
 
   // ===== 场景 1：登录页展示两个演示账号卡片 =====
   {
@@ -115,6 +119,11 @@ async function newPage(browser) {
 
     // 直接访问后台应被路由守卫踢回
     await gotoAndWait(page, BASE + '/admin/overview' + PREVIEW_FLAG, 2200);
+    // 线上公网站点主 JS 冷加载可达 60s+，路由守卫可能尚未执行完，这里等它落地
+    await page.waitForFunction(
+      () => !location.pathname.includes('/admin/overview'),
+      undefined, { timeout: Number(process.env.GUARD_TIMEOUT_MS || 120000) }
+    ).catch(() => {});
     check('[普通员工] 直达 /admin/overview 被拦截', !page.url().includes('/admin/overview'),
       page.url().replace(BASE, ''));
 

@@ -36,7 +36,9 @@ function check(name, ok, detail) {
 }
 
 async function gotoAndWait(page, url, settleMs = 1800) {
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  // 线上公网站点的主 JS 约 2.3MB，实测冷加载可达 60s+，超时需放宽（本地 4188 预览站则很快）
+  const navTimeout = Number(process.env.NAV_TIMEOUT_MS || 45000);
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: navTimeout });
   await page.waitForTimeout(settleMs);
 }
 
@@ -69,7 +71,10 @@ async function statusOf(page, id) {
   console.log('\n===== 活动状态前后台一致性验收 =====');
   console.log('目标：' + BASE + PREVIEW_FLAG + '\n');
 
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', ...proxyArgs()] });
+  const browser = await chromium.launch({
+    headless: true,
+    args: ['--no-sandbox', '--ignore-certificate-errors', ...proxyArgs()]
+  });
 
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -85,6 +90,10 @@ async function statusOf(page, id) {
   page.on('response', r => {
     if (r.status() < 400) return;
     if (r.url().includes('/api/')) return;
+    // GitHub Pages 是纯静态托管，没有 SPA fallback：直接访问 /login、/activities 等
+    // 子路由会先命中 404.html（由其内置脚本重定向回首页并恢复路由），属于托管
+    // 固有行为而非真实资源缺失，故不计入失败。本地 4188 预览站无此 404。
+    if (r.status() === 404 && /\/YI-SHENG\/[a-z\/-]+\/?(\?|$)/.test(r.url())) return;
     failed.push(r.status() + ' ' + r.url());
   });
 
