@@ -324,6 +324,23 @@ function setPermState(code: PermissionCode, state: 'INHERIT' | 'GRANT' | 'DENY')
 }
 
 function toggleDraftRole(roleKey: string) {
+  // 普通员工 = 全员隐式基线（normalizeRoleKeys 保证每个人 roleKeys 都含 EMPLOYEE），
+  // 所以它永远是"勾选"态。点击这张卡片的语义固定为「降回普通员工」：
+  // 清空所有管理角色与逐项授权，只留 EMPLOYEE —— 即"发内容 + 用前台，不进后台"。
+  if (roleKey === 'EMPLOYEE') {
+    const hasManageRoles = draft.roleKeys.some(k => k !== 'EMPLOYEE');
+    draft.roleKeys = ['EMPLOYEE'];
+    draft.extraPermissions = [];
+    draft.deniedPermissions = [];
+    draft.dataScope = 'SELF_ONLY';
+    message.info(
+      hasManageRoles
+        ? '已降回普通员工基线：仅发内容 + 用前台，不进后台'
+        : '当前已是普通员工基线，无需重复设置'
+    );
+    return;
+  }
+
   if (draft.roleKeys.includes(roleKey)) {
     draft.roleKeys = draft.roleKeys.filter(k => k !== roleKey);
   } else {
@@ -908,9 +925,35 @@ function openDiffModal(item: EnhancedAuditDiff) {
             <div class="space-y-2 pt-4 border-t border-slate-100">
               <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <h4 class="text-xs font-bold text-slate-900">1. 选择角色<span class="font-normal text-slate-400 ml-1">可多选，权限自动叠加</span></h4>
-                <span class="text-[10px] text-slate-400">普通员工是所有成员的基线，不用勾</span>
+                <span class="text-[10px] text-slate-400">勾选「普通员工」可一键降回基线（仅前台）</span>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <!-- 普通员工：显式角色卡片（2026-12-14）。勾选=降回基线（发内容+用前台，不进后台） -->
+                <button
+                  type="button"
+                  @click="toggleDraftRole('EMPLOYEE')"
+                  class="text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex items-start gap-2"
+                  :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-50 border-slate-300' : 'border-slate-200 hover:border-slate-300'"
+                >
+                  <span
+                    class="mt-0.5 w-4 h-4 rounded border grid place-items-center shrink-0"
+                    :class="draft.roleKeys.includes('EMPLOYEE') ? 'bg-slate-600 border-slate-600 text-white' : 'border-slate-300'"
+                  >
+                    <Check v-if="draft.roleKeys.includes('EMPLOYEE')" class="w-3 h-3" />
+                  </span>
+                  <span class="min-w-0">
+                    <span class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-bold text-slate-900">普通员工</span>
+                      <span class="text-[9px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">基线</span>
+                      <span class="text-[10px] text-slate-400 tabular-nums">
+                        {{ (iamStore.roleDefs.find(r => r.key === 'EMPLOYEE')?.permissionCodes || []).length }} 项 · {{ iamStore.roleUsage['EMPLOYEE'] || 0 }} 人
+                      </span>
+                    </span>
+                    <span class="block text-[10px] text-slate-500 leading-snug mt-0.5 line-clamp-2">
+                      发内容、用前台，不进后台。全员基线，勾选即降回此权限。
+                    </span>
+                  </span>
+                </button>
                 <button
                   v-for="role in iamStore.roleDefs.filter(r => r.key !== 'EMPLOYEE')"
                   :key="role.key"
