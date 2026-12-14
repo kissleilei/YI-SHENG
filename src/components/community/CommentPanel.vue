@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { NInput, NButton, NAvatar, useMessage } from 'naive-ui';
+import { ref, computed, onMounted } from 'vue';
+import { NInput, NButton, NAvatar, NPopconfirm, useMessage } from 'naive-ui';
+import { Trash2 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
 import { cultureApi } from '@/services/api';
+import { scheduleCommunityPush } from '@/services/communitySync';
 import type { Comment } from '@/types';
 
 const props = defineProps<{
@@ -13,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'added', count: number): void;
   (e: 'loaded', count: number): void;
+  (e: 'removed', count: number): void;
 }>();
 
 const message = useMessage();
@@ -21,6 +24,13 @@ const userStore = useUserStore();
 const newComment = ref('');
 const comments = ref<Comment[]>([]);
 const submitting = ref(false);
+const deletingId = ref('');
+
+/** 当前登录用户 id —— 只有作者本人的评论才显示删除入口 */
+const currentUserId = computed(() => userStore.user?.id || '');
+function isMine(c: Comment): boolean {
+  return Boolean(currentUserId.value) && c.author?.id === currentUserId.value;
+}
 
 onMounted(async () => {
   comments.value = await cultureApi.getComments(props.postId);
@@ -49,10 +59,28 @@ async function handleSendComment() {
 
     comments.value = res.comments;
     newComment.value = '';
+    // 评论在共享 COMMENTS key 里，必须推送服务端，其他人才看得到（此前遗漏）
+    scheduleCommunityPush();
     message.success('评论探讨已发布');
     emit('added', res.commentsCount);
   } finally {
     submitting.value = false;
+  }
+}
+
+async function handleDeleteComment(comment: Comment) {
+  if (!isMine(comment) || deletingId.value) return;
+  deletingId.value = comment.id;
+  try {
+    const res = await cultureApi.deleteComment(props.postId, comment.id, currentUserId.value);
+    comments.value = res.comments;
+    scheduleCommunityPush();
+    message.success('评论已删除');
+    emit('removed', res.commentsCount);
+  } catch (e: any) {
+    message.error(e?.message || '删除失败，请重试');
+  } finally {
+    deletingId.value = '';
   }
 }
 </script>
@@ -89,7 +117,29 @@ async function handleSendComment() {
         <div class="flex-1 min-w-0">
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-slate-800 truncate">{{ c.author.name }} ({{ c.author.department }})</span>
-            <span class="text-[10px] text-slate-500 shrink-0">{{ c.createdAt }}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[10px] text-slate-500">{{ c.createdAt }}</span>
+              <NPopconfirm
+                v-if="isMine(c)"
+                :positive-text="'删除'"
+                :negative-text="'取消'"
+                @positive-click="handleDeleteComment(c)"
+              >
+                <template #trigger>
+                  <NButton
+                    size="tiny"
+                    quaternary
+                    type="error"
+                    :disabled="deletingId === c.id"
+                    :title="'删除我的评论'"
+                    class="!px-1"
+                  >
+                    <template #icon><Trash2 class="w-3 h-3" /></template>
+                  </NButton>
+                </template>
+                确定删除这条评论？删除后其他人也将看不到。
+              </NPopconfirm>
+            </div>
           </div>
           <p class="text-slate-700 mt-0.5 leading-relaxed">{{ c.content }}</p>
         </div>

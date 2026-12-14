@@ -1026,6 +1026,37 @@ export const cultureApi = {
     return { comment: newComment, comments: nextList, commentsCount: nextCount };
   },
 
+  /**
+   * 删除评论（2026-12-14）：仅评论作者本人可删。
+   * 评论存在共享的 COMMENTS key（社区同步层），删除后同步到服务端，跨用户生效。
+   * 同时把对应帖子的 commentsCount 减 1。
+   */
+  async deleteComment(
+    postId: string,
+    commentId: string,
+    uid = activeUserId
+  ): Promise<{ comments: Comment[]; commentsCount: number }> {
+    const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
+    const list = commentsMap[postId] || [];
+    const target = list.find(c => c.id === commentId);
+    if (!target) throw new Error('评论不存在或已被删除');
+    if (target.author?.id !== uid) throw new Error('只能删除自己发表的评论');
+
+    const nextList = list.filter(c => c.id !== commentId);
+    commentsMap[postId] = nextList;
+    setStored(SHARED_KEYS.COMMENTS, commentsMap);
+
+    const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
+    const targetPost = posts.find(p => p.id === postId);
+    let nextCount = nextList.length;
+    if (targetPost) {
+      targetPost.commentsCount = Math.max(0, targetPost.commentsCount - 1);
+      nextCount = targetPost.commentsCount;
+      setStored(SHARED_KEYS.POSTS, posts);
+    }
+    return { comments: nextList, commentsCount: nextCount };
+  },
+
   // 5. 夸夸墙与文化感谢卡
   async getPraiseCards(): Promise<PraiseCard[]> {
     const raw = getStored<PraiseCard[]>(SHARED_KEYS.PRAISES, INITIAL_PRAISE_CARDS);

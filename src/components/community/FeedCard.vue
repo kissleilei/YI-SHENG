@@ -116,6 +116,13 @@ function handleCommentAdded(nextCount: number) {
     target.commentsCount = nextCount;
   }
 }
+/** 自己的评论被删除后同步评论数（2026-12-14） */
+function handleCommentRemoved(nextCount: number) {
+  const target = feedStore.posts.find(p => p.id === props.post.id);
+  if (target) {
+    target.commentsCount = nextCount;
+  }
+}
 /** 评论列表加载后，用真实条数校正显示（修复 mock 写死数字与实际不符） */
 function handleCommentsLoaded(realCount: number) {
   const target = feedStore.posts.find(p => p.id === props.post.id);
@@ -303,6 +310,7 @@ function handleCommentsLoaded(realCount: number) {
       :post-id="post.id"
       :initial-count="post.commentsCount"
       @added="handleCommentAdded"
+      @removed="handleCommentRemoved"
       @loaded="handleCommentsLoaded"
     />
 
