@@ -13,7 +13,13 @@ import { useFeedStore } from '@/stores/feed';
 import { useConfigStore } from '@/stores/config';
 import { useMessageStore } from '@/stores/message';
 import { cultureApi } from '@/services/api';
+import { useActivityStorageSync } from '@/composables/useActivityStorageSync';
 import type { Activity } from '@/types';
+import {
+  getActivityStatusText,
+  canEnrollActivity,
+  canCheckInActivity
+} from '@/utils/activityStatus';
 import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
 import FeedCard from '@/components/community/FeedCard.vue';
 import GrowthTaskOverviewCard from '@/components/dashboard/GrowthTaskOverviewCard.vue';
@@ -181,6 +187,14 @@ async function loadActivities() {
   }
 }
 
+/**
+ * 跨标签页同步：后台改了活动状态，工作台「推荐文化活动」自动刷新，
+ * 不会出现「后台已结束、工作台还在显示立即报名」的情况。
+ */
+useActivityStorageSync(() => {
+  void loadActivities();
+});
+
 // 快捷入口九宫格定义 (支持单一横条与移动端网格自适应)
 const quickActions = [
   {
@@ -293,6 +307,11 @@ async function handleToggleEnroll(act: Activity) {
       activities.value = await cultureApi.getActivities();
       message.info(`已取消「${act.title}」的报名`);
     } else {
+      // 状态守卫：活动已被后台关闭时不再跳转报名
+      if (!canEnrollActivity(act.status)) {
+        message.warning(`「${act.title}」当前状态为${getActivityStatusText(act.status)}，不接受报名`);
+        return;
+      }
       // 跳转活动中心并打开报名弹窗（需填写用餐偏好/紧急联系人等字段）
       router.push({ path: '/activities', query: { enroll: act.id } });
     }
@@ -732,13 +751,36 @@ function openNotice(id: string, url?: string) {
                     已报 <strong class="text-slate-900">{{ act.enrolledCount }}</strong> / {{ act.maxCount }} 人
                   </span>
                   <NButton
+                    v-if="act.enrollmentStatus === 'CHECKED_IN'"
                     size="small"
-                    :type="act.enrollmentStatus === 'CHECKED_IN' ? 'success' : act.isEnrolled ? 'default' : 'primary'"
-                    :disabled="act.enrollmentStatus === 'CHECKED_IN'"
+                    type="success"
+                    disabled
+                  >
+                    已签到
+                  </NButton>
+                  <NButton
+                    v-else-if="act.isEnrolled"
+                    size="small"
+                    type="default"
                     @click="handleToggleEnroll(act)"
                   >
-                    {{ act.enrollmentStatus === 'CHECKED_IN' ? '已签到' : act.enrollmentStatus === 'WAITLIST' ? '取消候补' : act.isEnrolled ? '取消报名' : '立即报名' }}
+                    {{ act.enrollmentStatus === 'WAITLIST' ? '取消候补' : '取消报名' }}
                   </NButton>
+                  <!-- 仅「报名中」才开放报名入口；已结束 / 进行中 / 候补中 显示当前状态 -->
+                  <NButton
+                    v-else-if="canEnrollActivity(act.status)"
+                    size="small"
+                    type="primary"
+                    @click="handleToggleEnroll(act)"
+                  >
+                    立即报名
+                  </NButton>
+                  <span
+                    v-else
+                    class="text-xs font-medium px-2 py-1 rounded bg-slate-100 text-slate-500"
+                  >
+                    {{ getActivityStatusText(act.status) }}
+                  </span>
                 </div>
               </div>
             </div>

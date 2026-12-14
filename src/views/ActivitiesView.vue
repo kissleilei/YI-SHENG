@@ -15,7 +15,14 @@ import {
 import { cultureApi } from '@/services/api';
 import { useGrowthStore } from '@/stores/growth';
 import { useMessageStore } from '@/stores/message';
+import { useActivityStorageSync } from '@/composables/useActivityStorageSync';
 import type { Activity } from '@/types';
+import {
+  getActivityBadge,
+  getActivityStatusText,
+  canEnrollActivity,
+  canCheckInActivity
+} from '@/utils/activityStatus';
 import {
   Calendar,
   MapPin,
@@ -59,10 +66,24 @@ onMounted(async () => {
     const enrollId = route.query.enroll as string | undefined;
     if (enrollId) {
       const target = activities.value.find(a => a.id === enrollId);
-      if (target) openEnrollModal(target);
+      // 活动可能已被后台关闭，openEnrollModal 内部有状态守卫，此处仅在可报名时自动弹出
+      if (target && canEnrollActivity(target.status)) openEnrollModal(target);
     }
   } finally {
     loading.value = false;
+  }
+});
+
+/**
+ * 跨标签页同步：后台改了活动状态（如切到「已结束」），
+ * 本页若开在另一个标签页，通过 storage 事件自动感知并刷新，无需手动 F5。
+ */
+useActivityStorageSync(async () => {
+  activities.value = await cultureApi.getActivities();
+  // 详情弹窗打开时同步刷新其中的活动，避免弹窗里还显示旧状态
+  if (activeActivity.value) {
+    const fresh = activities.value.find(a => a.id === activeActivity.value?.id);
+    if (fresh) activeActivity.value = fresh;
   }
 });
 
@@ -138,6 +159,12 @@ function openDetailModal(act: Activity) {
 }
 
 function openEnrollModal(act: Activity) {
+  // 状态守卫：后台已把活动设为「已结束 / 进行中 / 候补中」时，不再开放报名入口。
+  // 这层是前端第一道闸，后端 api.ts → enrollActivity 还有第二道。
+  if (!canEnrollActivity(act.status)) {
+    message.warning(`「${act.title}」当前状态为${getActivityStatusText(act.status)}，不接受报名`);
+    return;
+  }
   activeActivity.value = act;
   if (act.customFormFields?.length) {
     for (const field of act.customFormFields) {
@@ -301,22 +328,10 @@ async function handleSimulateCheckIn(act: Activity) {
             </div>
 
             <div
-              v-if="act.enrollmentStatus === 'CHECKED_IN'"
-              class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold"
+              class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md text-white text-[10px] font-bold"
+              :class="getActivityBadge(act).className"
             >
-              已签到完赛
-            </div>
-            <div
-              v-else-if="act.enrolledCount >= act.maxCount"
-              class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md bg-amber-600 text-white text-[10px] font-bold"
-            >
-              已满员 · 可候补
-            </div>
-            <div
-              v-else
-              class="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-md bg-blue-600/90 text-white text-[10px] font-bold tabular-nums"
-            >
-              +{{ act.expReward }} EXP · +{{ act.pointReward }} 积分
+              {{ getActivityBadge(act).text }}
             </div>
           </div>
 
@@ -328,6 +343,14 @@ async function handleSimulateCheckIn(act: Activity) {
               {{ act.title }}
             </h3>
             <p class="text-xs text-slate-600 leading-relaxed line-clamp-2">{{ act.description }}</p>
+
+            <!-- 激励回报：原挂在封面角标，角标改为表达活动状态后移到这里，避免信息丢失 -->
+            <div class="flex items-center gap-1.5 text-[11px]">
+              <Sparkles class="w-3 h-3 text-amber-500 shrink-0" />
+              <span class="tabular-nums text-blue-700 font-semibold">+{{ act.expReward }} EXP</span>
+              <span class="text-slate-300">·</span>
+              <span class="tabular-nums text-amber-700 font-semibold">+{{ act.pointReward }} 积分</span>
+            </div>
 
             <div class="pt-2.5 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
               <div class="flex items-center gap-2">
@@ -355,6 +378,7 @@ async function handleSimulateCheckIn(act: Activity) {
               详情
             </NButton>
 
+            <!-- 已签到：个人完赛状态 -->
             <NTag
               v-if="act.enrollmentStatus === 'CHECKED_IN'"
               size="small"
@@ -364,9 +388,10 @@ async function handleSimulateCheckIn(act: Activity) {
               已参与
             </NTag>
 
+            <!-- 已报名：按活动状态决定是否还能签到领奖 / 取消报名 -->
             <template v-else-if="act.isEnrolled">
               <NButton
-                v-if="act.enrollmentStatus === 'CONFIRMED'"
+                v-if="act.enrollmentStatus === 'CONFIRMED' && canCheckInActivity(act.status)"
                 size="small"
                 type="success"
                 @click="handleSimulateCheckIn(act)"
@@ -382,14 +407,26 @@ async function handleSimulateCheckIn(act: Activity) {
               </NButton>
             </template>
 
+            <!-- 未报名：仅「报名中」允许报名；已结束 / 进行中 / 候补中一律关闭入口 -->
             <NButton
-              v-else
+              v-else-if="canEnrollActivity(act.status)"
               size="small"
               :type="act.enrolledCount >= act.maxCount ? 'warning' : 'primary'"
               @click="openEnrollModal(act)"
             >
               {{ act.enrolledCount >= act.maxCount ? '申请候补' : '立即报名' }}
             </NButton>
+
+            <!-- 状态关闭：明确告知，不可点击（不再显示误导性的「立即报名」） -->
+            <NTag
+              v-else
+              size="small"
+              :bordered="false"
+              type="default"
+              class="!text-slate-500 !bg-slate-100"
+            >
+              {{ getActivityStatusText(act.status) }}
+            </NTag>
           </div>
         </div>
       </div>
@@ -414,6 +451,13 @@ async function handleSimulateCheckIn(act: Activity) {
 
         <div class="flex flex-wrap items-center gap-2 text-slate-700">
           <span class="font-semibold text-blue-700">{{ getCategoryLabel(activeActivity.category) }}</span>
+          <span class="text-slate-300">·</span>
+          <span
+            class="px-1.5 py-0.5 rounded text-[11px] font-bold"
+            :class="getActivityBadge(activeActivity).className + ' text-white'"
+          >
+            {{ getActivityStatusText(activeActivity.status) }}
+          </span>
           <span class="text-slate-300">·</span>
           <span class="tabular-nums">{{ activeActivity.startTime }}</span>
           <span class="text-slate-300">·</span>
@@ -455,7 +499,7 @@ async function handleSimulateCheckIn(act: Activity) {
         <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
           <NButton size="small" @click="isDetailModalOpen = false">关闭</NButton>
           <NButton
-            v-if="activeActivity.isEnrolled && activeActivity.enrollmentStatus === 'CONFIRMED'"
+            v-if="activeActivity.isEnrolled && activeActivity.enrollmentStatus === 'CONFIRMED' && canCheckInActivity(activeActivity.status)"
             size="small"
             type="success"
             @click="handleSimulateCheckIn(activeActivity)"
@@ -464,13 +508,22 @@ async function handleSimulateCheckIn(act: Activity) {
             现场签到领奖
           </NButton>
           <NButton
-            v-else-if="!activeActivity.isEnrolled"
+            v-else-if="!activeActivity.isEnrolled && canEnrollActivity(activeActivity.status)"
             size="small"
             :type="activeActivity.enrolledCount >= activeActivity.maxCount ? 'warning' : 'primary'"
             @click="openEnrollModal(activeActivity)"
           >
             {{ activeActivity.enrolledCount >= activeActivity.maxCount ? '申请候补' : '立即报名' }}
           </NButton>
+          <NTag
+            v-else-if="!activeActivity.isEnrolled"
+            size="small"
+            :bordered="false"
+            type="default"
+            class="!text-slate-500 !bg-slate-100"
+          >
+            {{ getActivityStatusText(activeActivity.status) }}
+          </NTag>
         </div>
       </div>
     </NModal>

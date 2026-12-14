@@ -20,10 +20,36 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4188/YI-SHENG';
  * 登录页用 location.hostname 判定「内网 / 公网」，本机 127.0.0.1 会被判成内网，
  * 演示账号卡片就不渲染了。这里统一加 ?preview=1 显式预览开关，
  * 强制走公网分支（登录页已支持该开关，生产上同样可用）。
+ *
+ * 线上真实公网站（kissleilei.github.io）本身就是公网域名，不需要该开关，
+ * 用 PREVIEW_FLAG= 置空即可。
  */
-const PREVIEW_FLAG = '?preview=1';
-const OUT = path.resolve(__dirname, 'shots-public-demo');
+const PREVIEW_FLAG = process.env.PREVIEW_FLAG === '' ? '' : (process.env.PREVIEW_FLAG || '?preview=1');
+const OUT = path.resolve(__dirname, process.env.OUT_DIR || 'shots-public-demo');
 fs.mkdirSync(OUT, { recursive: true });
+
+/**
+ * 等待策略：
+ * 本地静态预览可用 networkidle；但线上 GitHub Pages 存在持续连接（analytics 等），
+ * networkidle 永远不触发，故统一用 domcontentloaded + 显式等待业务元素出现。
+ */
+async function gotoAndWait(page, url, settleMs = 1500) {
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForTimeout(settleMs);
+}
+
+/**
+ * 浏览器不会自动继承 shell 的 HTTP_PROXY/HTTPS_PROXY，
+ * 访问公网（GitHub Pages）时必须显式告知 Chromium 走系统代理，否则直连超时。
+ * NO_PROXY 里的地址（127.0.0.1 / localhost）由 Chromium 自行处理。
+ */
+function proxyArgs() {
+  const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || '';
+  if (!proxy) return [];
+  const m = proxy.match(/^(?:https?:\/\/)?([^:/]+):(\d+)/);
+  if (!m) return [];
+  return [`--proxy-server=http://${m[1]}:${m[2]}`];
+}
 
 const results = [];
 function check(name, ok, detail) {
@@ -51,13 +77,12 @@ async function newPage(browser) {
   console.log('\n===== 公网演示账号验收 =====');
   console.log('目标：' + BASE + PREVIEW_FLAG + '\n');
 
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', ...proxyArgs()] });
 
   // ===== 场景 1：登录页展示两个演示账号卡片 =====
   {
     const { ctx, page, errors, failed } = await newPage(browser);
-    await page.goto(BASE + '/login' + PREVIEW_FLAG, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(1000);
+    await gotoAndWait(page, BASE + '/login' + PREVIEW_FLAG, 1800);
 
     const bodyText = await page.locator('body').innerText();
     check('显示「公网演示账号」区块', bodyText.includes('公网演示账号'));
@@ -75,10 +100,9 @@ async function newPage(browser) {
   // ===== 场景 2：普通员工登录 → 无后台入口 =====
   {
     const { ctx, page, errors, failed } = await newPage(browser);
-    await page.goto(BASE + '/login' + PREVIEW_FLAG, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(800);
+    await gotoAndWait(page, BASE + '/login' + PREVIEW_FLAG, 1500);
     await page.getByText('demo_staff', { exact: false }).first().click();
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(4000);
 
     const loggedIn = !page.url().includes('/login');
     check('[普通员工] 登录成功', loggedIn, page.url().replace(BASE, '') || '已进入工作台');
@@ -90,13 +114,11 @@ async function newPage(browser) {
       `运营后台=${adminEntry} 进入运营后台=${adminConsoleBtn}`);
 
     // 直接访问后台应被路由守卫踢回
-    await page.goto(BASE + '/admin/overview' + PREVIEW_FLAG, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await gotoAndWait(page, BASE + '/admin/overview' + PREVIEW_FLAG, 2200);
     check('[普通员工] 直达 /admin/overview 被拦截', !page.url().includes('/admin/overview'),
       page.url().replace(BASE, ''));
 
-    await page.goto(BASE + '/dashboard' + PREVIEW_FLAG, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1200);
+    await gotoAndWait(page, BASE + '/dashboard' + PREVIEW_FLAG, 1500);
     await page.screenshot({ path: path.join(OUT, '02-employee-dashboard.png') });
     check('[普通员工] 无 JS 报错', errors.length === 0, errors.slice(0, 2).join(' | ') || '0 条');
     check('[普通员工] 无资源加载失败', failed.length === 0, failed.slice(0, 2).join(' | ') || '0 条');
@@ -106,10 +128,9 @@ async function newPage(browser) {
   // ===== 场景 3：超级管理员登录 → 可进后台 =====
   {
     const { ctx, page, errors, failed } = await newPage(browser);
-    await page.goto(BASE + '/login' + PREVIEW_FLAG, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(800);
+    await gotoAndWait(page, BASE + '/login' + PREVIEW_FLAG, 1500);
     await page.getByText('demo_admin', { exact: false }).first().click();
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(4000);
 
     const loggedIn = !page.url().includes('/login');
     check('[超管] 登录成功', loggedIn, page.url().replace(BASE, '') || '已进入工作台');
@@ -118,8 +139,7 @@ async function newPage(browser) {
       + await page.locator('text=进入运营后台').count();
     check('[超管] 出现运营后台入口', adminEntry > 0, `匹配 ${adminEntry} 处`);
 
-    await page.goto(BASE + '/admin/overview' + PREVIEW_FLAG, { waitUntil: 'networkidle', timeout: 30000 });
-    await page.waitForTimeout(2200);
+    await gotoAndWait(page, BASE + '/admin/overview' + PREVIEW_FLAG, 3000);
     const onAdmin = page.url().includes('/admin/overview');
     check('[超管] 可打开 /admin/overview', onAdmin, page.url().replace(BASE, ''));
 

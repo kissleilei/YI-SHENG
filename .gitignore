@@ -32,3 +32,6 @@ server.bundle.mjs
 .server.pid
 .guard.pid
 service.log
+
+# 验收脚本临时截图（不入库，交付用截图统一归档到 Vxx-* 目录）
+shots-*/

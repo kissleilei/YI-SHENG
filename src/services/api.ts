@@ -1341,7 +1341,15 @@ export const cultureApi = {
     const baseList = getSharedActivitiesTemplate();
     const act = baseList.find(a => a.id === activityId);
     if (!act) throw new Error('活动不存在');
-    if (act.status === 'ENDED') throw new Error('该活动已结束，无法报名');
+    // 状态守卫（2026-12-14）：与前端 utils/activityStatus.ts 的 canEnrollActivity 同一口径，
+    // 只有「报名中」接受新报名。后台把活动切到进行中/候补中/已结束后，前端入口已关闭，
+    // 这里再挡一道，防止绕过 UI 直接调接口造成状态不一致。
+    if (act.status !== 'REGISTRATION') {
+      const label = act.status === 'ENDED' ? '已结束'
+        : act.status === 'ONGOING' ? '进行中'
+        : '候补中';
+      throw new Error(`该活动${label}，无法报名`);
+    }
 
     const seed = getSeedForUser(uid);
     const userStateMap = getStored<Record<string, UserActivityState>>(
@@ -1445,6 +1453,10 @@ export const cultureApi = {
     const baseList = getSharedActivitiesTemplate();
     const act = baseList.find(a => a.id === activityId);
     if (!act) throw new Error('活动不存在');
+    // 状态守卫（2026-12-14）：已结束 / 候补中的活动不再接受现场签到领奖。
+    // 与前端 utils/activityStatus.ts 的 canCheckInActivity 同一口径。
+    if (act.status === 'ENDED') throw new Error('该活动已结束，签到通道已关闭');
+    if (act.status === 'WAITLIST') throw new Error('该活动处于候补状态，签到通道未开启');
 
     const seed = getSeedForUser(uid);
     const userStateMap = getStored<Record<string, UserActivityState>>(

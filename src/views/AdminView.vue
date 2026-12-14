@@ -21,6 +21,7 @@ import { useMessageStore } from '@/stores/message';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import { cultureApi } from '@/services/api';
 import { getAvatarForName } from '@/utils/avatars';
+import { getActivityStatusText as getActivityStatusTextUtil, getActivityStatusTone } from '@/utils/activityStatus';
 import AdminDashboardPanel from '@/components/admin/AdminDashboardPanel.vue';
 import AdminContentTopicPanel from '@/components/admin/AdminContentTopicPanel.vue';
 import AdminCulturePanel from '@/components/admin/AdminCulturePanel.vue';
@@ -300,10 +301,7 @@ async function handleUpdateActivityStatus(act: Activity, status: Activity['statu
 }
 
 function getActivityStatusText(status: Activity['status']) {
-  if (status === 'REGISTRATION') return '报名中';
-  if (status === 'ONGOING') return '进行中';
-  if (status === 'WAITLIST') return '候补中';
-  return '已结束';
+  return getActivityStatusTextUtil(status);
 }
 
 // ------------------ 商城商品与订单核销 ------------------
@@ -690,7 +688,7 @@ function handleToggleModule(key: any, value: boolean) {
                 <td class="py-3 px-3">
                   <span
                     class="font-semibold"
-                    :class="act.status === 'REGISTRATION' || act.status === 'ONGOING' ? 'text-emerald-600' : 'text-slate-400'"
+                    :class="getActivityStatusTone(act.status)"
                   >
                     {{ getActivityStatusText(act.status) }}
                   </span>
