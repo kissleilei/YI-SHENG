@@ -70,8 +70,8 @@ async function loginAndProbe(page, identifier, label) {
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
-    const r = await loginAndProbe(page, '1004601', 'normal-employee');
-    console.log('\n【场景2】普通员工 李洁雪（1004601，仍用初始密码）');
+    const r = await loginAndProbe(page, '9000001', 'normal-employee');
+    console.log('\n【场景2】普通员工 李洁雪（9000001，仍用初始密码）');
     check('登录成功', r.loggedIn, page.url().replace(BASE, '') || '已进入工作台');
     check('仍弹强制改密弹窗', r.modalCount > 0, `modal 数=${r.modalCount}`);
     check('显示初始密码告知', r.hasPwdCopy, r.hasPwdCopy ? '已提示初始密码' : '未提示');

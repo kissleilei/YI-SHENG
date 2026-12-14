@@ -55,7 +55,7 @@ async function openFirstPost(page) {
   const a = await ctxA.newPage();
   const errors = [];
   a.on('pageerror', e => errors.push(e.message));
-  await login(a, '1003044');
+  await login(a, '9000001');
   console.log('    诊断: A登录后URL=', a.url());
   await openFirstPost(a);
   console.log('    诊断: community URL=', a.url(), '评论svg数=', await a.evaluate(()=>document.querySelectorAll('svg.lucide-message-square').length));
@@ -102,7 +102,7 @@ async function openFirstPost(page) {
   const ctxB = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 }, isMobile: true });
   const b = await ctxB.newPage();
   b.on('pageerror', e => errors.push('M:' + e.message));
-  await login(b, '1004601', { width: 390, height: 844 });
+  await login(b, '9000001', { width: 390, height: 844 });
   await openFirstPost(b);
   const mobileBody = await b.locator('body').innerText();
   check('移动端评论区可渲染', mobileBody.length > 100);

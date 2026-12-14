@@ -19,7 +19,7 @@ const fs = require('fs');
 const BASE = process.env.BASE_URL || 'https://10.10.3.7/YI-SHENG';
 const OUT = path.resolve(__dirname, process.env.OUT_DIR || 'shots-employee-perm');
 fs.mkdirSync(OUT, { recursive: true });
-const STAFF = '1004671'; // 李宁（L2，业务伙伴课，未授权普通员工）
+const STAFF = '9000001'; // AI测试员（9000001，L2，未授权普通员工）
 
 const results = [];
 function check(n, ok, d = '') { results.push({ n, ok }); console.log(`  ${ok ? '✅' : '❌'} ${n}${d ? ' — ' + d : ''}`); }
@@ -47,13 +47,13 @@ async function login(page, user) {
   // ===== 1. 超管后台看未授权员工 =====
   await login(admin, 'admin');
   await goto(admin, BASE + '/admin/rbac', 3000);
-  // 搜索李宁
+  // 搜索 AI测试账号
   const search = admin.locator('input[placeholder*="搜索"]').first();
   if (await search.count()) {
-    await search.fill('1004671');
+    await search.fill('9000001');
     await admin.waitForTimeout(1200);
     // 搜索只筛选列表，需点选目标才切换右侧面板
-    const target = admin.getByText('李宁', { exact: true }).first();
+    const target = admin.getByText('AI测试员', { exact: true }).first();
     if (await target.count()) { await target.click(); await admin.waitForTimeout(1000); }
   }
   await admin.screenshot({ path: path.join(OUT, '01-后台查看未授权员工.png') });

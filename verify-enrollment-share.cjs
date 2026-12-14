@@ -9,7 +9,7 @@
 const { chromium } = require('C:/Users/HYNN/.workbuddy/binaries/node/workspace/node_modules/playwright-core');
 
 const BASE = process.env.BASE_URL || 'https://10.10.3.7/YI-SHENG';
-const EMP = '1004601'; // 用固定测试员工；其个人报名态在浏览器本地，每次新 context 都是干净的
+const EMP = '9000001'; // 用AI测试账号；其个人报名态在浏览器本地，每次新 context 都是干净的
 const results = [];
 function check(n, ok, d = '') { results.push({ n, ok }); console.log(`  ${ok ? '✅' : '❌'} ${n}${d ? ' — ' + d : ''}`); }
 async function goto(page, url, ms = 2500) {

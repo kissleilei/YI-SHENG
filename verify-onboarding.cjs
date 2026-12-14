@@ -7,13 +7,13 @@ const path = require('path');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3222';
 const PWD = String.fromCharCode(49, 50, 51, 52, 53, 54); // 初始密码
-const EMP = process.env.EMP_NO || '1001246';
+const EMP = process.env.EMP_NO || '9000001';
 const OUT = path.resolve(__dirname, 'shots');
 require('fs').mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = [
-  { name: 'desktop', width: 1440, height: 900, emp: process.env.EMP_NO || '1001246' },
-  { name: 'mobile', width: 390, height: 844, emp: process.env.EMP_NO2 || '1001375' }
+  { name: 'desktop', width: 1440, height: 900, emp: process.env.EMP_NO || '9000001' },
+  { name: 'mobile', width: 390, height: 844, emp: process.env.EMP_NO2 || '9000001' }
 ];
 
 (async () => {

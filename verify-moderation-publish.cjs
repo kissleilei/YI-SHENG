@@ -91,7 +91,7 @@ async function serverPosts(page) {
   check('新帖含待审内容', published, allPostsText.includes('mod_101') ? '含任务标记' : '按正文匹配');
 
   // B 员工浏览器看到
-  await login(staff, '1004601');
+  await login(staff, '9000001');
   await goto(staff, BASE + '/community', 3000);
   const staffBody = await staff.locator('body').innerText();
   check('员工在社区看到通过的帖子', staffBody.includes('入职第一周') || staffBody.includes('前端工程') || staffBody.includes('自动化脚本'),

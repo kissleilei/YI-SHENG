@@ -18,7 +18,7 @@ const fs = require('fs');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000/YI-SHENG';
 const API = process.env.API_URL || 'http://127.0.0.1:3000';
-const EMP = process.env.EMP_NO || '1001246';
+const EMP = process.env.EMP_NO || '9000001';
 const PWD = String.fromCharCode(49, 50, 51, 52, 53, 54);
 const NEW_PWD = 'Yisheng2026';
 const OUT = path.resolve(__dirname, 'shots-real-stars');

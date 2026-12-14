@@ -4,7 +4,7 @@
  * 用法：node verify-passcode-skip.cjs
  * 目标：默认 https://10.10.3.7/YI-SHENG/（可用 BASE_URL 覆盖）
  *
- * 走真实员工账号（1003044，仍为初始密码）：
+ * 走真实员工账号（9000001，仍为初始密码）：
  *  1. 登录 → 弹出强制改密弹窗，含「跳过，24 小时内不再提醒」按钮
  *  2. 点跳过 → 弹窗关闭，留在工作台
  *  3. 刷新页面 → 24h 内不再弹
@@ -18,7 +18,7 @@ const BASE = process.env.BASE_URL || 'https://10.10.3.7/YI-SHENG';
 const OUT = path.resolve(__dirname, process.env.OUT_DIR || 'shots-passcode-skip');
 fs.mkdirSync(OUT, { recursive: true });
 const SKIP_KEY = 'yisheng_passcode_skip_v1';
-const EMP_ID = '1003044';
+const EMP_ID = '9000001';
 const PASSWORD = '123456';
 
 const results = [];

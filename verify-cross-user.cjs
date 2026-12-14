@@ -64,7 +64,7 @@ async function serverActivities(page) {
   const actTitle = snap0.activities?.[0]?.title || '';
 
   // ===== B: 员工登录（独立浏览器，localStorage 完全不共享）=====
-  await login(staff, '1003044', '123456');
+  await login(staff, '9000001', '123456');
   check('B 员工登录', staff.url().includes('/dashboard'), staff.url());
   await staff.waitForTimeout(2000);
   await goto(staff, BASE + '/activities', 3000);

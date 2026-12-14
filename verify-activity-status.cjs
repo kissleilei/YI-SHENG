@@ -104,7 +104,7 @@ async function statusOf(page, id) {
     await page.getByText('demo_admin', { exact: false }).first().click();
   } else {
     const inputs = page.locator('input');
-    await inputs.nth(0).fill('1004601');
+    await inputs.nth(0).fill('9000001');
     await inputs.nth(1).fill('123456');
     await page.locator('button').filter({ hasText: /登录|登 录/ }).first().click();
   }
