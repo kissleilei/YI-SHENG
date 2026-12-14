@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { NInput, NSelect, NButton, NAvatar, useMessage } from 'naive-ui';
 import { useUserStore } from '@/stores/user';
 import { useIamStore } from '@/stores/iam';
+import { PUBLIC_DEMO_ACCOUNTS } from '@/data/publicDemoAccounts';
 import type { NetworkZone, OrgMember } from '@/types';
 import {
   ShieldCheck,
@@ -35,6 +36,12 @@ const logoUrl = `${import.meta.env.BASE_URL}logo-wing-160.webp`;
  */
 const isInternal = (() => {
   if (import.meta.env.DEV) return true;
+  // 2026-12-14：显式预览开关。带 ?preview=1 强制走「公网预览站」分支，
+  // 便于本机验收公网形态（本地 127.0.0.1 会被上面的规则判成内网）。
+  // 注意：只影响登录页的入口展示，登录后权限仍按真实授权表判定。
+  try {
+    if (new URLSearchParams(location.search).get('preview') === '1') return false;
+  } catch { /* ignore */ }
   const host = location.hostname;
   if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
   // 私有网段：10.x / 172.16-31.x / 192.168.x
@@ -107,16 +114,22 @@ onMounted(async () => {
   }
 });
 
-/** 调试模式登录（公开预览站用）：前端直接建登录态，不调后端 */
-async function handleDemoLogin() {
+/**
+ * 公网演示账号登录（2026-12-14）：公开静态站没有后端，
+ * 账号密码在客户端比对（src/data/publicDemoAccounts.ts）。
+ * 点击账号卡片即用该账号直接进入。
+ */
+async function handlePublicDemoLogin(account: string) {
   isSubmitting.value = true;
   try {
-    const member = await userStore.loginWithDemo(qrSelectedMemberId.value);
-    localStorage.setItem(LAST_LOGIN_KEY, member.empNo || qrSelectedMemberId.value);
-    message.success(`已进入调试模式：${member.name}（公开预览站，数据为演示账号）`);
+    const demo = PUBLIC_DEMO_ACCOUNTS.find(a => a.account === account);
+    if (!demo) throw new Error('演示账号不存在');
+    const res = await userStore.loginWithPublicDemo(demo.account, demo.passcode);
+    localStorage.setItem(LAST_LOGIN_KEY, demo.account);
+    message.success(`已进入演示模式：${res.roleLabel} · ${demo.displayName}`);
     router.push(resolvePostLoginDestination());
   } catch (e: any) {
-    message.error(e?.message || '调试登录失败');
+    message.error(e?.message || '演示登录失败');
   } finally {
     isSubmitting.value = false;
   }
@@ -443,13 +456,44 @@ function getRoleScopeTag(member: OrgMember): string {
         翼声企业文化平台 · 综合管理部
       </p>
 
-      <!-- 演示登录：仅公开预览站保留(内网完整版用真实工号登录，不展示)；降级为低调入口 -->
-      <div v-if="!isInternal" class="pt-4 border-t border-slate-100 text-center">
-        <NButton text size="small" type="default" :loading="isSubmitting" @click="handleDemoLogin">
-          <template #icon><Fingerprint class="w-3.5 h-3.5" /></template>
-          使用演示账号进入预览
-        </NButton>
-        <p class="text-[10px] text-slate-400 mt-1">公开预览站 · 数据为演示用途</p>
+      <!-- 公网演示账号：仅公开预览站展示（内网完整版用真实工号登录，不展示） -->
+      <div v-if="!isInternal" class="pt-4 border-t border-slate-100 space-y-2.5">
+        <div class="flex items-center gap-2">
+          <Fingerprint class="w-3.5 h-3.5 text-slate-400" />
+          <span class="text-[11px] font-bold text-slate-700">公网演示账号</span>
+          <span class="text-[10px] text-slate-400">点击卡片直接进入，数据为演示用途</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            v-for="acc in PUBLIC_DEMO_ACCOUNTS"
+            :key="acc.account"
+            type="button"
+            class="group text-left rounded-xl border border-slate-200 bg-white p-3 hover:border-blue-300 hover:bg-blue-50/40 transition-colors disabled:opacity-60"
+            :disabled="isSubmitting"
+            @click="handlePublicDemoLogin(acc.account)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-800">{{ acc.roleLabel }}</span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-mono"
+                :class="acc.role === 'SUPER_ADMIN'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600'"
+              >{{ acc.account }}</span>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-1 leading-relaxed">{{ acc.desc }}</div>
+            <div class="text-[10px] text-slate-400 mt-1.5">
+              密码 <span class="font-mono font-bold text-slate-600">{{ acc.passcode }}</span>
+              <span class="ml-1 text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity">点击进入 →</span>
+            </div>
+          </button>
+        </div>
+
+        <p class="text-[10px] text-slate-400 leading-relaxed">
+          公开预览站为纯静态部署，账号仅在浏览器端校验，无法访问内网真实数据；
+          公网上的组织架构与权限策略变更会被零信任策略拦截。
+        </p>
       </div>
       </div>
     </main>

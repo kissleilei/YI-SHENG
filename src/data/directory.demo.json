@@ -586,5 +586,47 @@
     "joinedAt": "",
     "_source": "demo",
     "_dingtalkUserId": ""
+  },
+  {
+    "id": "usr_demo_admin",
+    "empNo": "DEMO-ADMIN",
+    "name": "演示超级管理员",
+    "email": "demo-admin@example.com",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F172A%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-size%3D%2234%22%20font-weight%3D%22700%22%3E%E8%B6%85%E7%AE%A1%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "jobTitle": "平台超级管理员",
+    "deptId": "dept_1005366231",
+    "deptPath": "东莞公司 / 综合管理部",
+    "department": "综合管理部",
+    "roles": [
+      "SUPER_ADMIN"
+    ],
+    "primaryRole": "SUPER_ADMIN",
+    "securityLevel": "L4",
+    "employmentType": "REGULAR",
+    "workLocation": "集团总部",
+    "joinedAt": "2026-01-01",
+    "_source": "demo",
+    "_dingtalkUserId": ""
+  },
+  {
+    "id": "usr_demo_employee",
+    "empNo": "DEMO-STAFF",
+    "name": "演示普通员工",
+    "email": "demo-staff@example.com",
+    "avatar": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232563EB%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%234F46E5%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22120%22%20height%3D%22120%22%20rx%3D%2260%22%20fill%3D%22url(%23g)%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2253%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%23fff%22%20font-size%3D%2234%22%20font-weight%3D%22700%22%3E%E5%91%98%E5%B7%A5%3C%2Ftext%3E%3C%2Fsvg%3E",
+    "jobTitle": "演示岗位",
+    "deptId": "dept_65035964",
+    "deptPath": "东莞公司 / 采购部",
+    "department": "采购部",
+    "roles": [
+      "EMPLOYEE"
+    ],
+    "primaryRole": "EMPLOYEE",
+    "securityLevel": "L2",
+    "employmentType": "REGULAR",
+    "workLocation": "",
+    "joinedAt": "2026-01-01",
+    "_source": "demo",
+    "_dingtalkUserId": ""
   }
 ]

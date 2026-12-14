@@ -654,6 +654,43 @@ export const useIamStore = defineStore('iam', () => {
     selectedDeptId.value = deptId;
   }
 
+  /**
+   * 确保成员在授权表里带上指定角色（2026-12-14）。
+   * 公开预览站的超管演示账号用它把 SUPER_ADMIN 真正写进授权表，
+   * 否则按目录默认授权只会落到员工态、进不了运营后台。
+   * 已存在的角色不会重复添加；不影响内网真实授权（内网走服务端授权表）。
+   */
+  function ensureMemberRole(memberId: string, roleKeys: string[]) {
+    const target = members.value.find(m => m.id === memberId);
+    if (!target || !roleKeys.length) return;
+    const current = memberGrants.value[memberId] || buildDefaultGrant(target);
+    const merged = [...new Set([...(current.roleKeys || []), ...roleKeys])];
+    memberGrants.value[memberId] = {
+      ...current,
+      memberId,
+      roleKeys: merged,
+      dataScope: roleKeys.includes('SUPER_ADMIN') ? 'ALL_ORG' : current.dataScope,
+      updatedAt: new Date().toISOString()
+    };
+    saveMemberGrants();
+  }
+
+  /**
+   * 收回成员的某项权限码（2026-12-14）。
+   * 平台默认「全员基线」含 admin:console:enter（后台容器门槛），
+   * 公开演示的普通员工账号用它退出后台，与超管演示账号形成清晰区分。
+   */
+  function revokeMemberPermission(memberId: string, permissionCode: PermissionCode) {
+    const current = memberGrants.value[memberId];
+    if (!current) return;
+    memberGrants.value[memberId] = {
+      ...current,
+      deniedPermissions: [...new Set([...(current.deniedPermissions || []), permissionCode])],
+      updatedAt: new Date().toISOString()
+    };
+    saveMemberGrants();
+  }
+
   /** 兼容旧入口：直接改主角色 + 密级（内部转成成员授权） */
   function updateMemberRoleAndLevel(
     memberId: string,
@@ -746,6 +783,8 @@ export const useIamStore = defineStore('iam', () => {
     deleteRole,
     selectDepartment,
     updateMemberRoleAndLevel,
+    ensureMemberRole,
+    revokeMemberPermission,
     toggleAbacPolicy,
     simulateAccess
   };

@@ -18,6 +18,7 @@ import type {
 } from '@/types';
 import { ROLES_LIST } from '@/mock/data';
 import { cultureApi } from '@/services/api';
+import { verifyPublicDemoAccount } from '@/data/publicDemoAccounts';
 import { evaluateAccess } from '@/utils/iam';
 import { useIamStore } from './iam';
 import { useGrowthStore } from './growth';
@@ -350,6 +351,35 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  /**
+   * 公网演示账号登录（2026-12-14）：仅公开静态站使用。
+   *
+   * 公网站没有后端，账号密码只能在客户端比对（见 src/data/publicDemoAccounts.ts）。
+   * 校验通过后复用演示登录流程建立本地登录态。
+   */
+  async function loginWithPublicDemo(account: string, passcode: string) {
+    const check = verifyPublicDemoAccount(account, passcode);
+    if (check.ok === false) {
+      throw new Error(check.message);
+    }
+    const iamStore = useIamStore();
+    const member = iamStore.members.find(m => m.id === check.account.memberId);
+    if (!member) throw new Error('演示账号对应的演示人员档案缺失，请重新构建站点');
+
+    // 超管演示账号必须在授权表里真正拿到 SUPER_ADMIN，
+    // 否则只会按目录默认授权进入员工态，进不了运营后台。
+    if (check.account.role === 'SUPER_ADMIN') {
+      iamStore.ensureMemberRole(member.id, ['SUPER_ADMIN']);
+    } else {
+      // 普通员工演示账号：显式收回后台容器权限（平台默认「全员基线」含该项），
+      // 与超管演示账号形成清晰区分——员工只能体验前台。
+      iamStore.revokeMemberPermission(member.id, 'admin:console:enter');
+    }
+
+    await loginWithDemo(member.id);
+    return { member, role: check.account.role, roleLabel: check.account.roleLabel };
+  }
+
   async function loginWithSso(payload: {
     identifier: string;
     authMethod: 'OIDC_SSO' | 'QR_SCAN';
@@ -551,6 +581,7 @@ export const useUserStore = defineStore('user', () => {
     can,
     loginWithSso,
     loginWithDemo,
+    loginWithPublicDemo,
     loginWithCredential,
     logout,
     fetchUser,
