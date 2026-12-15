@@ -102,3 +102,16 @@ html {
     max-width: 100%;
   }
 }
+
+/* ===== 弹层锁滚动补偿修正（2026-12-15，V33） =====
+   naive-ui 弹层(Modal/Drawer)打开时用 window.innerWidth - html.offsetWidth 算滚动条宽度，
+   给 html 加内联 margin-right 做补偿；但页面 html 有 zoom:1.1 → offsetWidth 被缩放，
+   算出 ~131px 的错值，导致弹窗打开时背景页面被挤窄/位移（关闭又恢复）。
+   修法：压掉这个 margin-right + scrollbar-gutter 预留滚动条位 → 弹窗开关零位移。 */
+html {
+  scrollbar-gutter: stable;
+}
+html[style*="overflow: hidden"],
+html[style*="overflow:hidden"] {
+  margin-right: 0 !important;
+}
