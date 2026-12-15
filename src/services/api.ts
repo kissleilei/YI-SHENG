@@ -442,6 +442,13 @@ function getProfileFor(uid: string): UserProfileStats {
 function getGrowthFor(uid: string): GrowthAccount {
   const seed = getSeedForUser(uid);
   const g = getStored<GrowthAccount>(userKey('growth', uid), seed.growth);
+  // 防御：本地空快照/脏数据可能让关键数值变 NaN，兜底为种子值
+  if (!Number.isFinite(g.continuousCheckInDays)) {
+    g.continuousCheckInDays = Number.isFinite(seed.growth.continuousCheckInDays) ? seed.growth.continuousCheckInDays : 0;
+  }
+  if (!Number.isFinite(g.currentExp)) {
+    g.currentExp = Number.isFinite(seed.growth.currentExp) ? seed.growth.currentExp : 0;
+  }
   return recalculateLevel(g);
 }
 
@@ -785,7 +792,8 @@ export const cultureApi = {
     const gainedExp = decision.exp;
 
     growth.isCheckedInToday = true;
-    growth.continuousCheckInDays += 1;
+    // 防御：脏数据（如重置后空快照）导致连续天数为 undefined/NaN，兜底为 0 再 +1
+    growth.continuousCheckInDays = (Number.isFinite(growth.continuousCheckInDays) ? growth.continuousCheckInDays : 0) + 1;
     growth.currentExp += gainedExp;
     recalculateLevel(growth);
 

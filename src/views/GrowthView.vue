@@ -121,7 +121,9 @@ onMounted(async () => {
             body: JSON.stringify({
               state: {
                 point: { userId: uid, balance: 0, frozen: 0, totalEarned: 0, totalSpent: 0 },
-                growth: {}, flows: [], tasks: [], records: [], quota: {}
+                // growth 带合法初始值，避免空对象导致连续签到天数变 NaN
+                growth: { currentExp: 0, level: 1, continuousCheckInDays: 0, isCheckedInToday: false },
+                flows: [], tasks: [], records: [], quota: {}
               }
             })
           });
@@ -162,6 +164,20 @@ const remainingExpToNext = computed(() => {
 
 const selectedLevelInfo = computed(() => {
   return LEVEL_PRIVILEGES.find(l => l.level === selectedLevelNum.value) || LEVEL_PRIVILEGES[0];
+});
+
+// 成长体系预览：左右切换等级
+function shiftLevel(delta: number) {
+  const next = Math.min(LEVEL_PRIVILEGES.length, Math.max(1, selectedLevelNum.value + delta));
+  selectedLevelNum.value = next;
+}
+// 选中等级与当前等级的关系文案
+const selectedLevelStatus = computed(() => {
+  const cur = growthStore.growth?.level || 0;
+  const sel = selectedLevelInfo.value;
+  if (cur === sel.level) return '当前所在等级';
+  if (cur > sel.level) return '已解锁权益';
+  return `还需 ${Math.max(0, sel.requiredExp - (growthStore.growth?.currentExp || 0))} EXP 升级`;
 });
 
 // ===== V13 统一：任务中心的每日任务 = 额度账本（与上方额度卡同源）=====
@@ -999,30 +1015,104 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
       <!-- 1.2 右侧：下一级权益预告 + 近期成长轨迹 -->
       <aside class="lg:col-span-4 space-y-6">
 
-        <!-- 晋升目标奖励预告 -->
+        <!-- 成长体系路线图 + 晋升解锁预告（合并：可左右切换预览各等级） -->
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-bold text-slate-900">下级晋升解锁预告</h3>
-            <span class="text-xs font-semibold text-blue-700">Lv.{{ nextLevelInfo.level }}</span>
-          </div>
-
-          <div class="space-y-1">
-            <div class="text-base font-bold text-slate-900">{{ nextLevelInfo.title }}</div>
-            <p class="text-xs text-slate-500 tabular-nums">
-              目标门槛 {{ nextLevelInfo.requiredExp }} EXP · 当前还差 {{ remainingExpToNext }} EXP
-            </p>
-          </div>
-
-          <div class="pt-3 border-t border-slate-100 space-y-2">
-            <div class="text-xs font-semibold text-slate-700">晋升后可立即解锁权益：</div>
-            <div
-              v-for="priv in nextLevelInfo.privileges"
-              :key="priv"
-              class="flex items-start gap-2 text-xs text-slate-600"
-            >
-              <Check class="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-              <span>{{ priv }}</span>
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-slate-900">成长体系 · 解锁预告</h3>
+              <p class="text-[11px] text-slate-400 mt-0.5">左右切换预览各等级特权</p>
             </div>
+            <span class="text-xs font-semibold text-blue-700 shrink-0">
+              当前 Lv.{{ growthStore.growth?.level || 1 }}
+            </span>
+          </div>
+
+          <!-- 横向 8 阶等级步进器（紧凑） -->
+          <div class="grid grid-cols-8 gap-1">
+            <button
+              v-for="lvl in LEVEL_PRIVILEGES"
+              :key="lvl.level"
+              type="button"
+              @click="selectedLevelNum = lvl.level"
+              :title="`Lv.${lvl.level} ${lvl.title} · ${lvl.requiredExp} EXP`"
+              class="py-2 rounded-lg border text-center transition-all cursor-pointer"
+              :class="[
+                selectedLevelNum === lvl.level
+                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                  : (growthStore.growth?.level || 0) >= lvl.level
+                    ? 'bg-blue-50/70 border-blue-200 text-blue-700 hover:border-blue-400'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
+              ]"
+            >
+              <div class="text-[10px] font-bold tabular-nums">{{ lvl.level }}</div>
+              <Check
+                v-if="(growthStore.growth?.level || 0) >= lvl.level"
+                class="w-3 h-3 mx-auto mt-0.5"
+                :class="selectedLevelNum === lvl.level ? 'text-amber-300' : 'text-emerald-600'"
+              />
+              <Lock v-else class="w-2.5 h-2.5 mx-auto mt-0.5 opacity-60" />
+            </button>
+          </div>
+
+          <!-- 左右切换按钮 -->
+          <div class="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              @click="shiftLevel(-1)"
+              :disabled="selectedLevelNum <= 1"
+              class="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors"
+              :class="selectedLevelNum <= 1
+                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >
+              <ChevronRight class="w-3 h-3 rotate-180" /> 上一级
+            </button>
+            <span class="text-[11px] text-slate-400 tabular-nums">
+              {{ selectedLevelNum }} / {{ LEVEL_PRIVILEGES.length }}
+            </span>
+            <button
+              type="button"
+              @click="shiftLevel(1)"
+              :disabled="selectedLevelNum >= LEVEL_PRIVILEGES.length"
+              class="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors"
+              :class="selectedLevelNum >= LEVEL_PRIVILEGES.length
+                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >
+              下一级 <ChevronRight class="w-3 h-3" />
+            </button>
+          </div>
+
+          <!-- 选中等级详情 -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-sm font-bold text-slate-900">
+                Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
+              </span>
+              <span class="text-[11px] tabular-nums text-slate-500">{{ selectedLevelInfo.requiredExp }} EXP</span>
+            </div>
+            <p
+              class="text-[11px] font-semibold"
+              :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-emerald-700' : 'text-amber-700'"
+            >
+              {{ selectedLevelStatus }}
+            </p>
+            <div class="pt-1.5 border-t border-slate-200/80 space-y-1.5">
+              <div
+                v-for="priv in selectedLevelInfo.privileges"
+                :key="priv"
+                class="flex items-start gap-1.5 text-[11px] text-slate-600"
+              >
+                <Check class="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
+                <span>{{ priv }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 下一级目标提示（保留原预告信息） -->
+          <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+            <span class="text-slate-500">下一级目标：{{ nextLevelInfo.title }}</span>
+            <span class="text-blue-700 font-semibold tabular-nums">还差 {{ remainingExpToNext }} EXP</span>
           </div>
         </section>
 
@@ -1165,91 +1255,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 去冲刺
               </button>
             </template>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. 翼声等级成长体系路线图 (Lv.1 → Lv.8 交互式阶梯检视，置于任务与勋章之后) -->
-    <section class="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h3 class="text-base font-bold text-slate-900">翼声成长体系路线图</h3>
-          <p class="text-xs text-slate-500 mt-0.5">点击任意等级节点查看对应 EXP 门槛与专属文化特权</p>
-        </div>
-        <span class="text-xs font-semibold text-blue-700 tabular-nums">
-          当前等级：{{ growthStore.growth?.levelTitle }}
-        </span>
-      </div>
-
-      <!-- 横向 8 阶等级步进器 -->
-      <div class="grid grid-cols-4 lg:grid-cols-8 gap-2.5">
-        <button
-          v-for="lvl in LEVEL_PRIVILEGES"
-          :key="lvl.level"
-          @click="selectedLevelNum = lvl.level"
-          class="p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1"
-          :class="[
-            selectedLevelNum === lvl.level
-              ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-              : (growthStore.growth?.level || 0) >= lvl.level
-                ? 'bg-blue-50/70 border-blue-200 text-slate-900 hover:border-blue-400'
-                : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
-          ]"
-        >
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="font-bold tabular-nums">Lv.{{ lvl.level }}</span>
-            <Check
-              v-if="(growthStore.growth?.level || 0) >= lvl.level"
-              class="w-3.5 h-3.5"
-              :class="selectedLevelNum === lvl.level ? 'text-amber-300' : 'text-emerald-600'"
-            />
-            <Lock
-              v-else
-              class="w-3 h-3 opacity-60"
-            />
-          </div>
-          <div class="text-xs font-bold truncate">{{ lvl.title }}</div>
-          <div
-            class="text-[10px] tabular-nums"
-            :class="selectedLevelNum === lvl.level ? 'text-blue-100' : 'text-slate-400'"
-          >
-            {{ lvl.requiredExp }} EXP
-          </div>
-        </button>
-      </div>
-
-      <!-- 选中等级详情展示面板 -->
-      <div class="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="space-y-1">
-          <div class="flex items-center gap-2 text-xs">
-            <span class="font-bold text-slate-900 text-sm">
-              Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
-            </span>
-            <span class="text-slate-400" aria-hidden="true">·</span>
-            <span class="tabular-nums text-slate-600">门槛 {{ selectedLevelInfo.requiredExp }} EXP</span>
-            <span class="text-slate-400" aria-hidden="true">·</span>
-            <span
-              class="font-semibold"
-              :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-emerald-700' : 'text-amber-700'"
-            >
-              {{ (growthStore.growth?.level || 0) === selectedLevelInfo.level
-                ? '当前所在等级'
-                : (growthStore.growth?.level || 0) > selectedLevelInfo.level
-                  ? '已解锁权益'
-                  : `还需 ${Math.max(0, selectedLevelInfo.requiredExp - (growthStore.growth?.currentExp || 0))} EXP 升级` }}
-            </span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1.5">
-            <div
-              v-for="priv in selectedLevelInfo.privileges"
-              :key="priv"
-              class="flex items-center gap-1.5 text-xs text-slate-700"
-            >
-              <CheckCircle2 class="w-3.5 h-3.5 text-blue-700 shrink-0" />
-              <span>{{ priv }}</span>
-            </div>
           </div>
         </div>
       </div>
