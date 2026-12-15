@@ -98,6 +98,42 @@ function isBadgeClaimed(name: string): boolean {
 }
 
 onMounted(async () => {
+  // ===== V22 应用内自助重置：访问 /growth?reset=1 触发（同 tab 已登录，不依赖跨 tab 读 token）=====
+  if (route.query.reset === '1') {
+    const uid = userStore.user?.id || '';
+    if (uid) {
+      const ok = window.confirm(
+        '确认重置当前测试账号状态？\n\n将清空：勋章领取标记、积分、成长、流水、任务、每日额度，\n并重建服务端账本。此操作不可撤销。'
+      );
+      if (ok) {
+        const keys = [
+          'yisheng_badge_claimed_v1:', 'yisheng_daily_quota_v2:', 'yisheng_point_v2_v2:',
+          'yisheng_growth_v2:', 'yisheng_flows_v2:', 'yisheng_tasks_v2_v2:', 'yisheng_growth_records_v2:'
+        ].map(p => p + uid);
+        keys.forEach(k => { try { localStorage.removeItem(k); } catch { /* 忽略 */ } });
+        // 重建服务端账本（force PUT，不带 baseVersion）
+        try {
+          let token = '';
+          try { token = JSON.parse(sessionStorage.getItem('yisheng_session_v1') || '{}').token || ''; } catch { /* 忽略 */ }
+          await fetch('/api/points/me', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              state: {
+                point: { userId: uid, balance: 0, frozen: 0, totalEarned: 0, totalSpent: 0 },
+                growth: {}, flows: [], tasks: [], records: [], quota: {}
+              }
+            })
+          });
+        } catch { /* 服务端不可达时本地已清，不影响 */ }
+        window.location.replace(window.location.pathname); // 去掉 ?reset=1 并重载
+        return;
+      }
+    }
+    // 取消或未登录：去掉参数，正常加载
+    router.replace('/growth');
+  }
+
   await Promise.all([
     growthStore.loadGrowthData(),
     feedStore.posts.length === 0 ? feedStore.loadPosts('全部') : Promise.resolve()
