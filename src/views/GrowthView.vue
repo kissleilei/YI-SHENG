@@ -147,7 +147,8 @@ onMounted(async () => {
     feedStore.posts.length === 0 ? feedStore.loadPosts('全部') : Promise.resolve()
   ]);
   if (growthStore.growth?.level) {
-    selectedLevelNum.value = Math.min(8, growthStore.growth.level + 1);
+    // 默认展示「当前等级」权益（下一级解锁提示在权益卡底部）
+    selectedLevelNum.value = Math.min(8, growthStore.growth.level || 1);
   }
   refreshQuota();
   loadClaimedBadges();
@@ -294,6 +295,50 @@ function goTaskPage(p: number) {
 function isAdvancedTask(task: Task): boolean {
   return task.id.startsWith('adv_');
 }
+
+// ===== V29 任务分类视觉标识（每日基础=蓝 / 互动成长=青 / 每周挑战=橙 / 成就=紫）=====
+type TaskCategoryKey = 'basic' | 'advanced' | 'weekly' | 'achievement';
+function getTaskCategory(task: Task): TaskCategoryKey {
+  if (task.id.startsWith('adv_')) return 'advanced';
+  if (task.id.startsWith('ach_')) return 'achievement';
+  if (task.type === 'WEEKLY') return 'weekly';
+  return 'basic';
+}
+const CATEGORY_META: Record<TaskCategoryKey, { label: string; iconBg: string; tag: string }> = {
+  basic: { label: '每日基础', iconBg: 'bg-blue-50 text-blue-600', tag: 'bg-blue-50 text-blue-700 border-blue-100' },
+  advanced: { label: '互动成长', iconBg: 'bg-cyan-50 text-cyan-600', tag: 'bg-cyan-50 text-cyan-700 border-cyan-100' },
+  weekly: { label: '每周挑战', iconBg: 'bg-amber-50 text-amber-600', tag: 'bg-amber-50 text-amber-700 border-amber-100' },
+  achievement: { label: '成就里程碑', iconBg: 'bg-violet-50 text-violet-600', tag: 'bg-violet-50 text-violet-700 border-violet-100' }
+};
+
+// 成长足迹：行为标签/颜色区分（积分收入橙色突出，成就达成蓝/紫突出）
+function recTagLabel(type: string): string {
+  const map: Record<string, string> = { TASK: '行为', LEVEL_UP: '升级', BADGE: '勋章', HONOR: '荣誉' };
+  return map[type] || '记录';
+}
+function recTagStyle(type: string): string {
+  return type === 'LEVEL_UP' || type === 'HONOR'
+    ? 'bg-violet-50 text-violet-700'
+    : 'bg-blue-50 text-blue-700';
+}
+function recDotColor(type: string): string {
+  return type === 'LEVEL_UP' || type === 'HONOR' ? 'bg-violet-500' : 'bg-blue-500';
+}
+
+// 当前等级信息（用于「成就 & 等级」大卡片）
+const currentLevelInfo = computed(() => {
+  const lvl = growthStore.growth?.level || 1;
+  return LEVEL_PRIVILEGES.find(l => l.level === lvl) || LEVEL_PRIVILEGES[0];
+});
+// 升级进度百分比（当前级门槛 → 下一级门槛之间）
+const levelProgressPct = computed(() => {
+  const g = growthStore.growth;
+  if (!g) return 0;
+  const cur = currentLevelInfo.value.requiredExp;
+  const next = g.nextLevelExp || cur || 1;
+  const span = Math.max(1, next - cur);
+  return Math.min(100, Math.max(0, Math.round(((g.currentExp - cur) / span) * 100)));
+});
 
 const dailyTasksStats = computed(() => {
   const earned = Math.min(50, basicEarned.value);
@@ -715,34 +760,25 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
       <!-- 1.1 任务中心 (核心动力引擎，置于页面最上方优先触达) -->
       <section id="task-center" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden scroll-mt-20">
-        <div class="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-base font-bold text-slate-900">任务中心</h3>
-              <span
-                v-if="claimableCount > 0"
-                class="text-xs font-semibold text-amber-700 tabular-nums"
-              >
-                · {{ claimableCount }} 项奖励待领取
-              </span>
+        <!-- 蓝色渐变头部：标题+说明 | 任务分类tabs | 今日进度 -->
+        <div class="relative bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 px-6 py-5 text-white overflow-hidden">
+          <div class="absolute -right-12 -top-20 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true"></div>
+          <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
+                <Award class="w-6 h-6" />
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-base font-extrabold">任务中心</h3>
+                  <span v-if="claimableCount > 0" class="text-[11px] font-bold bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">
+                    {{ claimableCount }} 项待领取
+                  </span>
+                </div>
+                <p class="text-xs text-white/80 mt-0.5">完成任务获取积分，解锁更多成长权益</p>
+              </div>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">
-              今日基础进度 {{ dailyTasksStats.done }} / {{ dailyTasksStats.total }} 分 · 行为达标自动发放，实时到账
-            </p>
-          </div>
-
-          <div class="flex items-center gap-2.5 flex-wrap">
-            <NButton
-              v-if="claimableCount > 0"
-              type="warning"
-              size="small"
-              @click="handleClaimAll"
-            >
-              <template #icon><Gift class="w-3.5 h-3.5" /></template>
-              一键领取 ({{ claimableCount }})
-            </NButton>
-
-            <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <button
                 v-for="tab in [
                   { key: 'ALL', label: '全部任务' },
@@ -753,41 +789,47 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 ]"
                 :key="tab.key"
                 @click="switchTaskTab(tab.key)"
-                class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
-                :class="activeTaskTab === tab.key ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
+                class="px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                :class="activeTaskTab === tab.key ? 'bg-white text-blue-700 shadow-sm' : 'bg-white/15 text-white hover:bg-white/25'"
               >
                 {{ tab.label }}
               </button>
+              <button
+                v-if="claimableCount > 0"
+                @click="handleClaimAll"
+                class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Gift class="w-3.5 h-3.5" /> 一键领取 ({{ claimableCount }})
+              </button>
+            </div>
+          </div>
+
+          <!-- 今日进度条：已获得积分 / 进度条 / 完成率 -->
+          <div class="relative mt-4 rounded-xl bg-white/10 border border-white/15 px-4 py-3">
+            <div class="flex items-center justify-between text-[11px] text-white/85 mb-1.5">
+              <span>今日已完成任务 <strong class="text-white tabular-nums">{{ dailyTasksStats.done }} / {{ dailyTasksStats.total }}</strong> 分 · 行为达标自动发放</span>
+              <span class="font-extrabold tabular-nums text-white text-sm">{{ dailyTasksStats.pct }}%</span>
+            </div>
+            <div class="h-2 rounded-full bg-white/20 overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-amber-300 to-yellow-200 transition-all duration-500" :style="{ width: dailyTasksStats.pct + '%' }"></div>
             </div>
           </div>
         </div>
 
-        <!-- 今日激励进度条 -->
-        <div class="px-6 py-3 bg-slate-50/70 border-b border-slate-100 flex items-center gap-4 text-xs">
-          <span class="text-slate-600 font-medium whitespace-nowrap">今日日常达成率</span>
-          <div class="flex-1">
-            <NProgress
-              type="line"
-              :percentage="dailyTasksStats.pct"
-              :show-indicator="false"
-              color="#10b981"
-              rail-color="#e2e8f0"
-            />
-          </div>
-          <span class="font-bold text-emerald-700 tabular-nums whitespace-nowrap">{{ dailyTasksStats.pct }}%</span>
-        </div>
-
-        <!-- 任务积分 -> 福利兑换目标联动驱动条 -->
+        <!-- 心愿福利 / 兑换目标联动条 -->
         <div
           v-if="growthStore.wishlistItem && growthStore.wishlistItemId"
-          class="px-6 py-2.5 bg-amber-50/45 border-b border-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          class="px-6 py-3 bg-gradient-to-r from-amber-50 to-orange-50/60 border-b border-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
         >
           <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-700">
-            <span class="font-semibold text-amber-800">心愿福利：{{ growthStore.wishlistItem.title }}</span>
-            <span class="text-slate-300" aria-hidden="true">·</span>
-            <span class="tabular-nums">
-              可用 <strong class="text-slate-900">{{ growthStore.point?.balance ?? 0 }}</strong> / {{ growthStore.getDiscountedPrice(growthStore.wishlistItem.points) }} 积分
+            <span class="inline-flex items-center gap-1 font-bold text-amber-800">
+              <Flame class="w-3.5 h-3.5 text-orange-500" />
+              心愿福利
             </span>
+            <span class="text-slate-300" aria-hidden="true">·</span>
+            <span class="font-semibold text-slate-800">{{ growthStore.wishlistItem.title }}</span>
+            <span class="text-slate-300" aria-hidden="true">·</span>
+            <span class="tabular-nums">可用 <strong class="text-slate-900">{{ growthStore.point?.balance ?? 0 }}</strong> / {{ growthStore.getDiscountedPrice(growthStore.wishlistItem.points) }} 积分</span>
             <span class="text-slate-300" aria-hidden="true">·</span>
             <span class="text-slate-500">
               {{ (growthStore.point?.balance ?? 0) >= growthStore.getDiscountedPrice(growthStore.wishlistItem.points)
@@ -795,100 +837,74 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 : `再赚 ${growthStore.getDiscountedPrice(growthStore.wishlistItem.points) - (growthStore.point?.balance ?? 0)} 分即可兑换` }}
             </span>
           </div>
-          <router-link
-            to="/mall"
-            class="text-blue-700 font-semibold hover:underline inline-flex items-center gap-0.5 whitespace-nowrap shrink-0"
-          >
+          <router-link to="/mall" class="text-blue-700 font-semibold hover:underline inline-flex items-center gap-0.5 whitespace-nowrap shrink-0">
             <span>前往福利商城</span>
             <ChevronRight class="w-3.5 h-3.5" />
           </router-link>
         </div>
 
-        <!-- 任务列表 -->
+        <!-- 任务列表（参照图3：图标 | 名称+规则+说明 | 进度 | 操作） -->
         <div class="divide-y divide-slate-100">
           <div
             v-for="task in pagedTasks"
             :key="task.id"
-            class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+            class="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 transition-colors"
             :class="task.status === 'CLAIMABLE' ? 'bg-amber-50/40' : 'hover:bg-slate-50/70'"
           >
+            <!-- 左：图标 + 分类标签 + 名称 + 积分规则 + 说明 -->
             <div class="flex items-start gap-3.5 min-w-0 flex-1">
-              <div
-                class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-                :class="task.status === 'DONE'
-                  ? 'bg-emerald-50 text-emerald-600'
-                  : task.status === 'CLAIMABLE'
-                    ? 'bg-amber-100 text-amber-700'
-                    : 'bg-blue-50 text-blue-700'"
-              >
+              <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" :class="CATEGORY_META[getTaskCategory(task)].iconBg">
                 <component :is="getTaskIcon(task.icon)" class="w-5 h-5" />
               </div>
-
-              <div class="space-y-1.5 min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
                   <span class="text-sm font-bold text-slate-900">{{ task.title }}</span>
-                  <span class="text-slate-300" aria-hidden="true">·</span>
-                  <span class="text-xs font-semibold text-amber-700 tabular-nums">
-                    {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? `${task.pointReward} 分/次 · 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded border" :class="CATEGORY_META[getTaskCategory(task)].tag">
+                    {{ CATEGORY_META[getTaskCategory(task)].label }}
                   </span>
                 </div>
-
-                <p class="text-xs text-slate-600 leading-relaxed">{{ task.description }}</p>
-
-                <div class="flex items-center gap-3 max-w-xs pt-0.5">
-                  <div class="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      class="h-full rounded-full transition-all duration-300"
-                      :class="task.status === 'DONE' ? 'bg-emerald-500' : task.status === 'CLAIMABLE' ? 'bg-amber-500' : 'bg-blue-600'"
-                      :style="{ width: `${Math.min(100, Math.round((task.progress / task.target) * 100))}%` }"
-                    />
-                  </div>
-                  <span class="text-[11px] text-slate-500 tabular-nums shrink-0">
-                    {{ task.progress }} / {{ task.target }} {{ task.type === 'DAILY' ? '分' : '' }}
-                  </span>
+                <div class="text-[11px] font-semibold text-amber-700 tabular-nums">
+                  {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? `${task.pointReward} 积分 / 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
                 </div>
+                <p class="text-xs text-slate-500 leading-relaxed">{{ task.description }}</p>
               </div>
             </div>
 
-            <div class="shrink-0 self-end sm:self-center">
-              <NButton
-                v-if="task.status === 'CLAIMABLE' && task.type !== 'DAILY'"
-                type="warning"
-                size="small"
-                @click="handleClaim(task)"
-              >
-                {{ task.id.startsWith('ach_') ? '领取勋章' : '领取奖励' }}
-              </NButton>
-              <span
-                v-else-if="task.status === 'DONE'"
-                class="inline-flex items-center gap-1.5 text-xs text-emerald-700 font-semibold px-3 py-1.5 bg-emerald-50 rounded-lg"
-              >
-                <CheckCircle2 class="w-3.5 h-3.5" />
-                <span>已达成</span>
-              </span>
-              <span
-                v-else-if="isAdvancedTask(task)"
-                class="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 px-3 py-1.5 bg-teal-50 rounded-lg whitespace-nowrap"
-              >
-                自动累计
-              </span>
-              <button
-                v-else
-                @click="handleGoTask(task)"
-                class="px-3.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <span>去完成</span>
-                <ChevronRight class="w-3.5 h-3.5" />
-              </button>
+            <!-- 右：任务进度 + 操作入口 -->
+            <div class="flex items-center gap-4 shrink-0 w-full sm:w-auto">
+              <div class="flex-1 sm:w-36 sm:flex-none">
+                <div class="flex items-center justify-between text-[11px] mb-1">
+                  <span class="text-slate-400">任务进度</span>
+                  <span class="font-bold tabular-nums" :class="task.status === 'DONE' ? 'text-emerald-600' : 'text-slate-700'">
+                    {{ task.progress }} / {{ task.target }}
+                  </span>
+                </div>
+                <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300"
+                       :class="task.status === 'DONE' ? 'bg-emerald-500' : task.status === 'CLAIMABLE' ? 'bg-amber-500' : 'bg-blue-600'"
+                       :style="{ width: Math.min(100, Math.round((task.progress / task.target) * 100)) + '%' }"></div>
+                </div>
+              </div>
+              <div class="shrink-0">
+                <NButton v-if="task.status === 'CLAIMABLE' && task.type !== 'DAILY'" type="warning" size="small" @click="handleClaim(task)">
+                  {{ task.id.startsWith('ach_') ? '领取勋章' : '领取奖励' }}
+                </NButton>
+                <span v-else-if="task.status === 'DONE'" class="inline-flex items-center gap-1 text-xs text-emerald-700 font-semibold px-3 py-1.5 bg-emerald-50 rounded-full">
+                  <CheckCircle2 class="w-3.5 h-3.5" /><span>已达成</span>
+                </span>
+                <span v-else-if="isAdvancedTask(task)" class="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 px-3 py-1.5 bg-teal-50 rounded-full whitespace-nowrap">
+                  自动累计
+                </span>
+                <button v-else @click="handleGoTask(task)" class="px-3.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                  <span>去完成</span><ChevronRight class="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- 任务分页：每页最多 6 条 -->
-        <div
-          v-if="totalTaskPages > 1"
-          class="px-6 py-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/50"
-        >
+        <div v-if="totalTaskPages > 1" class="px-6 py-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/50">
           <span class="text-[11px] text-slate-500 tabular-nums">
             共 {{ filteredTasks.length }} 项 · 第 {{ taskPage }} / {{ totalTaskPages }} 页
           </span>
@@ -897,53 +913,60 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
               @click="goTaskPage(taskPage - 1)"
               :disabled="taskPage <= 1"
               class="px-2.5 py-1 rounded-md text-xs font-medium border transition-colors"
-              :class="taskPage <= 1
-                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
-                : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
-            >
-              上一页
-            </button>
+              :class="taskPage <= 1 ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
+            >上一页</button>
             <button
               v-for="p in totalTaskPages"
               :key="p"
               @click="goTaskPage(p)"
               class="w-7 h-7 rounded-md text-xs font-semibold transition-colors cursor-pointer"
-              :class="p === taskPage
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-500 hover:bg-white hover:text-blue-700'"
-            >
-              {{ p }}
-            </button>
+              :class="p === taskPage ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-white hover:text-blue-700'"
+            >{{ p }}</button>
             <button
               @click="goTaskPage(taskPage + 1)"
               :disabled="taskPage >= totalTaskPages"
               class="px-2.5 py-1 rounded-md text-xs font-medium border transition-colors"
-              :class="taskPage >= totalTaskPages
-                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
-                : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
-            >
-              下一页
-            </button>
+              :class="taskPage >= totalTaskPages ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
+            >下一页</button>
           </div>
         </div>
       </section>
 
-      <!-- 1.2 右侧：下一级权益预告 + 近期成长轨迹 -->
+      <!-- 1.2 右侧：成就&等级 + 成长权益 + 近期成长足迹 -->
       <aside class="lg:col-span-4 space-y-6">
 
-        <!-- 成长体系路线图 + 晋升解锁预告（合并：可左右切换预览各等级） -->
+        <!-- 成就 & 等级 卡片（参照图1/图4：大徽章 + 等级名 + 经验条 + 等级节点） -->
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <h3 class="text-sm font-bold text-slate-900">成长体系 · 解锁预告</h3>
-              <p class="text-[11px] text-slate-400 mt-0.5">左右切换预览各等级特权</p>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <Award class="w-4 h-4 text-amber-500" />
+              <h3 class="text-sm font-bold text-slate-900">成就 &amp; 等级</h3>
             </div>
-            <span class="text-xs font-semibold text-blue-700 shrink-0">
-              当前 Lv.{{ growthStore.growth?.level || 1 }}
-            </span>
+            <span class="text-xs font-semibold text-blue-700">当前 Lv.{{ growthStore.growth?.level || 1 }}</span>
           </div>
 
-          <!-- 横向 8 阶等级步进器（紧凑） -->
+          <!-- 大徽章 + 等级信息 + 进度条 -->
+          <div class="flex items-center gap-4">
+            <div class="shrink-0">
+              <div class="level-hex flex flex-col items-center justify-center text-white shadow-md">
+                <span class="text-[9px] font-semibold opacity-80 leading-none">Lv.</span>
+                <span class="text-2xl font-extrabold leading-none tabular-nums mt-0.5">{{ growthStore.growth?.level || 1 }}</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-base font-extrabold text-slate-900">{{ currentLevelInfo.title }}</div>
+              <p class="text-[11px] text-slate-400 mt-0.5">在企业文化社区不断成长</p>
+              <div class="flex items-center justify-between text-[11px] mt-2 text-slate-500 tabular-nums">
+                <span>{{ growthStore.growth?.currentExp || 0 }} / {{ growthStore.growth?.nextLevelExp || 0 }} EXP</span>
+                <span class="font-semibold text-blue-700">{{ levelProgressPct }}%</span>
+              </div>
+              <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1">
+                <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" :style="{ width: levelProgressPct + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8 级节点（可点击预览） -->
           <div class="grid grid-cols-8 gap-1">
             <button
               v-for="lvl in LEVEL_PRIVILEGES"
@@ -951,112 +974,130 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
               type="button"
               @click="selectedLevelNum = lvl.level"
               :title="`Lv.${lvl.level} ${lvl.title} · ${lvl.requiredExp} EXP`"
-              class="py-2 rounded-lg border text-center transition-all cursor-pointer"
-              :class="[
-                selectedLevelNum === lvl.level
-                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                  : (growthStore.growth?.level || 0) >= lvl.level
-                    ? 'bg-blue-50/70 border-blue-200 text-blue-700 hover:border-blue-400'
-                    : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'
-              ]"
-            >
-              <div class="text-[10px] font-bold tabular-nums">{{ lvl.level }}</div>
-              <Check
-                v-if="(growthStore.growth?.level || 0) >= lvl.level"
-                class="w-3 h-3 mx-auto mt-0.5"
-                :class="selectedLevelNum === lvl.level ? 'text-amber-300' : 'text-emerald-600'"
-              />
-              <Lock v-else class="w-2.5 h-2.5 mx-auto mt-0.5 opacity-60" />
-            </button>
+              class="py-1.5 rounded-lg border text-center text-[10px] font-bold tabular-nums transition-all cursor-pointer"
+              :class="selectedLevelNum === lvl.level
+                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                : (growthStore.growth?.level || 0) >= lvl.level
+                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-400'
+                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'"
+            >{{ lvl.level }}</button>
           </div>
-
-          <!-- 左右切换按钮 -->
           <div class="flex items-center justify-between gap-2">
             <button
               type="button"
               @click="shiftLevel(-1)"
               :disabled="selectedLevelNum <= 1"
-              class="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors"
-              :class="selectedLevelNum <= 1
-                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
-                : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
-            >
-              <ChevronRight class="w-3 h-3 rotate-180" /> 上一级
-            </button>
-            <span class="text-[11px] text-slate-400 tabular-nums">
-              {{ selectedLevelNum }} / {{ LEVEL_PRIVILEGES.length }}
-            </span>
+              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
+              :class="selectedLevelNum <= 1 ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >‹ 上一级</button>
+            <span class="text-[11px] text-slate-400 tabular-nums">{{ selectedLevelNum }} / {{ LEVEL_PRIVILEGES.length }}</span>
             <button
               type="button"
               @click="shiftLevel(1)"
               :disabled="selectedLevelNum >= LEVEL_PRIVILEGES.length"
-              class="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors"
-              :class="selectedLevelNum >= LEVEL_PRIVILEGES.length
-                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
-                : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
-            >
-              下一级 <ChevronRight class="w-3 h-3" />
-            </button>
+              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
+              :class="selectedLevelNum >= LEVEL_PRIVILEGES.length ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >下一级 ›</button>
           </div>
 
-          <!-- 选中等级详情 -->
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="text-sm font-bold text-slate-900">
-                Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
-              </span>
-              <span class="text-[11px] tabular-nums text-slate-500">{{ selectedLevelInfo.requiredExp }} EXP</span>
-            </div>
-            <p
-              class="text-[11px] font-semibold"
-              :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-emerald-700' : 'text-amber-700'"
-            >
-              {{ selectedLevelStatus }}
-            </p>
-            <div class="pt-1.5 border-t border-slate-200/80 space-y-1.5">
-              <div
-                v-for="priv in selectedLevelInfo.privileges"
-                :key="priv"
-                class="flex items-start gap-1.5 text-[11px] text-slate-600"
-              >
-                <Check class="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
-                <span>{{ priv }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 下一级目标提示（保留原预告信息） -->
-          <div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
-            <span class="text-slate-500">下一级目标：{{ nextLevelInfo.title }}</span>
-            <span class="text-blue-700 font-semibold tabular-nums">还差 {{ remainingExpToNext }} EXP</span>
+          <!-- 下一级目标提示 -->
+          <div class="flex items-center justify-between gap-2 pt-2 text-[11px] border-t border-slate-100">
+            <span class="text-slate-500 truncate">下一级：Lv.{{ nextLevelInfo.level }} · {{ nextLevelInfo.title }}</span>
+            <span class="text-blue-700 font-semibold tabular-nums shrink-0">还差 {{ remainingExpToNext }} EXP</span>
           </div>
         </section>
 
-        <!-- 成长记录时间轴 -->
-        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <!-- 成长权益 卡片（当前等级已解锁 / 未解锁 / 解锁条件） -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <Gift class="w-4 h-4 text-amber-500" />
+              <h3 class="text-sm font-bold text-slate-900">成长权益</h3>
+            </div>
+            <span class="text-[11px] text-slate-400">Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}</span>
+          </div>
+
+          <div class="p-3.5 rounded-xl border border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50/40 space-y-2">
+            <div class="flex items-center gap-2">
+              <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <Gift class="w-4 h-4" />
+              </div>
+              <div class="text-xs font-bold text-slate-900">Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}</div>
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+              <div
+                v-for="priv in selectedLevelInfo.privileges"
+                :key="priv"
+                class="flex items-start gap-2 text-[11px]"
+                :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-slate-700' : 'text-slate-400'"
+              >
+                <Check v-if="(growthStore.growth?.level || 0) >= selectedLevelInfo.level" class="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                <Lock v-else class="w-3 h-3 text-slate-300 shrink-0 mt-0.5" />
+                <span>{{ priv }}</span>
+              </div>
+            </div>
+
+            <div
+              v-if="(growthStore.growth?.level || 0) < selectedLevelInfo.level"
+              class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5"
+            >
+              解锁条件：达到 Lv.{{ selectedLevelInfo.level }}（还差 {{ Math.max(0, selectedLevelInfo.requiredExp - (growthStore.growth?.currentExp || 0)) }} EXP）
+            </div>
+            <div
+              v-else-if="(growthStore.growth?.level || 0) === selectedLevelInfo.level"
+              class="text-[11px] text-emerald-700 bg-emerald-50 rounded-lg px-2.5 py-1.5"
+            >
+              当前等级权益已全部解锁
+            </div>
+            <div v-else class="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-2.5 py-1.5">该等级权益已解锁</div>
+          </div>
+
+          <div
+            v-if="nextLevelInfo && nextLevelInfo.level > (growthStore.growth?.level || 0)"
+            class="text-[11px] text-slate-500 leading-relaxed"
+          >
+            <span class="font-semibold text-slate-700">下一级可解锁：</span>
+            <span>{{ nextLevelInfo.privileges[0] }}</span>
+            <span class="text-blue-700 font-semibold"> · 还差 {{ remainingExpToNext }} EXP</span>
+          </div>
+        </section>
+
+        <!-- 近期成长足迹（积分橙色 / 成就蓝紫 / 点击看明细 / 积分流水入口） -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
               <Clock class="w-4 h-4 text-blue-700" />
               <span>近期成长足迹</span>
             </h3>
-            <router-link to="/mall" class="text-xs text-blue-700 hover:underline">
+            <router-link to="/mall" class="text-xs text-blue-700 font-semibold hover:underline">
               积分流水
             </router-link>
           </div>
 
-          <div class="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-1.5 before:top-1.5 before:bottom-1.5 before:w-px before:bg-slate-200">
+          <div class="space-y-3">
             <div
               v-for="rec in growthStore.growthRecords.slice(0, 6)"
               :key="rec.id"
-              class="relative space-y-0.5"
+              class="flex items-start justify-between gap-2 group cursor-pointer"
+              @click="router.push('/mall')"
             >
-              <span class="absolute -left-[18px] top-1.5 w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-white" />
-              <div class="flex items-center justify-between text-[11px] text-slate-400">
-                <span>{{ smartTime(rec.date) }}</span>
-                <span v-if="rec.expChange > 0" class="text-amber-700 font-semibold tabular-nums">+{{ rec.expChange }} EXP</span>
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="recDotColor(rec.type)"></span>
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[10px] font-semibold px-1.5 py-px rounded" :class="recTagStyle(rec.type)">{{ recTagLabel(rec.type) }}</span>
+                    <h4 class="text-xs font-bold text-slate-900 group-hover:text-blue-700 transition-colors">{{ cleanRecordTitle(rec.title) }}</h4>
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed">{{ rec.desc }}</p>
+                  <span class="text-[10px] text-slate-400">{{ smartTime(rec.date) }}</span>
+                </div>
               </div>
-              <h4 class="text-xs font-bold text-slate-900">{{ cleanRecordTitle(rec.title) }}</h4>
-              <p class="text-[11px] text-slate-500 leading-relaxed">{{ rec.desc }}</p>
+              <span
+                v-if="rec.expChange > 0"
+                class="text-xs font-extrabold tabular-nums shrink-0"
+                :class="rec.type === 'LEVEL_UP' || rec.type === 'HONOR' ? 'text-violet-600' : 'text-amber-500'"
+              >+{{ rec.expChange }} EXP</span>
             </div>
           </div>
         </section>
@@ -1313,5 +1354,23 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 }
 @media (prefers-reduced-motion: reduce) {
   .ceremony-rays, .ceremony-badge, .ceremony-reward { animation: none; }
+}
+
+/* 成就 & 等级 · 六边形大徽章 */
+.level-hex {
+  width: 72px;
+  height: 82px;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: linear-gradient(145deg, #60a5fa 0%, #2563eb 55%, #4338ca 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28);
+  position: relative;
+}
+.level-hex::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  pointer-events: none;
 }
 </style>
