@@ -49,6 +49,15 @@ import type {
   OrgMember
 } from '@/types';
 
+/**
+ * 本地日期字符串 YYYY-MM-DD（按浏览器本地时区，非 UTC）。
+ * 不用 toISOString().slice(0,10) —— 那是 UTC，北京时间 00:00-08:00 会算成前一天，
+ * 导致「每日去重 key / 今日额度」跨日错乱。
+ */
+export function localDateStr(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const memoryStorageFallback = new Map<string, string>();
 
 export function safeGetRaw(key: string): string | null {
@@ -489,7 +498,7 @@ function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: st
           ? `送给「${card.recipient?.name || '同事'}」的感谢卡被删除，赠分退回（${reason}）`
           : `恢复夸夸卡，重新扣除赠予「${card.recipient?.name || '同事'}」的积分`,
       source: 'PRAISE_REFUND',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
     setStored(userKey('point_v2', senderId), pt);
     setStored(userKey('flows', senderId), flows);
@@ -513,7 +522,7 @@ function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: st
           ? `来自「${card.sender?.name || '同事'}」的感谢卡被删除，赠分回收（${reason}）`
           : `夸夸卡恢复展示，重新计入「${card.sender?.name || '同事'}」的赠礼积分`,
       source: 'PRAISE_REFUND',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
     setStored(userKey('point_v2', recipientId), pt);
     setStored(userKey('flows', recipientId), flows);
@@ -568,7 +577,7 @@ function pushNoticeFor(uid: string, notice: Omit<NoticeMessage, 'id' | 'isRead' 
     ...notice,
     id: `ntc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     isRead: false,
-    createdAt: '刚刚'
+    createdAt: new Date().toISOString()
   });
   setStored(userKey('notices', uid), list);
   return list;
@@ -633,20 +642,20 @@ export const cultureApi = {
       id: `flow_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       userId: uid, type: 'EARN', amount,
       reason: `${reason} +${amount} 心意积分`,
-      source: 'DAILY_TASK', createdAt: '刚刚'
+      source: 'DAILY_TASK', createdAt: new Date().toISOString()
     });
     records.unshift({
       id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: `${reason} +${amount} 积分`,
       desc: `获得 +${exp} EXP · +${amount} 心意积分`,
-      date: '刚刚', type: 'TASK', expChange: exp
+      date: new Date().toISOString(), type: 'TASK', expChange: exp
     });
     if (growth.level > prevLevel) {
       records.unshift({
         id: `rec_lvl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         title: `晋级至 ${growth.levelTitle}`,
         desc: `累计成长经验达到 ${growth.currentExp} EXP`,
-        date: '刚刚', type: 'LEVEL_UP', expChange: 0
+        date: new Date().toISOString(), type: 'LEVEL_UP', expChange: 0
       });
     }
     setStored(userKey('point_v2', uid), point);
@@ -662,7 +671,7 @@ export const cultureApi = {
    * 去重防互刷；只不计分+审计，不扣作者分（用户拍板）。
    */
   awardQualityToAuthor(authorId: string, postId: string): void {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localDateStr();
     const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
     const post = posts.find(p => p.id === postId);
     if (!post) return;
@@ -678,7 +687,7 @@ export const cultureApi = {
 
   /** 评论触发的进阶分（评论数作为阶梯基数） */
   awardQualityCommentToAuthor(authorId: string, postId: string): void {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = localDateStr();
     const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
     const post = posts.find(p => p.id === postId);
     if (!post) return;
@@ -807,14 +816,14 @@ export const cultureApi = {
       amount: gainedPoints,
       reason: `每日签到成功（连续${growth.continuousCheckInDays}天）`,
       source: 'DAILY_TASK',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
 
     records.unshift({
       id: `rec_${Date.now()}`,
       title: `完成每日文化签到（连续第 ${growth.continuousCheckInDays} 天）`,
       desc: `获得 +${gainedExp} EXP 与 +${gainedPoints} 心意积分`,
-      date: '刚刚',
+      date: new Date().toISOString(),
       type: 'TASK',
       expChange: gainedExp
     });
@@ -824,7 +833,7 @@ export const cultureApi = {
         id: `rec_lvl_${Date.now()}`,
         title: `晋级至 ${growth.levelTitle}`,
         desc: `累计成长经验达到 ${growth.currentExp} EXP，解锁新一阶专属文化特权`,
-        date: '刚刚',
+        date: new Date().toISOString(),
         type: 'LEVEL_UP',
         expChange: 0
       });
@@ -940,7 +949,7 @@ export const cultureApi = {
       collectCount: 0,
       isLiked: false,
       isCollected: false,
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     };
 
     posts.unshift(newPost);
@@ -965,14 +974,14 @@ export const cultureApi = {
       amount: gainedPoints,
       reason: `在「${newPost.topic}」频道发布社区动态`,
       source: 'DAILY_TASK',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
 
     records.unshift({
       id: `rec_${Date.now()}`,
       title: `在「${newPost.topic}」频道分享心得`,
       desc: `发布动态激励 +${gainedExp} EXP · +${gainedPoints} 积分`,
-      date: '刚刚',
+      date: new Date().toISOString(),
       type: 'TASK',
       expChange: gainedExp
     });
@@ -982,7 +991,7 @@ export const cultureApi = {
         id: `rec_lvl_${Date.now()}`,
         title: `晋级至 ${growth.levelTitle}`,
         desc: `累计成长经验达到 ${growth.currentExp} EXP`,
-        date: '刚刚',
+        date: new Date().toISOString(),
         type: 'LEVEL_UP',
         expChange: 0
       });
@@ -1014,7 +1023,7 @@ export const cultureApi = {
     let gainedPoints = 0;
     if (post.isLiked && !wasLiked) {
       const decision = decideAward(uid, 'LIKE', {
-        dedupeKey: `like|${postId}|${new Date().toISOString().slice(0, 10)}`
+        dedupeKey: `like|${postId}|${localDateStr()}`
       });
       if (decision.granted > 0) {
         gainedPoints = decision.granted;
@@ -1122,7 +1131,7 @@ export const cultureApi = {
             department: currentUser.department
           },
       content: payload.content.trim(),
-      createdAt: '刚刚',
+      createdAt: new Date().toISOString(),
       likesCount: 0
     };
 
@@ -1142,7 +1151,7 @@ export const cultureApi = {
     // V13：评论者得 5 分/次，每日上限 10（2 条）；同一帖当天只计一次
     const commenterId = newComment.author?.id || activeUserId;
     const cDecision = decideAward(commenterId, 'COMMENT', {
-      dedupeKey: `comment|${payload.postId}|${new Date().toISOString().slice(0, 10)}`
+      dedupeKey: `comment|${payload.postId}|${localDateStr()}`
     });
     if (cDecision.granted > 0) {
       this.grantPoints(commenterId, cDecision.granted, '评论互动');
@@ -1284,7 +1293,7 @@ export const cultureApi = {
       status: getStored<boolean>('yisheng_praise_review_v1', false) ? 'PENDING' : 'NORMAL',
       // 2026-12-11：写入精确时间戳，「本周文化榜样」按它做时间窗口统计
       createdAtIso: new Date().toISOString(),
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     };
 
     praises.unshift(newCard);
@@ -1296,7 +1305,7 @@ export const cultureApi = {
       amount: payload.pointGift,
       reason: `向同事「${newCard.recipient.name}」发送【${payload.valueTag}】文化感谢卡`,
       source: 'MALL_EXCHANGE',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
 
     advanceTasksByTrigger(senderTasks, 'PRAISE');
@@ -1325,7 +1334,7 @@ export const cultureApi = {
         amount: payload.pointGift,
         reason: `收到来自「${resolvedSender.name}」的【${payload.valueTag}】感谢卡赠礼`,
         source: 'PRAISE_RECEIVED',
-        createdAt: '刚刚'
+        createdAt: new Date().toISOString()
       });
 
       advanceTasksByTrigger(recTasks, 'RECEIVE_PRAISE', recProfile.praiseCount);
@@ -1439,13 +1448,13 @@ export const cultureApi = {
         amount: rewardPoint,
         reason: `达成任务奖励：${task.title}`,
         source: 'DAILY_TASK',
-        createdAt: '刚刚'
+        createdAt: new Date().toISOString()
       });
       records.unshift({
         id: `rec_${Date.now()}`,
         title: `达成任务：${task.title}`,
         desc: `领取奖励 +${rewardExp} EXP · +${rewardPoint} 积分`,
-        date: '刚刚',
+        date: new Date().toISOString(),
         type: 'TASK',
         expChange: rewardExp
       });
@@ -1456,7 +1465,7 @@ export const cultureApi = {
         id: `rec_lvl_${Date.now()}`,
         title: `晋级至 ${growth.levelTitle}`,
         desc: `累计成长经验达到 ${growth.currentExp} EXP，解锁高阶权益`,
-        date: '刚刚',
+        date: new Date().toISOString(),
         type: 'LEVEL_UP',
         expChange: 0
       });
@@ -1676,14 +1685,14 @@ export const cultureApi = {
       amount: act.pointReward,
       reason: `参加文化活动并完成现场签到：${act.title}`,
       source: 'ACTIVITY_ATTEND',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
 
     records.unshift({
       id: `rec_act_${Date.now()}`,
       title: `完赛活动签到：${act.title}`,
       desc: `获得活动奖励 +${act.expReward} EXP · +${act.pointReward} 积分`,
-      date: '刚刚',
+      date: new Date().toISOString(),
       type: 'TASK',
       expChange: act.expReward
     });
@@ -1693,7 +1702,7 @@ export const cultureApi = {
         id: `rec_lvl_${Date.now()}`,
         title: `晋级至 ${growth.levelTitle}`,
         desc: `累计成长经验突破 ${growth.currentExp} EXP`,
-        date: '刚刚',
+        date: new Date().toISOString(),
         type: 'LEVEL_UP',
         expChange: 0
       });
@@ -1917,7 +1926,7 @@ export const cultureApi = {
           ? `兑换内部福利：${item.title}（享 Lv.${growth.level} ${label}，省 ${savedPoints} 分）`
           : `兑换内部福利：${item.title}`,
       source: 'MALL_EXCHANGE',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
 
     setStored(SHARED_KEYS.MALL, mall);
@@ -2045,7 +2054,7 @@ export const cultureApi = {
       amount,
       reason: reason || '企业文化专项激励发放',
       source: 'MANUAL_GRANT',
-      createdAt: '刚刚'
+      createdAt: new Date().toISOString()
     });
     setStored(userKey('point', targetUserId), point);
     setStored(userKey('flows', targetUserId), flows);

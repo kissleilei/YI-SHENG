@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { 
   NCard, 
   NAvatar, 
@@ -21,6 +22,7 @@ const props = defineProps<{
 
 const feedStore = useFeedStore();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const showCommentInput = ref(false);
 const commentContent = ref('');
 
@@ -73,7 +75,7 @@ function submitComment() {
             <span>·</span>
             <span>{{ post.author.jobTitle }}</span>
             <span>·</span>
-            <span>{{ post.createdAt }}</span>
+            <span>{{ smartTime(post.createdAt) }}</span>
           </div>
         </div>
       </div>

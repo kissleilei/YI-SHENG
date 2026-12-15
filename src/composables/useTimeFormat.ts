@@ -24,6 +24,27 @@ export function useTimeFormat() {
   }
 
   /**
+   * 智能时间显示（全平台统一）：
+   * - ISO 时间戳 / Date → dayjs 相对时间（刚刚 / X分钟前 / X小时前 / 昨天 / MM-DD）
+   * - 已是相对文案（刚刚 / X天前 / X小时前 / 昨天 …）→ 原样返回（兼容种子演示数据）
+   * - 空值/非法值 → '—'，杜绝 undefined / Invalid Date
+   */
+  function smartTime(value: string | number | Date | null | undefined): string {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'string') {
+      // 已是人类可读的相对文案，直接返回
+      if (/刚刚|前$|今天|昨天|前天|^周|:|-\d{2}/.test(value) && !/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+        return value;
+      }
+      const d = dayjs(value);
+      if (!d.isValid()) return '—';
+      return d.fromNow();
+    }
+    const d = dayjs(value);
+    return d.isValid() ? d.fromNow() : '—';
+  }
+
+  /**
    * 格式化标准日期 (YYYY-MM-DD HH:mm)
    */
   function formatDateTime(date: string | number | Date, format = 'YYYY-MM-DD HH:mm'): string {
@@ -42,6 +63,7 @@ export function useTimeFormat() {
   return {
     dayjs,
     fromNow,
+    smartTime,
     formatDateTime,
     formatDate
   };

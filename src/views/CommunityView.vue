@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
@@ -50,6 +51,7 @@ import { findTaskByTrigger } from '@/utils/taskUtils';
 const route = useRoute();
 const router = useRouter();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const feedStore = useFeedStore();
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
@@ -1053,7 +1055,7 @@ async function handlePublishPost() {
             <!-- 顶部细线：公示标签 + 时间 + 关闭 -->
             <div class="relative flex items-center justify-between gap-3">
               <div class="text-[11px] font-medium text-orange-100 tracking-wide">
-                正向认可公示 · {{ activeCardDetail.createdAt }}
+                正向认可公示 · {{ smartTime(activeCardDetail.createdAt) }}
               </div>
               <button type="button" @click="isCardDetailOpen = false" aria-label="关闭"
                 class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer">
@@ -1154,7 +1156,7 @@ async function handlePublishPost() {
                   <span class="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
                     <Clock class="w-3.5 h-3.5" /> 致谢时间
                   </span>
-                  <b class="text-[12px] text-slate-700">{{ activeCardDetail.createdAt }}</b>
+                  <b class="text-[12px] text-slate-700">{{ smartTime(activeCardDetail.createdAt) }}</b>
                 </div>
               </div>
             </div>

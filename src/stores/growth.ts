@@ -105,7 +105,13 @@ export const useGrowthStore = defineStore('growth', () => {
       tasks.value = tasksData;
       mallItems.value = itemsData;
       wishlistItemId.value = wishId;
-      growthRecords.value = recordsData;
+      // 数据迁移：清洗历史脏数据里的 NaN 文案（旧版空快照导致）
+      const cleanedRecords = (recordsData || []).map((r: any) => ({
+        ...r,
+        title: String(r.title || '').replace(/连续第?\s*NaN\s*天/g, '连续签到').replace(/NaN/g, '0'),
+        desc: String(r.desc || '').replace(/NaN/g, '0')
+      }));
+      growthRecords.value = cleanedRecords as typeof growthRecords.value;
       // V13：新用户首次进入时，把种子账户落盘到 localStorage，
       // 否则积分同步层 readLocalSnapshot() 读到空、无法把初始账户推到服务端。
       const uid = useUserStore().user?.id || '';
@@ -119,7 +125,7 @@ export const useGrowthStore = defineStore('growth', () => {
         seedWrite('yisheng_point_v2_v2', pointData);
         seedWrite('yisheng_flows_v2', flowsData);
         seedWrite('yisheng_tasks_v2_v2', tasksData);
-        seedWrite('yisheng_growth_records_v2', recordsData);
+        seedWrite('yisheng_growth_records_v2', cleanedRecords);
       }
     } finally {
       loading.value = false;

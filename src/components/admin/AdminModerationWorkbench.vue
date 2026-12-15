@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRoute } from 'vue-router';
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, NModal, NEmpty, useMessage } from 'naive-ui';
 import { useAdminOpsStore } from '@/stores/adminOps';
@@ -25,6 +26,7 @@ import {
 
 const route = useRoute();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const adminOps = useAdminOpsStore();
 
 const modeTab = ref<'WORKBENCH' | 'RULES'>('WORKBENCH');
@@ -533,7 +535,7 @@ function handleSaveAntiSpam() {
                 <span v-if="task.status !== 'PENDING'" class="text-slate-500 font-semibold">
                   {{ task.status === 'APPROVED' ? '已通过' : task.status === 'DELETED' ? '已删除' : '已封禁' }}
                 </span>
-                <span v-else class="text-slate-400">{{ task.createdAt }}</span>
+                <span v-else class="text-slate-400">{{ smartTime(task.createdAt) }}</span>
               </div>
             </button>
           </div>

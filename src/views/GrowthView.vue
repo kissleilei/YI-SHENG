@@ -14,6 +14,7 @@ import { useFeedStore } from '@/stores/feed';
 import { useHonorStore } from '@/stores/honor';
 import { useMessageStore } from '@/stores/message';
 import { LEVEL_PRIVILEGES } from '@/mock/data';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import type { Task } from '@/types';
 import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
 import {
@@ -60,6 +61,11 @@ interface CultureBadgeItem {
 const router = useRouter();
 const route = useRoute();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
+// 历史记录里若有 NaN 文案（旧脏数据），展示时兜底为中性表述
+function cleanRecordTitle(t: string): string {
+  return (t || '').replace(/连续第?\s*NaN\s*天/g, '连续签到').replace(/NaN/g, '0');
+}
 const growthStore = useGrowthStore();
 const userStore = useUserStore();
 const feedStore = useFeedStore();
@@ -1046,10 +1052,10 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             >
               <span class="absolute -left-[18px] top-1.5 w-2.5 h-2.5 rounded-full bg-blue-600 ring-4 ring-white" />
               <div class="flex items-center justify-between text-[11px] text-slate-400">
-                <span>{{ rec.date }}</span>
+                <span>{{ smartTime(rec.date) }}</span>
                 <span v-if="rec.expChange > 0" class="text-amber-700 font-semibold tabular-nums">+{{ rec.expChange }} EXP</span>
               </div>
-              <h4 class="text-xs font-bold text-slate-900">{{ rec.title }}</h4>
+              <h4 class="text-xs font-bold text-slate-900">{{ cleanRecordTitle(rec.title) }}</h4>
               <p class="text-[11px] text-slate-500 leading-relaxed">{{ rec.desc }}</p>
             </div>
           </div>

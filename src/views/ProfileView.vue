@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter } from 'vue-router';
 import {
   NButton,
@@ -36,6 +37,7 @@ import {
 
 const router = useRouter();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
 const honorStore = useHonorStore();
@@ -765,7 +767,7 @@ const tabs = [
             >
               <div class="flex items-center justify-between text-[11px] text-slate-500">
                 <span class="font-medium text-blue-700">{{ post.topic }}</span>
-                <span>{{ post.createdAt }}</span>
+                <span>{{ smartTime(post.createdAt) }}</span>
               </div>
               <p class="text-slate-800 leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 text-[11px] text-slate-500 tabular-nums pt-1">

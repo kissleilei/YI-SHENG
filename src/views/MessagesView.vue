@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter } from 'vue-router';
 import {
   NButton,
@@ -26,6 +27,7 @@ import {
 
 const router = useRouter();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const messageStore = useMessageStore();
 
 const activeTab = ref<string>('ALL');
@@ -270,7 +272,7 @@ function getNoticeTypeLabel(type: NoticeMessage['type']) {
                     未读
                   </span>
                 </div>
-                <span class="text-[11px] text-slate-400 tabular-nums shrink-0">{{ notice.createdAt }}</span>
+                <span class="text-[11px] text-slate-400 tabular-nums shrink-0">{{ smartTime(notice.createdAt) }}</span>
               </div>
 
               <p class="text-xs text-slate-600 line-clamp-2 leading-relaxed">
@@ -300,7 +302,7 @@ function getNoticeTypeLabel(type: NoticeMessage['type']) {
                   <component :is="getNoticeIcon(selectedNotice.type)" class="w-4 h-4 text-blue-700" />
                   <span class="font-semibold text-slate-800">{{ getNoticeTypeLabel(selectedNotice.type) }}</span>
                   <span aria-hidden="true">·</span>
-                  <span class="tabular-nums text-slate-400">{{ selectedNotice.createdAt }}</span>
+                  <span class="tabular-nums text-slate-400">{{ smartTime(selectedNotice.createdAt) }}</span>
                 </div>
 
                 <button

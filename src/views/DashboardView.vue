@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter, useRoute } from 'vue-router';
 import {
   NButton,
@@ -52,6 +53,7 @@ import { findTaskByTrigger } from '@/utils/taskUtils';
 const router = useRouter();
 const route = useRoute();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
 const feedStore = useFeedStore();
@@ -848,7 +850,7 @@ function openNotice(id: string, url?: string) {
 
               <div class="flex items-center justify-between text-[11px] text-slate-500">
                 <span class="tabular-nums">心意赠礼 +{{ card.pointGift }} 积分</span>
-                <span>{{ card.createdAt }}</span>
+                <span>{{ smartTime(card.createdAt) }}</span>
               </div>
             </div>
           </div>
@@ -900,7 +902,7 @@ function openNotice(id: string, url?: string) {
                 >
                   {{ notice.title }}
                 </span>
-                <span class="text-[11px] text-slate-400 shrink-0">{{ notice.createdAt }}</span>
+                <span class="text-[11px] text-slate-400 shrink-0">{{ smartTime(notice.createdAt) }}</span>
               </div>
               <p class="text-[11px] text-slate-500 line-clamp-1">
                 {{ notice.content }}

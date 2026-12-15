@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { NInput, NButton, NAvatar, NPopconfirm, useMessage } from 'naive-ui';
 import { Trash2 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 }>();
 
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const userStore = useUserStore();
 
 const newComment = ref('');
@@ -118,7 +120,7 @@ async function handleDeleteComment(comment: Comment) {
           <div class="flex items-center justify-between gap-2">
             <span class="font-bold text-slate-800 truncate">{{ c.author.name }} ({{ c.author.department }})</span>
             <div class="flex items-center gap-1.5 shrink-0">
-              <span class="text-[10px] text-slate-500">{{ c.createdAt }}</span>
+              <span class="text-[10px] text-slate-500">{{ smartTime(c.createdAt) }}</span>
               <NPopconfirm
                 v-if="isMine(c)"
                 :positive-text="'删除'"

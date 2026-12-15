@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter } from 'vue-router';
 import { NDrawer, NDrawerContent, NButton } from 'naive-ui';
 import { useAdminOpsStore } from '@/stores/adminOps';
@@ -12,6 +13,7 @@ import {
   Clock
 } from 'lucide-vue-next';
 
+const { smartTime } = useTimeFormat();
 const router = useRouter();
 const adminOps = useAdminOpsStore();
 const iamStore = useIamStore();
@@ -158,7 +160,7 @@ function jumpToUsersCenter() {
             <p class="text-[11px] text-slate-600">{{ pen.reason }}</p>
             <div class="text-[10px] text-slate-400 flex items-center justify-between pt-0.5 tabular-nums">
               <span>执行人：{{ pen.operator }} · 信用 -{{ pen.creditDeducted }}</span>
-              <span class="inline-flex items-center gap-1"><Clock class="w-3 h-3" />{{ pen.createdAt }}</span>
+              <span class="inline-flex items-center gap-1"><Clock class="w-3 h-3" />{{ smartTime(pen.createdAt) }}</span>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { NCard, NAvatar, NTag, NButton, useMessage } from 'naive-ui';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { Heart, Coins, Share2, Sparkles } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useCultureTheme } from '@/composables/useCultureTheme';
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 
 const feedStore = useFeedStore();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const { getValueTagType, getCardThemeClass } = useCultureTheme();
 
 async function handleToggleLike() {
@@ -41,7 +43,7 @@ async function handleToggleLike() {
         <NTag :type="getValueTagType(card.valueTag)" size="small" round :bordered="false">
           #{{ card.valueTag }}
         </NTag>
-        <span class="text-[10px] text-slate-600">{{ card.createdAt }}</span>
+        <span class="text-[10px] text-slate-600">{{ smartTime(card.createdAt) }}</span>
       </div>
 
       <!-- 致谢双方头像对视 -->

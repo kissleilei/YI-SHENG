@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import {
   NCard,
   NAvatar,
@@ -30,6 +31,7 @@ const feedStore = useFeedStore();
 const userStore = useUserStore();
 const configStore = useConfigStore();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 
 const isAuthorEquipped = computed(() => {
   return (
@@ -196,7 +198,7 @@ function handleCommentsLoaded(realCount: number) {
             <span>·</span>
             <span>{{ post.author.jobTitle }}</span>
             <span>·</span>
-            <span>{{ post.createdAt }}</span>
+            <span>{{ smartTime(post.createdAt) }}</span>
           </div>
         </div>
       </div>

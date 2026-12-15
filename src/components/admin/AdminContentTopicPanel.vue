@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRoute } from 'vue-router';
 import {
   NButton,
@@ -39,6 +40,7 @@ import {
 
 const route = useRoute();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const feedStore = useFeedStore();
 const adminOps = useAdminOpsStore();
 const configStore = useConfigStore();
@@ -554,7 +556,7 @@ function confirmDeleteTopic() {
                     <span>·</span>
                     <span>{{ post.author.department }}</span>
                     <span>·</span>
-                    <span>{{ post.createdAt }}</span>
+                    <span>{{ smartTime(post.createdAt) }}</span>
                   </div>
                   <button
                     type="button"
@@ -832,7 +834,7 @@ function confirmDeleteTopic() {
               <span>·</span>
               <span>{{ card.likesCount }} 赞</span>
               <span>·</span>
-              <span>{{ card.createdAt }}</span>
+              <span>{{ smartTime(card.createdAt) }}</span>
             </div>
           </div>
 
@@ -886,7 +888,7 @@ function confirmDeleteTopic() {
           <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
             <div>
               <div class="font-bold text-slate-900">{{ inspectPost.author.name }}</div>
-              <div class="text-[11px] text-slate-500">{{ inspectPost.author.department }} · {{ inspectPost.createdAt }}</div>
+              <div class="text-[11px] text-slate-500">{{ inspectPost.author.department }} · {{ smartTime(inspectPost.createdAt) }}</div>
             </div>
             <button
               type="button"
@@ -979,7 +981,7 @@ function confirmDeleteTopic() {
                 <div class="space-y-0.5">
                   <div class="flex items-center gap-1.5">
                     <span class="font-bold text-slate-900">{{ node.authorName }}</span>
-                    <span class="text-[10px] text-slate-400">{{ node.createdAt }}</span>
+                    <span class="text-[10px] text-slate-400">{{ smartTime(node.createdAt) }}</span>
                     <span
                       class="text-[10px] font-semibold"
                       :class="node.status === 'NORMAL' ? 'text-emerald-700' : 'text-rose-600'"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
+import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter, useRoute } from 'vue-router';
 import {
   NButton,
@@ -38,6 +39,7 @@ import PointsMallGrid, {
 const router = useRouter();
 const route = useRoute();
 const message = useMessage();
+const { smartTime } = useTimeFormat();
 const growthStore = useGrowthStore();
 const userStore = useUserStore();
 const messageStore = useMessageStore();
@@ -549,7 +551,7 @@ async function handleOrderVerified(targetId: string) {
             <div class="min-w-0 space-y-0.5">
               <div class="font-semibold text-slate-900 truncate">{{ flow.reason }}</div>
               <div class="text-[11px] text-slate-500">
-                {{ getSourceLabel(flow.source) }} · {{ flow.createdAt }}
+                {{ getSourceLabel(flow.source) }} · {{ smartTime(flow.createdAt) }}
               </div>
             </div>
           </div>
