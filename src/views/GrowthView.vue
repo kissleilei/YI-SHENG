@@ -215,6 +215,23 @@ const filteredTasks = computed<Task[]>(() => {
   return list.filter(t => t.type === activeTaskTab.value);
 });
 
+// ===== 任务列表分页：每页最多 6 条，超出翻页 =====
+const TASK_PAGE_SIZE = 6;
+const taskPage = ref(1);
+const totalTaskPages = computed(() => Math.max(1, Math.ceil(filteredTasks.value.length / TASK_PAGE_SIZE)));
+const pagedTasks = computed(() => {
+  const start = (taskPage.value - 1) * TASK_PAGE_SIZE;
+  return filteredTasks.value.slice(start, start + TASK_PAGE_SIZE);
+});
+function switchTaskTab(key: string) {
+  activeTaskTab.value = key as any;
+  taskPage.value = 1; // 切换 tab 回到第 1 页
+}
+function goTaskPage(p: number) {
+  if (p < 1 || p > totalTaskPages.value) return;
+  taskPage.value = p;
+}
+
 // 判断是否为"被动型"进阶任务（无"去完成"按钮）
 function isAdvancedTask(task: Task): boolean {
   return task.id.startsWith('adv_');
@@ -767,7 +784,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                   { key: 'ACHIEVEMENT', label: '成就里程碑' }
                 ]"
                 :key="tab.key"
-                @click="activeTaskTab = tab.key as any"
+                @click="switchTaskTab(tab.key)"
                 class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
                 :class="activeTaskTab === tab.key ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
               >
@@ -822,7 +839,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
         <!-- 任务列表 -->
         <div class="divide-y divide-slate-100">
           <div
-            v-for="task in filteredTasks"
+            v-for="task in pagedTasks"
             :key="task.id"
             class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
             :class="task.status === 'CLAIMABLE' ? 'bg-amber-50/40' : 'hover:bg-slate-50/70'"
@@ -896,6 +913,49 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 <ChevronRight class="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        </div>
+
+        <!-- 任务分页：每页最多 6 条 -->
+        <div
+          v-if="totalTaskPages > 1"
+          class="px-6 py-3 border-t border-slate-100 flex items-center justify-between gap-3 bg-slate-50/50"
+        >
+          <span class="text-[11px] text-slate-500 tabular-nums">
+            共 {{ filteredTasks.length }} 项 · 第 {{ taskPage }} / {{ totalTaskPages }} 页
+          </span>
+          <div class="flex items-center gap-1">
+            <button
+              @click="goTaskPage(taskPage - 1)"
+              :disabled="taskPage <= 1"
+              class="px-2.5 py-1 rounded-md text-xs font-medium border transition-colors"
+              :class="taskPage <= 1
+                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
+            >
+              上一页
+            </button>
+            <button
+              v-for="p in totalTaskPages"
+              :key="p"
+              @click="goTaskPage(p)"
+              class="w-7 h-7 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+              :class="p === taskPage
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-500 hover:bg-white hover:text-blue-700'"
+            >
+              {{ p }}
+            </button>
+            <button
+              @click="goTaskPage(taskPage + 1)"
+              :disabled="taskPage >= totalTaskPages"
+              class="px-2.5 py-1 rounded-md text-xs font-medium border transition-colors"
+              :class="taskPage >= totalTaskPages
+                ? 'text-slate-300 border-slate-200 cursor-not-allowed'
+                : 'text-slate-600 border-slate-200 hover:bg-white hover:border-blue-300 cursor-pointer'"
+            >
+              下一页
+            </button>
           </div>
         </div>
       </section>
@@ -1218,30 +1278,27 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
       <div v-if="claimCeremonyBadge" class="relative overflow-hidden rounded-2xl px-6 py-8 text-center bg-slate-900 text-white">
         <!-- 光芒背景 -->
         <div class="ceremony-rays pointer-events-none"></div>
-        <div class="relative z-10">
-          <p class="text-[11px] tracking-[0.3em] font-semibold opacity-70 mb-5">ACHIEVEMENT UNLOCKED</p>
-          <!-- 勋章本体：弹出动画 -->
-          <div
-            class="w-24 h-24 rounded-3xl border-2 mx-auto flex items-center justify-center ceremony-badge"
-            :class="getRarityStyles(claimCeremonyBadge.rarity, true).crest"
-          >
+        <div class="relative z-10 text-white">
+          <p class="text-[11px] tracking-[0.3em] font-semibold text-white/70 mb-5">ACHIEVEMENT UNLOCKED</p>
+          <!-- 勋章本体：弹出动画（渐变底 + 白色图标，避免继承深色文字） -->
+          <div class="w-24 h-24 rounded-3xl border-2 border-white/30 mx-auto flex items-center justify-center ceremony-badge ceremony-crest">
             <component
               :is="getBadgeIcon(claimCeremonyBadge.iconComponent)"
-              class="w-12 h-12"
+              class="w-12 h-12 text-white"
             />
           </div>
-          <h3 class="text-xl font-extrabold mt-5">{{ claimCeremonyBadge.name }}</h3>
-          <p class="text-xs mt-1 opacity-75">{{ claimCeremonyBadge.rarity }}勋章 · {{ claimCeremonyBadge.category }}</p>
-          <p class="text-[11px] mt-3 leading-relaxed opacity-80 px-2">{{ claimCeremonyBadge.lore }}</p>
+          <h3 class="text-xl font-extrabold mt-5 text-white">{{ claimCeremonyBadge.name }}</h3>
+          <p class="text-xs mt-1 text-white/75">{{ claimCeremonyBadge.rarity }}勋章 · {{ claimCeremonyBadge.category }}</p>
+          <p class="text-[11px] mt-3 leading-relaxed text-white/80 px-2">{{ claimCeremonyBadge.lore }}</p>
 
           <!-- 奖励揭晓 -->
           <div v-if="claimCeremonyStep === 1" class="mt-5 p-3 rounded-xl bg-white/15 border border-white/25 ceremony-reward">
-            <div class="text-xs font-semibold">领取成就奖励</div>
-            <div class="text-lg font-extrabold mt-1 tabular-nums">
+            <div class="text-xs font-semibold text-white">领取成就奖励</div>
+            <div class="text-lg font-extrabold mt-1 tabular-nums text-white">
               +{{ RARITY_REWARD[claimCeremonyBadge.rarity].point }} 积分 · +{{ RARITY_REWARD[claimCeremonyBadge.rarity].exp }} EXP
             </div>
           </div>
-          <p v-else class="mt-6 text-xs opacity-60 animate-pulse">勋章揭晓中…</p>
+          <p v-else class="mt-6 text-xs text-white/60 animate-pulse">勋章揭晓中…</p>
 
           <div v-if="claimCeremonyStep === 1" class="flex gap-2 mt-5">
             <NButton size="medium" @click="isBadgeClaimModalOpen = false" class="flex-1">稍后领取</NButton>
@@ -1272,6 +1329,9 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 .ceremony-badge {
   animation: ceremony-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   box-shadow: 0 10px 40px rgba(0,0,0,0.28);
+}
+.ceremony-crest {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #1d4ed8 100%);
 }
 .ceremony-reward {
   animation: ceremony-fade-up 0.4s ease-out both;
