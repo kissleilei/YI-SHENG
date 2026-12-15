@@ -847,7 +847,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
         <!-- 任务积分 -> 福利兑换目标联动驱动条 -->
         <div
-          v-if="growthStore.wishlistItem"
+          v-if="growthStore.wishlistItem && growthStore.wishlistItemId"
           class="px-6 py-2.5 bg-amber-50/45 border-b border-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
         >
           <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-700">

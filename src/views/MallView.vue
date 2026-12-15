@@ -218,8 +218,14 @@ async function handleQuickClaimPendingTasks() {
 }
 
 async function handlePinWishlist(item: MallItem) {
-  await growthStore.setWishlistGoal(item.id);
-  message.success(`已将「${item.title}」设为你的心愿兑换目标`);
+  // 心愿为单选：点当前心愿=取消，点其他=改设
+  const isCurrent = growthStore.wishlistItemId === item.id;
+  await growthStore.setWishlistGoal(isCurrent ? '' : item.id);
+  if (isCurrent) {
+    message.success(`已取消「${item.title}」的心愿目标`);
+  } else {
+    message.success(`已将「${item.title}」设为你的心愿兑换目标`);
+  }
 }
 
 function openPickupQr(order: MallOrder) {
@@ -278,7 +284,7 @@ async function handleOrderVerified(targetId: string) {
 
     <!-- 2. 心愿福利目标进度驱动条（直接打通任务奖励与福利兑换动力） -->
     <section
-      v-if="growthStore.wishlistItem"
+      v-if="growthStore.wishlistItem && growthStore.wishlistItemId"
       class="bg-white rounded-2xl border border-slate-200 px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
     >
       <div class="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
