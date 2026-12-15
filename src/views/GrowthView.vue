@@ -297,8 +297,7 @@ const dailyTasksStats = computed(() => {
 // 待领取数只算非每日任务（每日已改为自动发分，无"领取"概念）
 const claimableCount = computed(() => nonDailyTasks.value.filter(t => t.status === 'CLAIMABLE').length);
 
-// ===== V13 积分额度说明：展示四层规则 + 今日实时进度 =====
-const quotaOpen = ref(true);
+// ===== V13 积分额度账本（数据来源，供任务中心每日/进阶任务使用）=====
 const todayQuota = ref<{ basic: number; advanced: number; advancedDetail?: Record<string, number>; counters: Record<string, number> }>({
   basic: 0, advanced: 0, advancedDetail: {}, counters: {}
 });
@@ -702,95 +701,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             </span>
           </button>
         </div>
-      </div>
-    </section>
-
-    <!-- 0.5 V13 积分额度说明：四层规则 + 今日实时进度 -->
-    <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <button
-        type="button"
-        @click="quotaOpen = !quotaOpen"
-        class="w-full flex items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-      >
-        <span class="flex items-center gap-2 min-w-0">
-          <Sparkles class="w-4 h-4 text-amber-500 shrink-0" />
-          <span class="text-sm font-bold text-slate-900">我的积分额度说明</span>
-          <span class="text-[11px] text-slate-400 hidden sm:inline">每天基础最高 50 分 · 进阶最高 10 分</span>
-        </span>
-        <span class="flex items-center gap-2 shrink-0">
-          <span class="text-[11px] text-amber-700 font-semibold tabular-nums">今日基础 {{ basicEarned }} / 50</span>
-          <ChevronRight class="w-4 h-4 text-slate-400 transition-transform" :class="quotaOpen ? 'rotate-90' : ''" />
-        </span>
-      </button>
-
-      <div v-if="quotaOpen" class="px-5 pb-5 pt-1 border-t border-slate-100">
-        <!-- 每日基础 4 项 -->
-        <div class="pt-4">
-          <div class="flex items-baseline gap-2 mb-2">
-            <h4 class="text-xs font-bold text-slate-900">① 每日基础任务</h4>
-            <span class="text-[10px] text-slate-400">自己可控，当天封顶 50 分</span>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div v-for="item in quotaItems" :key="item.key" class="p-2.5 rounded-lg border border-slate-100 bg-slate-50/60">
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-semibold text-slate-700 truncate">{{ item.label }}</span>
-                <span class="text-[10px] font-mono text-slate-400 shrink-0">{{ item.earned }}/{{ item.cap }}</span>
-              </div>
-              <div class="mt-1.5 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                <div class="h-full bg-blue-500 rounded-full transition-all" :style="{ width: Math.min(100, item.earned / item.cap * 100) + '%' }" />
-              </div>
-              <div class="text-[10px] text-slate-400 mt-1">{{ item.per }} 分/次 · 已 {{ item.count }} 次</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 每日进阶 -->
-        <div class="pt-4">
-          <div class="flex items-baseline gap-2 mb-2">
-            <h4 class="text-xs font-bold text-slate-900">② 每日进阶任务</h4>
-            <span class="text-[10px] text-slate-400">靠内容质量获得，别人互动才计分，当天封顶 10 分</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div class="p-2.5 rounded-lg border border-teal-100 bg-teal-50/40">
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-semibold text-slate-700">动态被点赞</span>
-                <span class="text-[10px] font-mono text-teal-700">每5赞 +2 · 顶6</span>
-              </div>
-              <div class="text-[10px] text-slate-500 mt-1">同一人当天只计1次 · 需 15 个赞拿满</div>
-            </div>
-            <div class="p-2.5 rounded-lg border border-teal-100 bg-teal-50/40">
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-semibold text-slate-700">动态被评论</span>
-                <span class="text-[10px] font-mono text-teal-700">每2评 +2 · 顶4</span>
-              </div>
-              <div class="text-[10px] text-slate-500 mt-1">互刷不计分且记审计 · 需 4 条评拿满</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 每周 + 成就预告 -->
-        <div class="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div class="p-3 rounded-lg border border-amber-100 bg-amber-50/40">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] font-bold text-amber-800">③ 每周任务</span>
-              <span class="text-[10px] font-mono text-amber-700">最高 75 分/周</span>
-            </div>
-            <div class="text-[10px] text-slate-600 mt-1.5">发3张感谢卡30 · 周签到满4天25 · 参与活动20</div>
-            <div class="text-[10px] text-amber-600 mt-1">规划中，即将上线</div>
-          </div>
-          <div class="p-3 rounded-lg border border-purple-100 bg-purple-50/40">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] font-bold text-purple-800">④ 永久成就</span>
-              <span class="text-[10px] font-mono text-purple-700">一次性 · 共 600 分</span>
-            </div>
-            <div class="text-[10px] text-slate-600 mt-1.5">内容达人 / 讨论先锋 / 文化榜样 / 坚持之星 / 正能量之源</div>
-            <div class="text-[10px] text-purple-600 mt-1">达标领一次性积分 + 成就徽章</div>
-          </div>
-        </div>
-
-        <p class="text-[10px] text-slate-400 mt-4 leading-relaxed">
-          说明：积分发放后同步到服务端，清除浏览器缓存不会丢失。进阶分以「有效互动数」计算，演示账号与本人互动不计分。
-        </p>
       </div>
     </section>
 
