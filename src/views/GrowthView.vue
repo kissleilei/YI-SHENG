@@ -1097,17 +1097,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 </div>
               </div>
 
-              <!-- 圆形右箭头：切换到下一个等级 -->
-              <button
-                type="button"
-                @click="shiftLevel(1)"
-                :disabled="selectedLevelNum >= LEVEL_PRIVILEGES.length"
-                class="w-7 h-7 rounded-full bg-white border border-blue-100 shadow-sm flex items-center justify-center text-blue-700 hover:bg-blue-600 hover:text-white transition-colors shrink-0"
-                :class="selectedLevelNum >= LEVEL_PRIVILEGES.length ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'"
-                aria-label="切换到下一等级"
-              >
-                <ChevronRight class="w-4 h-4" />
-              </button>
             </div>
           </div>
 
