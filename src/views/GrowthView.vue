@@ -1311,7 +1311,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
       style="width: 420px; max-width: 92vw"
       :bordered="false"
     >
-      <div v-if="claimCeremonyBadge" class="relative overflow-hidden rounded-2xl px-6 py-8 text-center bg-slate-900 text-white">
+      <div v-if="claimCeremonyBadge" class="relative overflow-hidden rounded-2xl px-6 py-8 text-center ceremony-gold text-white">
         <!-- 光芒背景 -->
         <div class="ceremony-rays pointer-events-none"></div>
         <div class="relative z-10 text-white">
@@ -1328,7 +1328,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           <p class="text-[11px] mt-3 leading-relaxed text-white/80 px-2">{{ claimCeremonyBadge.lore }}</p>
 
           <!-- 奖励揭晓 -->
-          <div v-if="claimCeremonyStep === 1" class="mt-5 p-3 rounded-xl bg-white/15 border border-white/25 ceremony-reward">
+          <div v-if="claimCeremonyStep === 1" class="mt-5 p-3 rounded-xl bg-amber-300/10 border border-amber-300/30 ceremony-reward">
             <div class="text-xs font-semibold text-white">领取成就奖励</div>
             <div class="text-lg font-extrabold mt-1 tabular-nums text-white">
               +{{ RARITY_REWARD[claimCeremonyBadge.rarity].point }} 积分 · +{{ RARITY_REWARD[claimCeremonyBadge.rarity].exp }} EXP
@@ -1337,7 +1337,12 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           <p v-else class="mt-6 text-xs text-white/60 animate-pulse">勋章揭晓中…</p>
 
           <div v-if="claimCeremonyStep === 1" class="flex gap-2 mt-5">
-            <NButton size="medium" @click="isBadgeClaimModalOpen = false" class="flex-1">稍后领取</NButton>
+            <button
+              @click="isBadgeClaimModalOpen = false"
+              class="flex-1 py-2 rounded-lg border border-blue-500 bg-transparent text-white text-sm font-semibold"
+            >
+              稍后领取
+            </button>
             <NButton size="medium" type="warning" @click="confirmBadgeClaim" class="flex-1">
               收入囊中
             </NButton>
@@ -1356,10 +1361,14 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 </template>
 
 <style scoped>
+/* 金色仪式感背景：金棕深底 + 金色放射光芒 */
+.ceremony-gold {
+  background: linear-gradient(145deg, #4a3418 0%, #2e2110 45%, #1c1409 100%);
+}
 .ceremony-rays {
   position: absolute;
   inset: -60%;
-  background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0.16) 0deg 8deg, transparent 8deg 20deg);
+  background: repeating-conic-gradient(from 0deg, rgba(251,191,36,0.20) 0deg 8deg, transparent 8deg 20deg);
   animation: ceremony-spin 14s linear infinite;
 }
 .ceremony-badge {
