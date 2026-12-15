@@ -68,7 +68,26 @@ const isReportModalOpen = ref(false);
 const reportReason = ref('广告或垃圾信息');
 const reportDetail = ref(''); // 举报原因为“其他”时的补充说明
 
+// 点赞冷却机制：点赞后 1 分钟内不可取消（防误触/刷赞）
+const LIKE_COOLDOWN_MS = 60 * 1000;
+function likeTimeKey(): string {
+  const uid = userStore.user?.id || '';
+  return `yisheng_like_time:${uid}:${props.post.id}`;
+}
 function handleToggleLike() {
+  const willCancel = props.post.isLiked; // 当前已赞 -> 本次是取消
+  if (willCancel) {
+    const likedAt = Number(localStorage.getItem(likeTimeKey()) || 0);
+    if (likedAt && Date.now() - likedAt < LIKE_COOLDOWN_MS) {
+      message.info('你对作者的鼓励正在奔赴途中，请稍等～');
+      return;
+    }
+    // 超过 1 分钟，允许取消并清除时间戳
+    localStorage.removeItem(likeTimeKey());
+  } else {
+    // 新点赞：记录时间戳
+    localStorage.setItem(likeTimeKey(), String(Date.now()));
+  }
   feedStore.toggleLikePost(props.post.id);
 }
 
