@@ -337,6 +337,30 @@ const levelProgressPct = computed(() => {
   return Math.min(100, Math.max(0, Math.round(((g.currentExp - cur) / span) * 100)));
 });
 
+// V34：选中等级联动（大卡片徽章/名称/EXP/进度条跟随点击的等级切换）
+const selectedLevelProgress = computed(() => {
+  const cur = growthStore.growth?.level || 1;
+  const curExp = growthStore.growth?.currentExp || 0;
+  const sel = selectedLevelInfo.value;
+  if (sel.level === cur) {
+    return {
+      pct: levelProgressPct.value,
+      text: `${curExp} / ${growthStore.growth?.nextLevelExp || 0} EXP`,
+      badge: `${levelProgressPct.value}%`,
+      badgeClass: 'text-blue-700'
+    };
+  }
+  if (sel.level < cur) {
+    return { pct: 100, text: `门槛 ${sel.requiredExp} EXP`, badge: '已解锁', badgeClass: 'text-emerald-600' };
+  }
+  return {
+    pct: Math.min(100, Math.max(0, Math.round((curExp / Math.max(1, sel.requiredExp)) * 100))),
+    text: `门槛 ${sel.requiredExp} EXP`,
+    badge: `还差 ${Math.max(0, sel.requiredExp - curExp)} EXP`,
+    badgeClass: 'text-amber-600'
+  };
+});
+
 const dailyTasksStats = computed(() => {
   const earned = Math.min(50, basicEarned.value);
   return { total: 50, done: earned, pct: Math.round(earned / 50 * 100) };
@@ -941,23 +965,23 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <span class="text-xs font-semibold text-blue-700">当前 Lv.{{ growthStore.growth?.level || 1 }}</span>
           </div>
 
-          <!-- 大徽章 + 等级信息 + 进度条 -->
+          <!-- 大徽章 + 等级信息 + 进度条（跟随选中等级联动） -->
           <div class="flex items-center gap-4">
             <div class="shrink-0">
               <div class="level-hex flex flex-col items-center justify-center text-white shadow-md">
                 <span class="text-[9px] font-semibold opacity-80 leading-none">Lv.</span>
-                <span class="text-2xl font-extrabold leading-none tabular-nums mt-0.5">{{ growthStore.growth?.level || 1 }}</span>
+                <span class="text-2xl font-extrabold leading-none tabular-nums mt-0.5">{{ selectedLevelInfo.level }}</span>
               </div>
             </div>
             <div class="min-w-0 flex-1">
-              <div class="text-base font-extrabold text-slate-900">{{ currentLevelInfo.title }}</div>
+              <div class="text-base font-extrabold text-slate-900">{{ selectedLevelInfo.title }}</div>
               <p class="text-[11px] text-slate-400 mt-0.5">在企业文化社区不断成长</p>
               <div class="flex items-center justify-between text-[11px] mt-2 text-slate-500 tabular-nums">
-                <span>{{ growthStore.growth?.currentExp || 0 }} / {{ growthStore.growth?.nextLevelExp || 0 }} EXP</span>
-                <span class="font-semibold text-blue-700">{{ levelProgressPct }}%</span>
+                <span>{{ selectedLevelProgress.text }}</span>
+                <span class="font-semibold" :class="selectedLevelProgress.badgeClass">{{ selectedLevelProgress.badge }}</span>
               </div>
               <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1">
-                <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" :style="{ width: levelProgressPct + '%' }"></div>
+                <div class="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" :style="{ width: selectedLevelProgress.pct + '%' }"></div>
               </div>
             </div>
           </div>
