@@ -78,6 +78,7 @@ const selectedLevelNum = ref<number>(4);
 const isPraiseModalOpen = ref(false);
 const activeInspectBadge = ref<CultureBadgeItem | null>(null);
 const isBadgeModalOpen = ref(false);
+const isLevelPrivilegesModalOpen = ref(false); // 成长权益总览弹窗（V30）
 
 // ===== V17 成就领取仪式：勋章解锁后可领取一次性积分 + 揭晓动画 =====
 const isBadgeClaimModalOpen = ref(false);
@@ -1007,59 +1008,104 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           </div>
         </section>
 
-        <!-- 成长权益 卡片（当前等级已解锁 / 未解锁 / 解锁条件） -->
+        <!-- 成长权益 卡片（参照图2：浅蓝渐变卡 + 礼盒插画 + 圆勾 + 圆形箭头 + 查看全部） -->
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1.5">
               <Gift class="w-4 h-4 text-amber-500" />
               <h3 class="text-sm font-bold text-slate-900">成长权益</h3>
             </div>
-            <span class="text-[11px] text-slate-400">Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}</span>
+            <button
+              type="button"
+              @click="isLevelPrivilegesModalOpen = true"
+              class="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+            >
+              查看全部 <ChevronRight class="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <div class="p-3.5 rounded-xl border border-slate-100 bg-gradient-to-br from-slate-50 to-blue-50/40 space-y-2">
-            <div class="flex items-center gap-2">
-              <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                <Gift class="w-4 h-4" />
-              </div>
-              <div class="text-xs font-bold text-slate-900">Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}</div>
-            </div>
+          <div class="relative overflow-hidden rounded-xl border border-blue-100/80 bg-gradient-to-br from-blue-50 via-sky-50/80 to-indigo-50/60 p-3.5">
+            <!-- 角落装饰 -->
+            <div class="absolute -right-10 -bottom-12 w-36 h-36 rounded-full bg-blue-200/25 pointer-events-none" aria-hidden="true"></div>
+            <div class="absolute -right-4 top-0 w-16 h-16 rounded-full bg-sky-200/20 pointer-events-none" aria-hidden="true"></div>
 
-            <div class="space-y-1.5 pt-1">
-              <div
-                v-for="priv in selectedLevelInfo.privileges"
-                :key="priv"
-                class="flex items-start gap-2 text-[11px]"
-                :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-slate-700' : 'text-slate-400'"
+            <div class="relative flex items-center gap-3">
+              <!-- 礼物盒插画 -->
+              <div class="w-14 h-14 shrink-0" aria-hidden="true">
+                <svg viewBox="0 0 96 96" class="w-full h-full" fill="none">
+                  <defs>
+                    <linearGradient id="giftBox" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#3b82f6"/>
+                    </linearGradient>
+                    <linearGradient id="giftLid" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#bfdbfe"/><stop offset="1" stop-color="#60a5fa"/>
+                    </linearGradient>
+                    <linearGradient id="giftRibbon" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stop-color="#fde68a"/><stop offset="0.55" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/>
+                    </linearGradient>
+                  </defs>
+                  <ellipse cx="48" cy="85" rx="29" ry="5" fill="#bfdbfe" opacity="0.55"/>
+                  <!-- 盒身 -->
+                  <rect x="20" y="43" width="56" height="37" rx="7" fill="url(#giftBox)"/>
+                  <rect x="24" y="47" width="7" height="28" rx="3.5" fill="#ffffff" opacity="0.22"/>
+                  <!-- 盒盖 -->
+                  <rect x="15" y="30" width="66" height="16" rx="6" fill="url(#giftLid)"/>
+                  <rect x="18" y="33" width="60" height="3" rx="1.5" fill="#ffffff" opacity="0.25"/>
+                  <!-- 竖丝带 -->
+                  <rect x="43" y="43" width="10" height="37" fill="url(#giftRibbon)"/>
+                  <rect x="42" y="30" width="12" height="16" fill="url(#giftRibbon)"/>
+                  <!-- 蝴蝶结 -->
+                  <path d="M48 31 C 43 17, 27 15, 23 27 C 31 32, 41 33, 48 31 Z" fill="url(#giftRibbon)"/>
+                  <path d="M48 31 C 53 17, 69 15, 73 27 C 65 32, 55 33, 48 31 Z" fill="url(#giftRibbon)"/>
+                  <path d="M48 31 C 43 21, 31 20, 28 27 C 34 29, 42 30, 48 31 Z" fill="#ffffff" opacity="0.25"/>
+                  <circle cx="48" cy="31" r="4.2" fill="#f59e0b"/>
+                  <!-- 倾斜高光 -->
+                  <path d="M20 50 L42 50 L44 80 L20 77 Z" fill="#ffffff" opacity="0.10"/>
+                </svg>
+              </div>
+
+              <!-- 等级 + 权益 -->
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="text-sm font-extrabold text-slate-900">
+                  Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
+                </div>
+                <div class="space-y-1">
+                  <div
+                    v-for="priv in selectedLevelInfo.privileges"
+                    :key="priv"
+                    class="flex items-start gap-1.5 text-[11px]"
+                    :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-slate-700' : 'text-slate-400'"
+                  >
+                    <span
+                      class="w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 mt-px"
+                      :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'bg-blue-600 text-white' : 'bg-slate-300 text-white'"
+                    >
+                      <Check v-if="(growthStore.growth?.level || 0) >= selectedLevelInfo.level" class="w-2.5 h-2.5" />
+                      <Lock v-else class="w-2 h-2" />
+                    </span>
+                    <span>{{ priv }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 圆形右箭头 -->
+              <button
+                type="button"
+                @click="isLevelPrivilegesModalOpen = true"
+                class="w-7 h-7 rounded-full bg-white border border-blue-100 shadow-sm flex items-center justify-center text-blue-700 hover:bg-blue-600 hover:text-white transition-colors shrink-0 cursor-pointer"
+                aria-label="查看全部成长权益"
               >
-                <Check v-if="(growthStore.growth?.level || 0) >= selectedLevelInfo.level" class="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                <Lock v-else class="w-3 h-3 text-slate-300 shrink-0 mt-0.5" />
-                <span>{{ priv }}</span>
-              </div>
+                <ChevronRight class="w-4 h-4" />
+              </button>
             </div>
-
-            <div
-              v-if="(growthStore.growth?.level || 0) < selectedLevelInfo.level"
-              class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2.5 py-1.5"
-            >
-              解锁条件：达到 Lv.{{ selectedLevelInfo.level }}（还差 {{ Math.max(0, selectedLevelInfo.requiredExp - (growthStore.growth?.currentExp || 0)) }} EXP）
-            </div>
-            <div
-              v-else-if="(growthStore.growth?.level || 0) === selectedLevelInfo.level"
-              class="text-[11px] text-emerald-700 bg-emerald-50 rounded-lg px-2.5 py-1.5"
-            >
-              当前等级权益已全部解锁
-            </div>
-            <div v-else class="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-2.5 py-1.5">该等级权益已解锁</div>
           </div>
 
           <div
             v-if="nextLevelInfo && nextLevelInfo.level > (growthStore.growth?.level || 0)"
-            class="text-[11px] text-slate-500 leading-relaxed"
+            class="flex items-center justify-between gap-2 text-[11px]"
           >
-            <span class="font-semibold text-slate-700">下一级可解锁：</span>
-            <span>{{ nextLevelInfo.privileges[0] }}</span>
-            <span class="text-blue-700 font-semibold"> · 还差 {{ remainingExpToNext }} EXP</span>
+            <span class="text-slate-500 truncate">下一级可解锁：{{ nextLevelInfo.privileges[0] }}</span>
+            <span class="text-blue-700 font-semibold tabular-nums shrink-0 whitespace-nowrap">还差 {{ remainingExpToNext }} EXP</span>
           </div>
         </section>
 
@@ -1216,6 +1262,45 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
         </div>
       </div>
     </section>
+
+    <!-- 弹窗：成长权益总览（V30 · 查看全部） -->
+    <NModal v-model:show="isLevelPrivilegesModalOpen" preset="card" style="width: 480px; max-width: 92vw" :bordered="false" title="成长权益总览">
+      <div class="space-y-2.5 max-h-[62vh] overflow-y-auto pr-1">
+        <div
+          v-for="lvl in LEVEL_PRIVILEGES"
+          :key="lvl.level"
+          class="p-3 rounded-xl border"
+          :class="(growthStore.growth?.level || 0) >= lvl.level ? 'border-blue-100 bg-blue-50/40' : 'border-slate-100 bg-slate-50/60'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-bold text-slate-900">Lv.{{ lvl.level }} · {{ lvl.title }}</span>
+            <span
+              class="text-[11px] font-semibold"
+              :class="(growthStore.growth?.level || 0) > lvl.level ? 'text-emerald-600' : (growthStore.growth?.level || 0) === lvl.level ? 'text-blue-700' : 'text-amber-600'"
+            >
+              {{ (growthStore.growth?.level || 0) === lvl.level
+                ? '当前等级'
+                : (growthStore.growth?.level || 0) > lvl.level
+                  ? '已解锁'
+                  : `还差 ${Math.max(0, lvl.requiredExp - (growthStore.growth?.currentExp || 0))} EXP` }}
+            </span>
+          </div>
+          <div class="text-[11px] text-slate-400 mt-0.5">{{ lvl.requiredExp }} EXP 门槛</div>
+          <div class="mt-2 space-y-1">
+            <div
+              v-for="priv in lvl.privileges"
+              :key="priv"
+              class="flex items-start gap-1.5 text-[11px]"
+              :class="(growthStore.growth?.level || 0) >= lvl.level ? 'text-slate-700' : 'text-slate-400'"
+            >
+              <Check v-if="(growthStore.growth?.level || 0) >= lvl.level" class="w-3 h-3 text-emerald-500 shrink-0 mt-0.5" />
+              <Lock v-else class="w-2.5 h-2.5 text-slate-300 shrink-0 mt-0.5" />
+              <span>{{ priv }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </NModal>
 
     <!-- 弹窗 1：勋章荣誉典藏鉴赏弹窗 -->
     <NModal v-model:show="isBadgeModalOpen" preset="card" style="width: 440px" :bordered="false">
