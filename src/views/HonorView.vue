@@ -206,7 +206,7 @@ function downloadCertificate() {
 
     <!-- 1. 顶部荣誉 Banner -->
     <div class="rounded-2xl bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 text-white p-6 sm:p-8 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-      <div class="max-w-xl space-y-2">
+      <div class="max-w-3xl space-y-2">
         <div class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-0.5 rounded bg-black/15 text-amber-200">
           <Medal class="w-3.5 h-3.5" />
           <span>企业荣誉中心 · Honor & Hall of Fame</span>
