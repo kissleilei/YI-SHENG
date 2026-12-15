@@ -72,7 +72,7 @@ const feedStore = useFeedStore();
 const honorStore = useHonorStore();
 const messageStore = useMessageStore();
 
-const activeTaskTab = ref<'ALL' | 'DAILY' | 'ADVANCED' | 'WEEKLY' | 'ACHIEVEMENT'>('ALL');
+const activeTaskTab = ref<'DAILY' | 'ADVANCED' | 'WEEKLY' | 'ACHIEVEMENT'>('DAILY');
 const activeBadgeFilter = ref<'ALL' | 'UNLOCKED' | 'LOCKED' | 'RARE'>('ALL');
 const selectedLevelNum = ref<number>(4);
 const isPraiseModalOpen = ref(false);
@@ -268,10 +268,6 @@ const filteredTasks = computed<Task[]>(() => {
   if (activeTaskTab.value === 'ADVANCED') return advancedQuotaTasks.value;
   if (activeTaskTab.value === 'ACHIEVEMENT') return achievementTasks.value;
   const list = [...dailyQuotaTasks.value, ...advancedQuotaTasks.value, ...nonDailyTasks.value, ...achievementTasks.value];
-  if (activeTaskTab.value === 'ALL') {
-    const order: Record<string, number> = { CLAIMABLE: 0, TODO: 1, DOING: 2, DONE: 3 };
-    return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
-  }
   return list.filter(t => t.type === activeTaskTab.value);
 });
 
@@ -782,7 +778,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <div class="flex items-center gap-1.5 flex-wrap">
               <button
                 v-for="tab in [
-                  { key: 'ALL', label: '全部任务' },
                   { key: 'DAILY', label: '每日任务' },
                   { key: 'ADVANCED', label: '进阶任务' },
                   { key: 'WEEKLY', label: '每周挑战' },
