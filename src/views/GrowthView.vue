@@ -37,6 +37,7 @@ import {
 } from 'lucide-vue-next';
 import { findTaskByTrigger } from '@/utils/taskUtils';
 import { getTodayQuota } from '@/services/activityPoints';
+import { cultureApi } from '@/services/api';
 
 interface CultureBadgeItem {
   id: string;
@@ -72,6 +73,30 @@ const isPraiseModalOpen = ref(false);
 const activeInspectBadge = ref<CultureBadgeItem | null>(null);
 const isBadgeModalOpen = ref(false);
 
+// ===== V17 成就领取仪式：勋章解锁后可领取一次性积分 + 揭晓动画 =====
+const isBadgeClaimModalOpen = ref(false);
+const claimCeremonyBadge = ref<CultureBadgeItem | null>(null);
+const claimCeremonyStep = ref(0); // 0=揭晓中 1=已揭晓可领取
+const claimedBadges = ref<string[]>([]);
+
+const RARITY_REWARD: Record<CultureBadgeItem['rarity'], { point: number; exp: number }> = {
+  '普通': { point: 50, exp: 100 },
+  '稀有': { point: 100, exp: 200 },
+  '史诗': { point: 150, exp: 300 },
+  '传说': { point: 300, exp: 600 }
+};
+
+function loadClaimedBadges() {
+  const uid = userStore.user?.id || '';
+  if (!uid) return;
+  try {
+    claimedBadges.value = JSON.parse(localStorage.getItem(`yisheng_badge_claimed_v1:${uid}`) || '[]');
+  } catch { claimedBadges.value = []; }
+}
+function isBadgeClaimed(name: string): boolean {
+  return claimedBadges.value.includes(name);
+}
+
 onMounted(async () => {
   await Promise.all([
     growthStore.loadGrowthData(),
@@ -81,6 +106,7 @@ onMounted(async () => {
     selectedLevelNum.value = Math.min(8, growthStore.growth.level + 1);
   }
   refreshQuota();
+  loadClaimedBadges();
   if (route.query.section === 'tasks') {
     await nextTick();
     document.getElementById('task-center')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -151,13 +177,37 @@ const advancedQuotaTasks = computed<Task[]>(() => {
   });
 });
 
-// 非每日任务（每周/成就）沿用旧模板，仍需手动领取
-const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type !== 'DAILY'));
+// ===== V17 成就里程碑 = 勋章馆同源（badgesList 驱动），进度/解锁完全一致 =====
+const achievementTasks = computed<Task[]>(() =>
+  badgesList.value.map(b => {
+    const claimed = isBadgeClaimed(b.name);
+    const unlocked = b.unlocked;
+    const reward = RARITY_REWARD[b.rarity];
+    // status: 已领取=DONE，已解锁未领=CLAIMABLE，未解锁=TODO
+    const status: Task['status'] = claimed ? 'DONE' : (unlocked ? 'CLAIMABLE' : 'TODO');
+    return {
+      id: `ach_${b.id}`,
+      title: b.name,
+      description: b.desc,
+      type: 'ACHIEVEMENT' as const,
+      expReward: reward.exp,
+      pointReward: reward.point,
+      progress: Math.min(b.progress, b.target),
+      target: b.target,
+      status,
+      icon: 'Award'
+    } as Task;
+  })
+);
+
+// 非每日/非成就任务（仅每周）沿用旧模板
+const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type === 'WEEKLY'));
 
 // 任务筛选与今日进度统计
 const filteredTasks = computed<Task[]>(() => {
   if (activeTaskTab.value === 'ADVANCED') return advancedQuotaTasks.value;
-  const list = [...dailyQuotaTasks.value, ...advancedQuotaTasks.value, ...nonDailyTasks.value];
+  if (activeTaskTab.value === 'ACHIEVEMENT') return achievementTasks.value;
+  const list = [...dailyQuotaTasks.value, ...advancedQuotaTasks.value, ...nonDailyTasks.value, ...achievementTasks.value];
   if (activeTaskTab.value === 'ALL') {
     const order: Record<string, number> = { CLAIMABLE: 0, TODO: 1, DOING: 2, DONE: 3 };
     return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
@@ -403,12 +453,41 @@ async function handleCheckIn() {
 }
 
 async function handleClaim(task: Task) {
+  // V17 成就任务：走勋章揭晓仪式
+  if (task.id.startsWith('ach_')) {
+    const badge = badgesList.value.find(b => `ach_${b.id}` === task.id);
+    if (!badge) return;
+    if (isBadgeClaimed(badge.name)) { message.warning('该勋章奖励已领取'); return; }
+    claimCeremonyBadge.value = badge;
+    claimCeremonyStep.value = 0;
+    isBadgeClaimModalOpen.value = true;
+    // 揭晓动画：600ms 后展示领取按钮
+    setTimeout(() => { claimCeremonyStep.value = 1; }, 650);
+    return;
+  }
   try {
     await growthStore.claimTaskReward(task.id);
     message.success(`已领取「${task.title}」奖励：+${task.expReward} EXP · +${task.pointReward} 积分！`);
   } catch (err: any) {
     message.error(err.message || '领取失败');
   }
+}
+
+/** 确认领取勋章：一次性积分+EXP 到账，标记已领取，写入成长账户 */
+async function confirmBadgeClaim() {
+  const badge = claimCeremonyBadge.value;
+  if (!badge || isBadgeClaimed(badge.name)) return;
+  const reward = RARITY_REWARD[badge.rarity];
+  const uid = userStore.user?.id || '';
+  // 发放积分+EXP（复用 grantPoints，走流水与服务端同步）
+  await cultureApi.grantPoints(uid, reward.point, `成就勋章「${badge.name}」`);
+  // 标记已领取
+  claimedBadges.value = [...claimedBadges.value, badge.name];
+  try { localStorage.setItem(`yisheng_badge_claimed_v1:${uid}`, JSON.stringify(claimedBadges.value)); } catch { /* 忽略 */ }
+  // 刷新成长数据
+  await growthStore.loadGrowthData();
+  isBadgeClaimModalOpen.value = false;
+  message.success(`恭喜解锁「${badge.name}」！+${reward.point} 积分 · +${reward.exp} EXP 已到账`);
 }
 
 async function handleClaimAll() {
@@ -793,7 +872,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 size="small"
                 @click="handleClaim(task)"
               >
-                领取奖励
+                {{ task.id.startsWith('ach_') ? '领取勋章' : '领取奖励' }}
               </NButton>
               <span
                 v-else-if="task.status === 'DONE'"
@@ -1128,6 +1207,52 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
       </div>
     </NModal>
 
+    <!-- 弹窗 3：勋章揭晓领取仪式（V17） -->
+    <NModal
+      v-model:show="isBadgeClaimModalOpen"
+      :mask-closable="false"
+      :close-on-esc="false"
+      style="width: 420px; max-width: 92vw"
+      :bordered="false"
+    >
+      <div v-if="claimCeremonyBadge" class="relative overflow-hidden rounded-2xl px-6 py-8 text-center bg-slate-900 text-white">
+        <!-- 光芒背景 -->
+        <div class="ceremony-rays pointer-events-none"></div>
+        <div class="relative z-10">
+          <p class="text-[11px] tracking-[0.3em] font-semibold opacity-70 mb-5">ACHIEVEMENT UNLOCKED</p>
+          <!-- 勋章本体：弹出动画 -->
+          <div
+            class="w-24 h-24 rounded-3xl border-2 mx-auto flex items-center justify-center ceremony-badge"
+            :class="getRarityStyles(claimCeremonyBadge.rarity, true).crest"
+          >
+            <component
+              :is="getBadgeIcon(claimCeremonyBadge.iconComponent)"
+              class="w-12 h-12"
+            />
+          </div>
+          <h3 class="text-xl font-extrabold mt-5">{{ claimCeremonyBadge.name }}</h3>
+          <p class="text-xs mt-1 opacity-75">{{ claimCeremonyBadge.rarity }}勋章 · {{ claimCeremonyBadge.category }}</p>
+          <p class="text-[11px] mt-3 leading-relaxed opacity-80 px-2">{{ claimCeremonyBadge.lore }}</p>
+
+          <!-- 奖励揭晓 -->
+          <div v-if="claimCeremonyStep === 1" class="mt-5 p-3 rounded-xl bg-white/15 border border-white/25 ceremony-reward">
+            <div class="text-xs font-semibold">领取成就奖励</div>
+            <div class="text-lg font-extrabold mt-1 tabular-nums">
+              +{{ RARITY_REWARD[claimCeremonyBadge.rarity].point }} 积分 · +{{ RARITY_REWARD[claimCeremonyBadge.rarity].exp }} EXP
+            </div>
+          </div>
+          <p v-else class="mt-6 text-xs opacity-60 animate-pulse">勋章揭晓中…</p>
+
+          <div v-if="claimCeremonyStep === 1" class="flex gap-2 mt-5">
+            <NButton size="medium" @click="isBadgeClaimModalOpen = false" class="flex-1">稍后领取</NButton>
+            <NButton size="medium" type="warning" @click="confirmBadgeClaim" class="flex-1">
+              收入囊中
+            </NButton>
+          </div>
+        </div>
+      </div>
+    </NModal>
+
     <!-- 弹窗 2：站内即时发送感谢卡完成任务 -->
     <PraiseCardModal
       v-model:show="isPraiseModalOpen"
@@ -1136,3 +1261,31 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
   </div>
 </template>
+
+<style scoped>
+.ceremony-rays {
+  position: absolute;
+  inset: -60%;
+  background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0.16) 0deg 8deg, transparent 8deg 20deg);
+  animation: ceremony-spin 14s linear infinite;
+}
+.ceremony-badge {
+  animation: ceremony-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.28);
+}
+.ceremony-reward {
+  animation: ceremony-fade-up 0.4s ease-out both;
+}
+@keyframes ceremony-spin { to { transform: rotate(360deg); } }
+@keyframes ceremony-pop {
+  0% { transform: scale(0.2) rotate(-25deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes ceremony-fade-up {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ceremony-rays, .ceremony-badge, .ceremony-reward { animation: none; }
+}
+</style>
