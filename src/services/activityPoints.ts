@@ -25,6 +25,8 @@ interface DailyQuota {
   date: string;
   basic: number;      // 当日基础已发
   advanced: number;   // 当日进阶已发
+  /** 进阶分项已发（用于任务中心展示被赞/被评各自进度） */
+  advancedDetail?: Record<string, number>;
   counters: Record<string, number>;
   dedupe: string[];   // 已计分的去重键
 }
@@ -51,11 +53,13 @@ function today(): string {
 
 function loadQuota(uid: string): DailyQuota {
   const q = getStored<DailyQuota>(quotaKey(uid), {
-    date: '', basic: 0, advanced: 0, counters: {}, dedupe: []
+    date: '', basic: 0, advanced: 0, advancedDetail: {}, counters: {}, dedupe: []
   });
   if (q.date !== today()) {
-    return { date: today(), basic: 0, advanced: 0, counters: {}, dedupe: [] };
+    return { date: today(), basic: 0, advanced: 0, advancedDetail: {}, counters: {}, dedupe: [] };
   }
+  // 兼容旧账本（无 advancedDetail 字段）
+  if (!q.advancedDetail) q.advancedDetail = {};
   return q;
 }
 
@@ -110,7 +114,12 @@ export function decideAward(
   const available = Math.max(0, catCap - catUsed);
   const granted = Math.min(raw, available);
   if (isBasic) quota.basic += granted;
-  else quota.advanced += granted;
+  else {
+    quota.advanced += granted;
+    // 分项累计（被赞/被评各自已发分）
+    if (!quota.advancedDetail) quota.advancedDetail = {};
+    quota.advancedDetail[action] = (quota.advancedDetail[action] || 0) + granted;
+  }
 
   setStored(quotaKey(uid), quota);
   schedulePointsPush();
@@ -129,7 +138,7 @@ export function getTodayQuota(uid: string): DailyQuota {
 
 /** 重置某用户当日账本（测试用） */
 export function resetQuota(uid: string): void {
-  setStored(quotaKey(uid), { date: today(), basic: 0, advanced: 0, counters: {}, dedupe: [] });
+  setStored(quotaKey(uid), { date: today(), basic: 0, advanced: 0, advancedDetail: {}, counters: {}, dedupe: [] });
 }
 
 /** 返回当前周标识（周一为界，如 '2026-W51'） */

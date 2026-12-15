@@ -65,7 +65,7 @@ const feedStore = useFeedStore();
 const honorStore = useHonorStore();
 const messageStore = useMessageStore();
 
-const activeTaskTab = ref<'ALL' | 'DAILY' | 'WEEKLY' | 'ACHIEVEMENT'>('ALL');
+const activeTaskTab = ref<'ALL' | 'DAILY' | 'ADVANCED' | 'WEEKLY' | 'ACHIEVEMENT'>('ALL');
 const activeBadgeFilter = ref<'ALL' | 'UNLOCKED' | 'LOCKED' | 'RARE'>('ALL');
 const selectedLevelNum = ref<number>(4);
 const isPraiseModalOpen = ref(false);
@@ -131,18 +131,44 @@ const dailyQuotaTasks = computed<Task[]>(() => {
   });
 });
 
+// ===== V13 每日进阶任务（被动获得：靠内容被赞/被评，非"去完成"）=====
+const advancedQuotaTasks = computed<Task[]>(() => {
+  const detail = todayQuota.value.advancedDetail || {};
+  const defs = [
+    { id: 'adv_LIKE_RECEIVED', key: 'LIKE_RECEIVED', title: '动态被点赞', cap: 6,
+      desc: '别人为你的动态点赞即可获得：每 5 个赞 +2 分，每日最多 6 分（需 15 个赞）。同一人当天只计 1 次。', icon: 'HeartHandshake' },
+    { id: 'adv_COMMENT_RECEIVED', key: 'COMMENT_RECEIVED', title: '动态被评论', cap: 4,
+      desc: '别人评论你的动态即可获得：每 2 条评论 +2 分，每日最多 4 分（需 4 条）。互刷互动不计分。', icon: 'MessageSquarePlus' }
+  ];
+  return defs.map(d => {
+    const earned = Math.min(d.cap, detail[d.key] || 0);
+    return {
+      id: d.id, title: d.title, description: d.desc, type: 'DAILY' as const,
+      expReward: 2, pointReward: 2, progress: earned, target: d.cap,
+      status: (earned >= d.cap ? 'DONE' : (earned > 0 ? 'DOING' : 'TODO')) as Task['status'],
+      icon: d.icon
+    } as Task;
+  });
+});
+
 // 非每日任务（每周/成就）沿用旧模板，仍需手动领取
 const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type !== 'DAILY'));
 
 // 任务筛选与今日进度统计
 const filteredTasks = computed<Task[]>(() => {
-  const list = [...dailyQuotaTasks.value, ...nonDailyTasks.value];
+  if (activeTaskTab.value === 'ADVANCED') return advancedQuotaTasks.value;
+  const list = [...dailyQuotaTasks.value, ...advancedQuotaTasks.value, ...nonDailyTasks.value];
   if (activeTaskTab.value === 'ALL') {
     const order: Record<string, number> = { CLAIMABLE: 0, TODO: 1, DOING: 2, DONE: 3 };
     return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
   }
   return list.filter(t => t.type === activeTaskTab.value);
 });
+
+// 判断是否为"被动型"进阶任务（无"去完成"按钮）
+function isAdvancedTask(task: Task): boolean {
+  return task.id.startsWith('adv_');
+}
 
 const dailyTasksStats = computed(() => {
   const earned = Math.min(50, basicEarned.value);
@@ -154,8 +180,8 @@ const claimableCount = computed(() => nonDailyTasks.value.filter(t => t.status =
 
 // ===== V13 积分额度说明：展示四层规则 + 今日实时进度 =====
 const quotaOpen = ref(true);
-const todayQuota = ref<{ basic: number; advanced: number; counters: Record<string, number> }>({
-  basic: 0, advanced: 0, counters: {}
+const todayQuota = ref<{ basic: number; advanced: number; advancedDetail?: Record<string, number>; counters: Record<string, number> }>({
+  basic: 0, advanced: 0, advancedDetail: {}, counters: {}
 });
 function refreshQuota() {
   const uid = userStore.user?.id || '';
@@ -657,6 +683,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 v-for="tab in [
                   { key: 'ALL', label: '全部任务' },
                   { key: 'DAILY', label: '每日任务' },
+                  { key: 'ADVANCED', label: '进阶任务' },
                   { key: 'WEEKLY', label: '每周挑战' },
                   { key: 'ACHIEVEMENT', label: '成就里程碑' }
                 ]"
@@ -738,7 +765,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                   <span class="text-sm font-bold text-slate-900">{{ task.title }}</span>
                   <span class="text-slate-300" aria-hidden="true">·</span>
                   <span class="text-xs font-semibold text-amber-700 tabular-nums">
-                    {{ task.type === 'DAILY' ? `${task.pointReward} 分/次 · 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分` }}
+                    {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? `${task.pointReward} 分/次 · 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
                   </span>
                 </div>
 
@@ -774,6 +801,12 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
               >
                 <CheckCircle2 class="w-3.5 h-3.5" />
                 <span>已达成</span>
+              </span>
+              <span
+                v-else-if="isAdvancedTask(task)"
+                class="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 px-3 py-1.5 bg-teal-50 rounded-lg whitespace-nowrap"
+              >
+                自动累计
               </span>
               <button
                 v-else
