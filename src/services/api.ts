@@ -458,6 +458,10 @@ function getGrowthFor(uid: string): GrowthAccount {
   if (!Number.isFinite(g.currentExp)) {
     g.currentExp = Number.isFinite(seed.growth.currentExp) ? seed.growth.currentExp : 0;
   }
+  // 防御：今日已签到但连签为 0（历史脏数据）——至少算 1 天，避免显示「连签 0 天」
+  if (g.isCheckedInToday && !(Number.isFinite(g.continuousCheckInDays) && g.continuousCheckInDays > 0)) {
+    g.continuousCheckInDays = 1;
+  }
   return recalculateLevel(g);
 }
 
