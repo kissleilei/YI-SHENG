@@ -263,18 +263,18 @@ function playVideo(video: any) {
 <div
         v-for="story in visibleStories"
         :key="story.id"
-        class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between cursor-pointer group"
+        class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:border-blue-300 transition-all flex flex-col h-full cursor-pointer group"
         @click="openArticle(story)"
       >
-        <div>
-          <div class="h-44 w-full overflow-hidden">
+        <div class="flex flex-col flex-1">
+          <div class="h-44 w-full overflow-hidden shrink-0">
             <img :src="resolveMedia(story.cover)" :alt="story.title" loading="lazy" decoding="async" referrerPolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
           </div>
-          <div class="p-4 space-y-2">
-            <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+          <div class="p-4 space-y-2 flex-1">
+            <h3 class="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors line-clamp-2 min-h-[40px]">
               {{ story.title }}
             </h3>
-            <p class="text-xs text-slate-600 leading-relaxed line-clamp-2">
+            <p class="text-xs text-slate-600 leading-relaxed line-clamp-2 min-h-[36px]">
               {{ story.summary }}
             </p>
             <div class="flex items-center gap-3 text-[11px] text-slate-600 pt-1">
@@ -287,7 +287,7 @@ function playVideo(video: any) {
           </div>
         </div>
 
-        <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600 shrink-0">
           <span class="flex items-center gap-1">
             <Eye class="w-3.5 h-3.5" />
             <span>{{ story.reads }} 次浏览</span>
