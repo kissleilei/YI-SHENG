@@ -303,8 +303,8 @@ function playVideo(video: any) {
         type="button"
         @click="storyPage = Math.max(0, storyPage - 1)"
         :disabled="storyPage <= 0"
-        class="absolute left-1 md:-left-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
-        :class="storyPage <= 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+        class="absolute left-1 md:-left-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border flex items-center justify-center transition-colors"
+        :class="storyPage <= 0 ? 'bg-slate-200 border-slate-200 text-slate-400 cursor-not-allowed' : 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:border-blue-700 cursor-pointer'"
         aria-label="上一批故事"
       >
         <ChevronLeft class="w-6 h-6" />
@@ -313,8 +313,8 @@ function playVideo(video: any) {
         type="button"
         @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
         :disabled="storyPage >= storyPageCount - 1"
-        class="absolute right-1 md:-right-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
-        :class="storyPage >= storyPageCount - 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+        class="absolute right-1 md:-right-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border flex items-center justify-center transition-colors"
+        :class="storyPage >= storyPageCount - 1 ? 'bg-slate-200 border-slate-200 text-slate-400 cursor-not-allowed' : 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 hover:border-blue-700 cursor-pointer'"
         aria-label="下一批故事"
       >
         <ChevronRight class="w-6 h-6" />
