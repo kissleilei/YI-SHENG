@@ -303,21 +303,21 @@ function playVideo(video: any) {
         type="button"
         @click="storyPage = Math.max(0, storyPage - 1)"
         :disabled="storyPage <= 0"
-        class="absolute left-1 md:-left-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
+        class="absolute left-1 md:-left-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
         :class="storyPage <= 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
         aria-label="上一批故事"
       >
-        <ChevronLeft class="w-4 h-4" />
+        <ChevronLeft class="w-6 h-6" />
       </button>
       <button
         type="button"
         @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
         :disabled="storyPage >= storyPageCount - 1"
-        class="absolute right-1 md:-right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
+        class="absolute right-1 md:-right-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
         :class="storyPage >= storyPageCount - 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
         aria-label="下一批故事"
       >
-        <ChevronRight class="w-4 h-4" />
+        <ChevronRight class="w-6 h-6" />
       </button>
       </div>
     </div>
