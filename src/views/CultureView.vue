@@ -39,7 +39,7 @@ const message = useMessage();
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
 
-const activeTab = ref('values');
+const activeTab = ref('stories');
 
 onMounted(() => { loadAllMedia(); });
 
@@ -223,10 +223,11 @@ function playVideo(video: any) {
       </div>
     </div>
 
-    <!-- 6 大分类导航（企业故事轮播已移至导航下方） (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
+    <!-- 7 大分类导航（企业故事为独立栏目） (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
     <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
       <button
         v-for="t in [
+          { key: 'stories', label: '企业故事' },
           { key: 'values', label: '企业价值观' },
           { key: 'milestones', label: '公司历程' },
           { key: 'ceo', label: 'CEO专栏' },
@@ -245,8 +246,8 @@ function playVideo(video: any) {
       </button>
     </div>
 
-    <!-- 企业故事：一页两篇轮播（2026-12-16 移至分类导航下方） -->
-    <section class="space-y-4">
+    <!-- Tab 0: 企业故事（独立栏目 · 一页两篇轮播） -->
+    <div v-if="activeTab === 'stories'" class="space-y-4">
       <div class="flex items-end justify-between gap-4 flex-wrap">
         <div>
           <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -318,10 +319,10 @@ function playVideo(video: any) {
         </div>
       </div>
       </div>
-    </section>
+    </div>
 
     <!-- Tab 1: 企业价值观 (卡片展示：口号 + 阐释 + 红黑线规范) -->
-    <div v-if="activeTab === 'values'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div v-else-if="activeTab === 'values'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
       <div
         v-for="val in valuesList"
         :key="val.title"
