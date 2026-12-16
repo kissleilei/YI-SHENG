@@ -25,23 +25,21 @@ export function useTimeFormat() {
 
   /**
    * 智能时间显示（全平台统一）：
-   * - ISO 时间戳 / Date → dayjs 相对时间（刚刚 / X分钟前 / X小时前 / 昨天 / MM-DD）
-   * - 已是相对文案（刚刚 / X天前 / X小时前 / 昨天 …）→ 原样返回（兼容种子演示数据）
+   * - 7 天内 → 相对时间（刚刚 / X分钟前 / X小时前 / 昨天 / X天前），随时间自然推移
+   * - 超过 7 天 → 具体日期 MM-DD HH:mm（上周/上个月的内容可追溯，不再永远"2小时前"）
    * - 空值/非法值 → '—'，杜绝 undefined / Invalid Date
    */
   function smartTime(value: string | number | Date | null | undefined): string {
     if (value === null || value === undefined || value === '') return '—';
-    if (typeof value === 'string') {
-      // 已是人类可读的相对文案，直接返回
-      if (/刚刚|前$|今天|昨天|前天|^周|:|-\d{2}/.test(value) && !/^\d{4}-\d{2}-\d{2}T/.test(value)) {
-        return value;
-      }
-      const d = dayjs(value);
-      if (!d.isValid()) return '—';
-      return d.fromNow();
-    }
+    // 注意（2026-12-16）：不再把"X小时前"这类写死文案原样返回——
+    // 那会导致"昨天2小时前、今天还是2小时前"。真实时间戳按间隔动态显示：
+    // 7 天内 → 相对时间；超过 7 天 → 具体日期（永久运行的平台需要可追溯）。
     const d = dayjs(value);
-    return d.isValid() ? d.fromNow() : '—';
+    if (!d.isValid()) return '—';
+    const daysAgo = dayjs().diff(d, 'day', true);
+    if (daysAgo > 7) return d.format('MM-DD HH:mm');
+    if (daysAgo < 0) return d.format('MM-DD HH:mm'); // 未来时间按具体日期显示
+    return d.fromNow();
   }
 
   /**

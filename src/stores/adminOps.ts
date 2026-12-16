@@ -189,7 +189,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 0,
     reportReasons: [],
     slaRemainingMins: 14,
-    createdAt: '6 分钟前',
+    createdAt: '2026-12-16T20:54:00+08:00',
     status: 'PENDING'
   },
   {
@@ -212,7 +212,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 0,
     reportReasons: [],
     slaRemainingMins: 28,
-    createdAt: '12 分钟前',
+    createdAt: '2026-12-16T20:48:00+08:00',
     status: 'PENDING'
   },
   {
@@ -235,7 +235,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 1,
     reportReasons: ['言语过激'],
     slaRemainingMins: 9,
-    createdAt: '18 分钟前',
+    createdAt: '2026-12-16T20:42:00+08:00',
     status: 'PENDING'
   },
   {
@@ -258,7 +258,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 0,
     reportReasons: [],
     slaRemainingMins: 22,
-    createdAt: '25 分钟前',
+    createdAt: '2026-12-16T20:35:00+08:00',
     status: 'PENDING'
   },
   {
@@ -281,7 +281,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 4,
     reportReasons: ['违规引流交易', '涉嫌灰产广告', '骚扰员工'],
     slaRemainingMins: 4,
-    createdAt: '4 分钟前',
+    createdAt: '2026-12-16T20:56:00+08:00',
     status: 'PENDING'
   },
   {
@@ -304,7 +304,7 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
     reportCount: 3,
     reportReasons: ['低质灌水刷屏', '虚假诱导'],
     slaRemainingMins: 11,
-    createdAt: '15 分钟前',
+    createdAt: '2026-12-16T20:45:00+08:00',
     status: 'PENDING'
   }
 ];
@@ -746,7 +746,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
             authorId: 'usr_002',
             authorDept: '平台研发中心 · 基础架构部',
             content: '复盘思路很扎实，建议在周五研发例会上给各业务线同步一次实践模板。',
-            createdAt: '2 小时前',
+            createdAt: '2026-12-16T19:00:00+08:00',
             likesCount: 16,
             status: 'NORMAL',
             replies: [
@@ -757,7 +757,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
                 authorId: 'usr_001',
                 authorDept: '平台研发中心 · 业务架构部',
                 content: '收到！已经把指标对比截图整理到模板仓库里了。',
-                createdAt: '1 小时前',
+                createdAt: '2026-12-16T20:00:00+08:00',
                 likesCount: 7,
                 status: 'NORMAL'
               }
@@ -770,7 +770,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
             authorId: 'usr_004',
             authorDept: '用户体验与设计中心',
             content: '已收录至本周「翼声精选文化周刊」，感谢高质量分享！',
-            createdAt: '40 分钟前',
+            createdAt: '2026-12-16T20:20:00+08:00',
             likesCount: 9,
             status: 'NORMAL'
           }
@@ -989,7 +989,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
           collectCount: 0,
           isLiked: false,
           isCollected: false,
-          createdAt: '刚刚'
+          createdAt: '2026-12-16T21:00:00+08:00'
         };
         // 关键：社区同步层推送的是 localStorage 里的 posts，不是 feedStore.posts。
         // 管理员可能从没进过社区（feedStore 未初始化），所以必须直接写 localStorage，

@@ -153,7 +153,7 @@ export const INITIAL_POINT_FLOWS: PointFlow[] = [
     amount: 50,
     reason: '收到来自「张伟」的客户第一感谢卡赠礼',
     source: 'PRAISE_RECEIVED',
-    createdAt: '10分钟前'
+    createdAt: '2026-12-16T20:50:00+08:00'
   },
   {
     id: 'flow_02',
@@ -162,7 +162,7 @@ export const INITIAL_POINT_FLOWS: PointFlow[] = [
     amount: 30,
     reason: '完成每日成长任务：阅读文化早报并互动',
     source: 'DAILY_TASK',
-    createdAt: '今天 09:15'
+    createdAt: '2026-12-16T09:15:00+08:00'
   },
   {
     id: 'flow_03',
@@ -171,7 +171,7 @@ export const INITIAL_POINT_FLOWS: PointFlow[] = [
     amount: 200,
     reason: '积分商城兑换：翼声限定文化咖啡杯',
     source: 'MALL_EXCHANGE',
-    createdAt: '昨天 16:40'
+    createdAt: '2026-12-15T16:40:00+08:00'
   },
   {
     id: 'flow_04',
@@ -180,7 +180,7 @@ export const INITIAL_POINT_FLOWS: PointFlow[] = [
     amount: 100,
     reason: '参与「2026技术极客马拉松」报名并提交作品',
     source: 'ACTIVITY_ATTEND',
-    createdAt: '3天前'
+    createdAt: '2026-12-13T21:00:00+08:00'
   }
 ];
 
@@ -313,7 +313,7 @@ export const INITIAL_POSTS: Post[] = [
     isLiked: false,
     isCollected: false,
     isTop: true,
-    createdAt: '2小时前'
+    createdAt: '2026-12-16T19:00:00+08:00'
   },
   {
     id: 'post_102',
@@ -337,7 +337,7 @@ export const INITIAL_POSTS: Post[] = [
     isLiked: true,
     isCollected: true,
     isTop: false,
-    createdAt: '4小时前'
+    createdAt: '2026-12-16T17:00:00+08:00'
   },
   {
     id: 'post_103',
@@ -359,7 +359,7 @@ export const INITIAL_POSTS: Post[] = [
     isLiked: false,
     isCollected: false,
     isTop: false,
-    createdAt: '昨天 17:30'
+    createdAt: '2026-12-15T17:30:00+08:00'
   }
 ];
 
@@ -386,7 +386,7 @@ export const INITIAL_PRAISE_CARDS: PraiseCard[] = [
     likesCount: 46,
     isLiked: false,
     isOpened: false,
-    createdAt: '30分钟前'
+    createdAt: '2026-12-16T20:30:00+08:00'
   },
   {
     id: 'prz_02',
@@ -408,7 +408,7 @@ export const INITIAL_PRAISE_CARDS: PraiseCard[] = [
     cardTheme: 'amber',
     likesCount: 38,
     isLiked: true,
-    createdAt: '2小时前'
+    createdAt: '2026-12-16T19:00:00+08:00'
   },
   {
     id: 'prz_03',
@@ -430,7 +430,7 @@ export const INITIAL_PRAISE_CARDS: PraiseCard[] = [
     cardTheme: 'emerald',
     likesCount: 52,
     isLiked: false,
-    createdAt: '昨天 15:20'
+    createdAt: '2026-12-15T15:20:00+08:00'
   }
 ];
 
@@ -798,7 +798,7 @@ export const INITIAL_NOTICES: NoticeMessage[] = [
     content: '同事「韩筱婷」向你发送了一张【极致创新】感谢卡，并附赠 50 积分！',
     targetUrl: '/community?tab=praise',
     isRead: false,
-    createdAt: '30分钟前'
+    createdAt: '2026-12-16T20:30:00+08:00'
   },
   {
     id: 'ntc_02',
@@ -807,7 +807,7 @@ export const INITIAL_NOTICES: NoticeMessage[] = [
     content: '你报名的「2026 翼声极客创新 Hackathon 48H」已审核通过，请查收日程提醒。',
     targetUrl: '/activities',
     isRead: false,
-    createdAt: '2小时前'
+    createdAt: '2026-12-16T19:00:00+08:00'
   },
   {
     id: 'ntc_03',
@@ -816,7 +816,7 @@ export const INITIAL_NOTICES: NoticeMessage[] = [
     content: '完成每日签到，经验值 +30 EXP，可用积分 +15 Point 已自动存入账户。',
     targetUrl: '/growth',
     isRead: false,
-    createdAt: '今天 09:00'
+    createdAt: '2026-12-16T09:00:00+08:00'
   },
   {
     id: 'ntc_04',
@@ -825,7 +825,7 @@ export const INITIAL_NOTICES: NoticeMessage[] = [
     content: '本年度企业文化季启航，邀请所有伙伴在夸夸墙传递同侪认可。',
     targetUrl: '/culture',
     isRead: true,
-    createdAt: '昨天 10:00'
+    createdAt: '2026-12-15T10:00:00+08:00'
   }
 ];
 

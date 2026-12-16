@@ -26,6 +26,7 @@ import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activit
 import { decideAward } from '@/services/activityPoints';
 import { schedulePointsPush } from '@/services/pointsSync';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
+import { normalizeCreatedAt } from '@/utils/timeNormalize';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
 import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.webp';
@@ -399,7 +400,7 @@ function getSeedForUser(uid: string): AccountSeedBundle {
         amount: preset.balance,
         reason: uid === 'usr_006' ? '新员工文化启航礼包入账' : '企业文化季度贡献与活跃激励结算',
         source: 'MANUAL_GRANT',
-        createdAt: '3天前'
+        createdAt: '2026-12-13T21:00:00+08:00'
       }
     ],
     tasks,
@@ -428,7 +429,7 @@ function getSeedForUser(uid: string): AccountSeedBundle {
             : '2026 全员企业文化季已启动，可在工作台每日签到或在夸夸墙向跨部门伙伴发送致谢卡。',
         targetUrl: uid === 'usr_006' ? '/culture' : '/community?tab=praise',
         isRead: false,
-        createdAt: '1小时前'
+        createdAt: '2026-12-16T20:00:00+08:00'
       }
     ]
   };
@@ -884,8 +885,12 @@ export const cultureApi = {
         dirty = true;
       }
 
+      // 旧快照里写死的中文相对时间 → 迁移成真实 ISO（一次性，之后自然流逝）
+      const nextCreatedAt = normalizeCreatedAt(p.createdAt) || p.createdAt;
+      if (nextCreatedAt !== p.createdAt) dirty = true;
       return {
         ...p,
+        createdAt: nextCreatedAt,
         topic: nextTopic,
         tags: nextTags,
         author: {
@@ -1104,7 +1109,7 @@ export const cultureApi = {
           department: 'HR与文化部'
         },
         content: '为团队的坚守点赞！践行极致创新，这就是榜样的力量！',
-        createdAt: '1小时前',
+        createdAt: '2026-12-16T20:00:00+08:00',
         likesCount: 5
       }
     ];
@@ -1209,8 +1214,12 @@ export const cultureApi = {
       if (senderAvatar !== c.sender?.avatar || recipientAvatar !== c.recipient?.avatar) {
         dirty = true;
       }
+      // 旧快照中文时间迁移（同上）
+      const nextCreatedAt = normalizeCreatedAt(c.createdAt) || c.createdAt;
+      if (nextCreatedAt !== c.createdAt) dirty = true;
       return {
         ...c,
+        createdAt: nextCreatedAt,
         sender: { ...c.sender, avatar: senderAvatar },
         recipient: { ...c.recipient, avatar: recipientAvatar }
       };
