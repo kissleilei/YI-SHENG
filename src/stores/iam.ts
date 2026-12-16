@@ -511,8 +511,20 @@ export const useIamStore = defineStore('iam', () => {
     return true;
   }
 
-  async function pullFromServer(token: string): Promise<boolean> {
+  // 2026-12-16 全局巡检修复：普通员工访问 /api/iam/permissions 恒 403（无管理权限），
+  // 此前每次登录/刷新都会重复请求，console 出现大量 403 噪声。
+  // 会话级记住 403，本会话不再重复拉取；路由守卫进后台时用 force=true 强制拉取。
+  const IAM_PERMS_FORBIDDEN_KEY = 'yisheng_iam_perms_forbidden_v1';
+  function isPermsForbidden(): boolean {
+    try { return sessionStorage.getItem(IAM_PERMS_FORBIDDEN_KEY) === '1'; } catch { return false; }
+  }
+  function markPermsForbidden(): void {
+    try { sessionStorage.setItem(IAM_PERMS_FORBIDDEN_KEY, '1'); } catch { /* 忽略 */ }
+  }
+
+  async function pullFromServer(token: string, force = false): Promise<boolean> {
     if (!token) return false;
+    if (!force && isPermsForbidden()) return false;
     let changed = false;
     try {
       const mine = await readJson(
@@ -529,9 +541,13 @@ export const useIamStore = defineStore('iam', () => {
         }
       }
 
-      const all = await readJson(
-        await fetch('/api/iam/permissions', { headers: { Authorization: `Bearer ${token}` } })
-      );
+      const permsRes = await fetch('/api/iam/permissions', { headers: { Authorization: `Bearer ${token}` } });
+      if (permsRes.status === 403) {
+        // 普通员工无管理权限：会话内记住，不再重复请求
+        markPermsForbidden();
+        return false;
+      }
+      const all = await readJson(permsRes);
       if (all && Array.isArray(all.roleDefs) && all.roleDefs.length) {
         roleDefs.value = normalizeRoleDefs(all.roleDefs as AdminRoleDef[]);
         // 全量以服务端为准重建：服务端删掉的授权，本地也要同步消失
