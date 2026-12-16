@@ -494,7 +494,22 @@ async function exchangeDingtalkCode(code: string): Promise<{ userId: string; cor
   }
   return { userId: userData.userId, corpId: userData.corpId ?? '' };
 }
-let claimedCredentialHash: { salt: string; hash: string } | null = null;
+// SEC-07 修复（2026-12-16）：口令声明持久化——原来纯内存，服务重启后初始化窗口会重新打开
+const CREDENTIAL_CLAIM_FILE = path.join(__dirname, 'src/data/.credential-claim.json');
+function loadCredentialClaim(): { salt: string; hash: string } | null {
+  try {
+    const raw = fs.readFileSync(CREDENTIAL_CLAIM_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as { salt: string; hash: string };
+    return parsed?.salt && parsed?.hash ? parsed : null;
+  } catch { return null; }
+}
+function saveCredentialClaim(v: { salt: string; hash: string } | null): void {
+  try {
+    if (v) fs.writeFileSync(CREDENTIAL_CLAIM_FILE, JSON.stringify(v), { mode: 0o600 });
+    else fs.rmSync(CREDENTIAL_CLAIM_FILE, { force: true });
+  } catch { /* 只读环境降级为内存态 */ }
+}
+let claimedCredentialHash: { salt: string; hash: string } | null = loadCredentialClaim();
 
 function hashPasscode(passcode: string, saltHex: string): string {
   return crypto.scryptSync(passcode, Buffer.from(saltHex, 'hex'), 64).toString('hex');
@@ -855,6 +870,21 @@ function issueAuthBundle(
 }
 
 async function startServer() {
+  // ===== SEC-03 服务端安全审计：关键操作埋点（2026-12-16）=====
+  // 覆盖台账四类：改IAM授权 / 管理员账号操作 / 改密码 / 积分消耗。appendAudit 同步落盘（opsCore）。
+  function auditFromReq(req: express.Request, action: string, detail: { targetId?: string; targetLabel?: string; reason?: string }): void {
+    try {
+      const header = req.headers.authorization || '';
+      const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+      const claims = verifySessionToken(token);
+      appendAudit({
+        operator: claims?.sub || 'anonymous',
+        action,
+        ...detail
+      });
+    } catch { /* 审计失败不阻断业务主流程 */ }
+  }
+
   const app = express();
   app.use(express.json({ limit: '10mb' })); // 社区配图为内联 base64，单帖可能数百 KB
 
@@ -981,6 +1011,7 @@ async function startServer() {
     }
     const salt = crypto.randomBytes(16).toString('hex');
     claimedCredentialHash = { salt, hash: hashPasscode(passcode, salt) };
+    saveCredentialClaim(claimedCredentialHash);
     res.json({ claimed: true });
   });
 
@@ -1124,6 +1155,7 @@ async function startServer() {
       adminAcc.passwordChangedAt = new Date().toISOString();
       saveAdminAccounts(adminStore);
       clearLoginFail(loginFailKey(adminAcc.username, clientIp(req)));
+      auditFromReq(req, '管理员密码修改', { targetId: adminAcc.id, targetLabel: adminAcc.username });
       res.json({ ok: true, changedAt: adminAcc.passwordChangedAt, subject: adminAcc.username });
       return;
     }
@@ -1149,6 +1181,7 @@ async function startServer() {
     store[empNo] = { salt, hash: hashPasscode(newPass, salt), changedAt: new Date().toISOString() };
     saveTestPasscodes(store);
     clearLoginFail(loginFailKey(empNo, clientIp(req)));
+    auditFromReq(req, '员工密码修改', { targetId: claims.sub, targetLabel: empNo });
     res.json({ ok: true, changedAt: store[empNo].changedAt, subject: empNo });
   });
 
@@ -1222,6 +1255,7 @@ async function startServer() {
     };
     store.accounts.push(account);
     saveAdminAccounts(store);
+    auditFromReq(req, '管理员账号创建', { targetId: account.id, targetLabel: `${account.username}（${account.role}）` });
     res.json({ account: publicAccount(account) });
   });
 
@@ -1236,6 +1270,7 @@ async function startServer() {
     account.passwordHash = hashPasscode(password, account.salt);
     account.passwordChangedAt = new Date().toISOString();
     saveAdminAccounts(store);
+    auditFromReq(req, '管理员密码重置', { targetId: account.id, targetLabel: account.username });
     res.json({ ok: true });
   });
 
@@ -1249,6 +1284,7 @@ async function startServer() {
     }
     account.enabled = !account.enabled;
     saveAdminAccounts(store);
+    auditFromReq(req, '管理员账号启停', { targetId: account.id, targetLabel: `${account.username} → ${account.enabled ? '启用' : '停用'}` });
     res.json({ account: publicAccount(account) });
   });
 
@@ -1260,6 +1296,7 @@ async function startServer() {
     if (account.role === 'SUPER_ADMIN') { res.status(400).json({ error: '不能删除超级管理员' }); return; }
     store.accounts = store.accounts.filter(a => a.id !== req.params.id);
     saveAdminAccounts(store);
+    auditFromReq(req, '管理员账号删除', { targetId: req.params.id, targetLabel: account.username });
     res.json({ ok: true });
   });
 
@@ -1565,6 +1602,12 @@ async function startServer() {
     };
     store.users[uid] = next;
     savePointsStore(store);
+    // SEC-03：积分消耗留痕（totalSpent 增加 = 兑换/扣减行为）
+    const prevSpent = Number((prev?.point as any)?.totalSpent) || 0;
+    const nextSpent = Number((s.point as any)?.totalSpent) || 0;
+    if (nextSpent > prevSpent) {
+      auditFromReq(req, '积分消耗', { targetId: uid, targetLabel: `消耗 ${nextSpent - prevSpent} 分，余额 ${balance}` });
+    }
     res.json({ ok: true, version: next.version });
   });
 
@@ -1614,6 +1657,7 @@ async function startServer() {
       memberGrants
     };
     saveIamStore(next);
+    auditFromReq(req, 'IAM授权表更新', { targetId: 'iam-permissions', targetLabel: `角色 ${roleDefs.length} 项 / 成员授权 ${Object.keys(memberGrants).length} 项` });
     res.json({ ok: true, updatedAt: next.updatedAt, members: Object.keys(memberGrants).length });
   });
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   NButton,
@@ -44,7 +44,8 @@ import {
   Edit3,
   Coins,
   Award,
-  ArrowRight
+  ArrowRight,
+  ScrollText
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -61,6 +62,26 @@ const messageStore = useMessageStore();
 const adminOps = useAdminOpsStore();
 
 const activeSection = computed(() => (route.params.section as string) || 'overview');
+
+// ===== SEC-03 服务端安全审计日志（/admin/logs）=====
+interface ServerAuditEntry { id: string; action: string; operator: string; targetId?: string; targetLabel?: string; reason?: string; at: string; }
+const serverAuditEntries = ref<ServerAuditEntry[]>([]);
+const serverAuditTotal = ref(0);
+const serverAuditState = ref<'loading' | 'ok' | 'denied' | 'error'>('loading');
+async function loadServerAudit() {
+  serverAuditState.value = 'loading';
+  try {
+    const token = userStore.accessToken || '';
+    const res = await fetch('/api/admin/ops/audit?limit=200', { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 403) { serverAuditState.value = 'denied'; return; }
+    if (!res.ok) { serverAuditState.value = 'error'; return; }
+    const data = await res.json();
+    serverAuditEntries.value = data.entries || [];
+    serverAuditTotal.value = data.total || 0;
+    serverAuditState.value = 'ok';
+  } catch { serverAuditState.value = 'error'; }
+}
+watch(activeSection, (sec) => { if (sec === 'logs') void loadServerAudit(); }, { immediate: true });
 
 const sectionPermissionMap: Record<string, PermissionCode> = {
   overview: 'admin:console:enter',
@@ -1096,6 +1117,33 @@ function handleToggleModule(key: any, value: boolean) {
 
     <!-- ==================== 10. 系统：操作审计快照 ==================== -->
     <template v-else-if="activeSection === 'logs'">
+      <!-- SEC-03 服务端安全审计日志（真实落盘留痕） -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 mb-6">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+            <ScrollText class="w-4 h-4 text-rose-600" />
+            <span>服务端安全审计日志</span>
+            <span class="text-[11px] font-normal text-slate-400">共 {{ serverAuditTotal }} 条 · 显示最近 200 条</span>
+          </h3>
+          <button type="button" @click="loadServerAudit" class="text-xs font-semibold text-blue-700 hover:underline cursor-pointer">刷新</button>
+        </div>
+        <p v-if="serverAuditState === 'loading'" class="text-xs text-slate-400">加载中…</p>
+        <p v-else-if="serverAuditState === 'denied'" class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">当前账号无审计读取权限（audit:read），仅授权管理角色可查看。</p>
+        <p v-else-if="serverAuditState === 'error'" class="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">审计日志加载失败，请稍后重试。</p>
+        <div v-else-if="serverAuditEntries.length === 0" class="text-xs text-slate-400">暂无审计记录（关键操作发生后自动留痕）。</div>
+        <div v-else class="max-h-[420px] overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-100">
+          <div v-for="e in serverAuditEntries" :key="e.id" class="px-3 py-2 flex items-start justify-between gap-3 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900">{{ e.action }}</div>
+              <div class="text-[11px] text-slate-500 truncate">{{ e.targetLabel || e.targetId || '—' }}<template v-if="e.reason"> · {{ e.reason }}</template></div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[11px] font-semibold text-slate-600 tabular-nums">{{ e.operator }}</div>
+              <div class="text-[10px] text-slate-400 tabular-nums">{{ new Date(e.at).toLocaleString('zh-CN', { hour12: false }) }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
       <AdminRbacAuditPanel mode="LOGS" />
     </template>
     </template>
