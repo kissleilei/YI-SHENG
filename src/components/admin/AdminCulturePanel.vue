@@ -10,6 +10,7 @@ import {
   loadCultureContent,
   saveCultureSection,
   resetCultureContent,
+  CULTURE_SECTION_LABELS,
   type CultureContentKey,
   type CultureContent
 } from '@/data/cultureContent';
@@ -18,12 +19,12 @@ import { saveMedia, deleteMedia, mediaUrl, hasMedia, compressImage } from '@/ser
 const message = useMessage();
 
 const sections: Array<{ key: CultureContentKey; label: string; icon: string }> = [
-  { key: 'values', label: '核心价值观', icon: '💎' },
-  { key: 'stories', label: '企业故事', icon: '📖' },
-  { key: 'milestones', label: '发展大事记', icon: '📅' },
-  { key: 'ceoArticles', label: 'CEO 专栏', icon: '✍️' },
-  { key: 'regulations', label: '企业制度', icon: '📋' },
-  { key: 'videos', label: '文化视频', icon: '🎬' }
+  { key: 'stories', label: CULTURE_SECTION_LABELS.stories, icon: '📖' },
+  { key: 'values', label: CULTURE_SECTION_LABELS.values, icon: '💎' },
+  { key: 'milestones', label: CULTURE_SECTION_LABELS.milestones, icon: '📅' },
+  { key: 'ceoArticles', label: CULTURE_SECTION_LABELS.ceoArticles, icon: '✍️' },
+  { key: 'regulations', label: CULTURE_SECTION_LABELS.regulations, icon: '📋' },
+  { key: 'videos', label: CULTURE_SECTION_LABELS.videos, icon: '🎬' }
 ];
 
 /** 字段名中文标签 */

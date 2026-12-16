@@ -515,6 +515,18 @@ export const DEFAULT_CULTURE_CONTENT = {
   videos: DEFAULT_VIDEOS,
 };
 
+/** 栏目显示名：前台导航与后台管理共用，避免两边各自写死导致不一致 */
+export const CULTURE_SECTION_LABELS: Record<string, string> = {
+  stories: '企业故事',
+  values: '企业价值观',
+  milestones: '公司历程',
+  ceo: 'CEO专栏',
+  ceoArticles: 'CEO专栏',
+  regulations: '企业制度',
+  videos: '文化视频',
+  newcomer: '新员工专区'
+};
+
 export type CultureContentKey = keyof typeof DEFAULT_CULTURE_CONTENT;
 export type CultureContent = typeof DEFAULT_CULTURE_CONTENT;
 

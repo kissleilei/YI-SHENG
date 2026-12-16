@@ -34,7 +34,7 @@ import valuesBannerImg from '@/assets/images/文化价值观横幅.png';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
 import { getStored, setStored } from '@/services/api';
-import { loadCultureContent } from '@/data/cultureContent';
+import { loadCultureContent, CULTURE_SECTION_LABELS } from '@/data/cultureContent';
 import { mediaUrl, loadAllMedia } from '@/services/mediaStore';
 import { PERSON_AVATARS } from '@/utils/avatars';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
@@ -236,13 +236,13 @@ function playVideo(video: any) {
     <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
       <button
         v-for="t in [
-          { key: 'stories', label: '企业故事' },
-          { key: 'values', label: '企业价值观' },
-          { key: 'milestones', label: '公司历程' },
-          { key: 'ceo', label: 'CEO专栏' },
-          { key: 'regulations', label: '企业制度' },
-          { key: 'videos', label: '文化视频' },
-          { key: 'newcomer', label: '新员工专区' }
+          { key: 'stories', label: CULTURE_SECTION_LABELS.stories },
+          { key: 'values', label: CULTURE_SECTION_LABELS.values },
+          { key: 'milestones', label: CULTURE_SECTION_LABELS.milestones },
+          { key: 'ceo', label: CULTURE_SECTION_LABELS.ceo },
+          { key: 'regulations', label: CULTURE_SECTION_LABELS.regulations },
+          { key: 'videos', label: CULTURE_SECTION_LABELS.videos },
+          { key: 'newcomer', label: CULTURE_SECTION_LABELS.newcomer }
         ]"
         :key="t.key"
         @click="activeTab = t.key"
