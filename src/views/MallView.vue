@@ -310,7 +310,7 @@ async function handleOrderVerified(targetId: string) {
             </span>
           </div>
 
-          <div class="flex items-center gap-3 max-w-xl">
+          <div class="flex items-center gap-3">
             <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
               <div
                 class="h-full rounded-full transition-all duration-500"
@@ -368,8 +368,8 @@ async function handleOrderVerified(targetId: string) {
         @click="activeMainTab = tab.key as any"
         class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         :class="activeMainTab === tab.key
-          ? 'bg-slate-900 text-white'
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+          ? 'bg-blue-600 text-white shadow-sm'
+          : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50'"
       >
         {{ tab.label }}
       </button>

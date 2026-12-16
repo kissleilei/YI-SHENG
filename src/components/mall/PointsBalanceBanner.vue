@@ -69,59 +69,43 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <!-- 右侧：高对比度积分余额主视觉面板 -->
-    <div
-      class="relative overflow-hidden rounded-2xl bg-slate-900 text-white p-4 sm:p-5 lg:min-w-[340px] shrink-0 border border-slate-800"
-    >
-      <!-- 克制的几何纹理背景 -->
-      <svg
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 w-full h-full opacity-[0.07]"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <pattern id="mall-balance-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="currentColor" stroke-width="0.75" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#mall-balance-grid)" />
-      </svg>
-
-      <div class="relative space-y-3.5">
+    <!-- 右侧：积分余额面板（浅色克制，与全站白卡体系一致） -->
+    <div class="rounded-2xl bg-blue-50/70 border border-blue-100 p-4 sm:p-5 lg:min-w-[340px] shrink-0">
+      <div class="space-y-3.5">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <span class="text-[11px] font-medium text-slate-400 tracking-wide block">
+            <span class="text-[11px] font-medium text-slate-500 tracking-wide block">
               可用福利积分余额
             </span>
             <div class="mt-1 flex items-baseline gap-1.5">
-              <span class="text-3xl font-bold tracking-tight text-amber-300 tabular-nums">
+              <span class="text-3xl font-bold tracking-tight text-blue-700 tabular-nums">
                 {{ balance.toLocaleString() }}
               </span>
-              <span class="text-xs font-semibold text-amber-200/80">分</span>
+              <span class="text-xs font-semibold text-blue-600/80">分</span>
             </div>
           </div>
 
-          <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/10 flex items-center justify-center text-amber-300 shrink-0">
+          <div class="w-10 h-10 rounded-xl bg-white border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
             <Coins class="w-5 h-5" />
           </div>
         </div>
 
-        <div class="pt-3 border-t border-white/10 grid grid-cols-3 gap-3 text-[11px]">
+        <div class="pt-3 border-t border-blue-100 grid grid-cols-3 gap-3 text-[11px]">
           <div>
-            <span class="text-slate-400 block">当前可兑</span>
-            <span class="mt-0.5 font-bold text-white tabular-nums block">
+            <span class="text-slate-500 block">当前可兑</span>
+            <span class="mt-0.5 font-bold text-slate-900 tabular-nums block">
               {{ affordableCount }} 项福利
             </span>
           </div>
           <div>
-            <span class="text-slate-400 block">累计赚取</span>
-            <span class="mt-0.5 font-bold text-emerald-300 tabular-nums block">
+            <span class="text-slate-500 block">累计赚取</span>
+            <span class="mt-0.5 font-bold text-emerald-600 tabular-nums block">
               +{{ totalEarned.toLocaleString() }}
             </span>
           </div>
           <div>
-            <span class="text-slate-400 block">已兑消耗</span>
-            <span class="mt-0.5 font-bold text-slate-200 tabular-nums block">
+            <span class="text-slate-500 block">已兑消耗</span>
+            <span class="mt-0.5 font-bold text-slate-700 tabular-nums block">
               {{ totalSpent.toLocaleString() }}
             </span>
           </div>
