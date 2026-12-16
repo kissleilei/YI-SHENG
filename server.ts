@@ -858,6 +858,61 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' })); // 社区配图为内联 base64，单帖可能数百 KB
 
+  // ===== 安全加固中间件（2026-12-16 SEC-02/SEC-04）=====
+  // SEC-02 安全响应头：CSP 与站点资源匹配（Google Fonts 外链 + Vite 内联启动脚本 + base64 配图）
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline'",   // index.html 启动脚本为内联；业务脚本均为外链
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "img-src 'self' data: blob: https:",   // 头像/配图允许外链与 base64
+        "connect-src 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "object-src 'none'"
+      ].join('; ')
+    );
+    next();
+  });
+
+  // SEC-04 写接口限流：按 IP 滑动窗口，写方法每 IP 每分钟 40 次（正常交互远低于此，防脚本刷写）
+  const WRITE_RATE_LIMIT = 40;
+  const WRITE_RATE_WINDOW_MS = 60 * 1000;
+  const writeRateMap = new Map<string, { count: number; windowStart: number }>();
+  app.use((req, res, next) => {
+    if (!['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) return next();
+    const ip = ((req.headers['x-forwarded-for'] as string) || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const st = writeRateMap.get(ip);
+    if (!st || now - st.windowStart > WRITE_RATE_WINDOW_MS) {
+      writeRateMap.set(ip, { count: 1, windowStart: now });
+      return next();
+    }
+    st.count += 1;
+    if (st.count > WRITE_RATE_LIMIT) {
+      res.status(429).json({ error: '操作过于频繁，请稍后再试' });
+      return;
+    }
+    next();
+  });
+  // 定期清理过期窗口，防内存膨胀；unref 不阻塞进程退出
+  const writeRateGcTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of writeRateMap) {
+      if (now - v.windowStart > WRITE_RATE_WINDOW_MS) writeRateMap.delete(k);
+    }
+  }, 5 * 60 * 1000);
+  writeRateGcTimer.unref?.();
+
+
   // 钉钉 OAuth2：前端询问是否可用 + 拿授权地址
   app.get('/api/auth/dingtalk/config', (_req, res) => {
     res.json({
