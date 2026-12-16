@@ -303,7 +303,7 @@ function playVideo(video: any) {
         type="button"
         @click="storyPage = Math.max(0, storyPage - 1)"
         :disabled="storyPage <= 0"
-        class="absolute left-1 md:-left-5 top-[88px] -translate-y-1/2 z-10 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-md"
+        class="absolute left-1 md:-left-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-md"
         :class="storyPage <= 0 ? 'bg-white/50 text-slate-300 cursor-not-allowed' : 'bg-white/85 text-blue-600 shadow-lg shadow-slate-900/10 ring-1 ring-slate-900/5 hover:bg-blue-600 hover:text-white hover:scale-105 cursor-pointer'"
         aria-label="上一批故事"
       >
@@ -313,7 +313,7 @@ function playVideo(video: any) {
         type="button"
         @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
         :disabled="storyPage >= storyPageCount - 1"
-        class="absolute right-1 md:-right-5 top-[88px] -translate-y-1/2 z-10 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-md"
+        class="absolute right-1 md:-right-5 top-1/2 -translate-y-1/2 z-10 w-12 h-12 rounded-full flex items-center justify-center transition-all duration-200 backdrop-blur-md"
         :class="storyPage >= storyPageCount - 1 ? 'bg-white/50 text-slate-300 cursor-not-allowed' : 'bg-white/85 text-blue-600 shadow-lg shadow-slate-900/10 ring-1 ring-slate-900/5 hover:bg-blue-600 hover:text-white hover:scale-105 cursor-pointer'"
         aria-label="下一批故事"
       >
