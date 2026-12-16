@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>翼声平台 · 安全合规审计与整改流程 V1.0</title>
+<style>
+:root{--primary:#2563F4;--ink:#1A1A2E;--muted:#696B80;--line:#DFE0E8;--bg:#F7F8FA;--ok:#18A058;--warn:#F0800A;--danger:#F04848;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Plus Jakarta Sans','PingFang SC','Microsoft YaHei',sans-serif;color:var(--ink);background:var(--bg);line-height:1.75;font-size:14px;}
+.page{max-width:900px;margin:0 auto;padding:40px 24px 80px;}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px;}
+.sub{color:var(--muted);font-size:13px;margin-bottom:28px;}
+h2{font-size:18px;font-weight:700;margin:36px 0 14px;padding-left:10px;border-left:4px solid var(--primary);}
+h3{font-size:15px;font-weight:700;margin:20px 0 8px;}
+p{margin-bottom:10px;}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px;margin:12px 0;}
+th{background:#F4F7FE;color:#333447;text-align:left;padding:9px 12px;font-weight:600;font-size:12px;}
+td{padding:8px 12px;border-top:1px solid var(--line);vertical-align:top;}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0;}
+.tag{display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:600;}
+.t-crit{background:#FEF0F0;color:#B42318;} .t-high{background:#FEF3E6;color:#9A5B13;} .t-med{background:#FFFBEB;color:#92400E;} .t-low{background:#F0F1F5;color:#4B4D63;}
+.t-ok{background:#EDF7F1;color:#136C3C;}
+code{background:#F0F1F5;padding:1px 6px;border-radius:4px;font-size:12.5px;font-family:'JetBrains Mono',Consolas,monospace;}
+.flow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0;}
+.flow span{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:600;}
+.flow em{color:var(--primary);font-style:normal;font-weight:700;}
+ul{margin:6px 0 12px 20px;} li{margin-bottom:6px;}
+.meta{background:#F4F7FE;border:1px solid #DFE0E8;border-radius:10px;padding:14px 18px;font-size:13px;margin-bottom:8px;}
+.foot{color:var(--muted);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:14px;}
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>翼声平台 · 安全合规审计与整改流程</h1>
+  <div class="sub">版本 V1.0 · 2026-12-16 · 起草：罗德（综合管理部·企业文化工程师）× AI 栈师 · 适用：翼声 IAM 文化 OS 全系统</div>
+
+  <div class="meta">
+    <strong>对象与边界</strong>：内网主站 <code>https://10.10.3.7/YI-SHENG</code>（Vue3 SPA + Node/Express + JSON 文件存储）与公开站 <code>github.io/YI-SHENG</code>（脱敏演示）。<br>
+    <strong>数据分级</strong>：员工真实目录（内网限内部）/ 积分与成长数据（内部）/ 社区 UGC 内容（内部+审核）/ 公开站仅脱敏演示数据。<br>
+    <strong>合规参照</strong>：公司信息安全管理制度 + OWASP Top 10（自查映射）+ 最小必要原则。内部系统，不涉及个人信息出境与支付。
+  </div>
+
+  <h2>一、审计流程：三层节奏，全员一人多角</h2>
+  <table>
+    <tr><th style="width:120px">层级</th><th>内容</th><th style="width:150px">节奏</th><th style="width:170px">工具/产物</th></tr>
+    <tr><td><strong>层1 · 自动巡检</strong></td><td>全路由运行时巡检（JS 报错/失败请求/越权响应）、交付自检 7 项、关键交互回归</td><td>每次交付必跑 + 每周一例行</td><td><code>audit-runtime-sweep.cjs</code>、<code>intranet-selfcheck.cjs</code></td></tr>
+    <tr><td><strong>层2 · 静态扫描</strong></td><td>依赖漏洞审计、密钥/口令硬编码扫描、鉴权覆盖核对（全路由×守卫清单）、新增接口清单复核</td><td>每月一次 + 每次新增接口时</td><td><code>npm audit</code>、鉴权核对脚本、grep 密钥模式</td></tr>
+    <tr><td><strong>层3 · 人工复查</strong></td><td>越权矩阵人工验证（普通员工 vs 管理员逐接口）、公开站脱敏复核、操作日志抽查、备份恢复演练</td><td>每季度 + 大版本上线前</td><td>双账号（员工/管理员）手工验证 + 《审计记录表》</td></tr>
+  </table>
+  <p>每层审计产出统一记录到《安全审计记录表》（维度 / 检查项 / 结论 / 证据截图或脚本退出码 / 风险编号），审计不通过项自动进入整改流程。</p>
+
+  <h2>二、整改流程：发现 → 定级 → 修复 → 验证 → 闭环</h2>
+  <div class="flow">
+    <span>① 记录台账</span><em>→</em><span>② 定级定时限</span><em>→</em><span>③ 根因修复</span><em>→</em><span>④ 脚本验证</span><em>→</em><span>⑤ 复盘沉淀</span>
+  </div>
+  <table>
+    <tr><th style="width:90px">级别</th><th>判定标准（示例）</th><th style="width:120px">整改时限</th><th style="width:200px">验证要求</th></tr>
+    <tr><td><span class="tag t-crit">Critical</span></td><td>未认证 RCE / 数据库文件可被下载 / 超管被任意接管</td><td>24 小时内</td><td>修复脚本回归 + 人工复验 + 通报 IT</td></tr>
+    <tr><td><span class="tag t-high">High</span></td><td>鉴权绕过 / 越权写数据 / 明文密钥入库</td><td>3 天内</td><td>专项脚本 + 全量巡检回归</td></tr>
+    <tr><td><span class="tag t-med">Medium</span></td><td>缺少限流 / 缺审计日志 / 供应链不可审计 / 存储无备份</td><td>2 周内（当迭代）</td><td>针对性验证 + 巡检</td></tr>
+    <tr><td><span class="tag t-low">Low</span></td><td>安全响应头缺失 / 自签证书告警 / 配置弱化</td><td>下迭代排期</td><td>巡检抽查</td></tr>
+  </table>
+  <div class="card">
+    <strong>整改三原则</strong>（违反即返工）：
+    ① <strong>根因修复</strong>——禁止绕过安全控制来修 bug（例：权限 403 报错噪声，修"重复请求"，不是关掉校验）；
+    ② <strong>验证强制</strong>——整改完成必须以脚本退出码 0 为准，不以"应该好了"为准；
+    ③ <strong>闭环留痕</strong>——台账更新状态（待整改→修复中→已验证→已闭环），一句话复盘沉淀进项目记忆。
+  </div>
+
+  <h2>三、审计维度清单（六维基线，逐项可打勾）</h2>
+  <table>
+    <tr><th style="width:130px">维度</th><th>检查项</th></tr>
+    <tr><td>① 认证与会话</td><td>登录方式与失败锁定、口令/密码哈希存储（盐+不可逆）、token 生命周期与失效、会话存储位置（HttpOnly vs 可被 JS 读）、弱口令/演示账号治理</td></tr>
+    <tr><td>② 授权与越权</td><td>全部路由×角色越权矩阵（员工/主管/管理员/未登录）、前端守卫+服务端双重校验、服务端以账号库为准不信前端声明、超管保护（不可删/不可停用）</td></tr>
+    <tr><td>③ 输入与注入</td><td>req.body 逐字段类型校验与白名单、XSS（社区 UGC 渲染转义）、路径遍历、错误信息不暴露内部细节</td></tr>
+    <tr><td>④ 数据与隐私</td><td>目录内外双轨脱敏、公开站零真实数据、存储文件访问权限、备份与恢复演练、离职/停用账号处置</td></tr>
+    <tr><td>⑤ 传输与配置</td><td>HTTPS 全站、安全响应头（CSP/X-Frame-Options/X-Content-Type-Options/HSTS）、CORS 白名单、debug 接口关闭</td></tr>
+    <tr><td>⑥ 供应链与留痕</td><td>lockfile 入库 + 依赖漏洞审计周期、关键操作审计日志（改授权/改密码/兑换/删除）、日志防篡改</td></tr>
+  </table>
+
+  <h2>四、2026-12-16 基线核查结果（实测，非推测）</h2>
+  <h3>✅ 已达标项</h3>
+  <table>
+    <tr><th style="width:190px">检查项</th><th>证据</th></tr>
+    <tr><td>接口鉴权全覆盖</td><td>31 条路由逐条核对：公开接口仅登录/SSO/状态类；其余均有 <code>verifySessionToken</code> / <code>requireRole</code> / <code>requireSuperAdmin</code> 守卫</td></tr>
+    <tr><td>登录防爆破</td><td>失败按「账号+IP」计数锁定（loginFailStates），超限锁定后拒绝</td></tr>
+    <tr><td>口令安全存储</td><td>随机盐 + 不可逆哈希；接口返回 <code>publicAccount()</code> 剥离 salt/hash</td></tr>
+    <tr><td>超管保护</td><td>超管不可停用、不可删除；角色字段服务端白名单校验</td></tr>
+    <tr><td>授权以服务端为准</td><td><code>resolveOpsRole</code> 以账号库+IAM 授权表解析角色，不信 token 自声明</td></tr>
+    <tr><td>并发写保护</td><td>社区状态 PUT 带 baseVersion 乐观锁，防并发覆盖</td></tr>
+    <tr><td>目录双轨脱敏</td><td>公开站打包脱敏演示目录；真实目录仅内网 <code>/api/directory</code> 下发（需登录）</td></tr>
+    <tr><td>运行时健康</td><td>2026-12-16 全路由×双视口巡检：业务页面 0 JS 错误、0 失败请求（修复 403 噪声后）</td></tr>
+  </table>
+
+  <h3>🟡 风险台账（首批登记）</h3>
+  <table>
+    <tr><th style="width:110px">编号</th><th style="width:70px">级别</th><th>风险描述</th><th style="width:210px">整改方向</th><th style="width:80px">状态</th></tr>
+    <tr><td>SEC-20261216-01</td><td><span class="tag t-med">Medium</span></td><td>项目无 <code>package-lock.json</code>：依赖无法漏洞审计、构建不可复现（供应链风险）</td><td>生成 lockfile 入库；每月 <code>npm audit</code> 进层2扫描</td><td>整改中（registry 慢，生成命令已启动）</td></tr>
+    <tr><td>SEC-20261216-02</td><td><span class="tag t-med">Medium</span></td><td>无安全响应头（CSP / X-Frame-Options / X-Content-Type-Options / HSTS）</td><td>服务端加统一响应头中间件（约 10 行），先宽松 CSP 再逐步收紧</td><td>待整改（本周）</td></tr>
+    <tr><td>SEC-20261216-03</td><td><span class="tag t-med">Medium</span></td><td>关键操作无审计留痕：改 IAM 授权、改密码、兑换积分、删内容无"谁/何时/改了什么"日志</td><td>服务端追加 append-only 审计日志文件 + 后台可查</td><td>待整改（2 周内）</td></tr>
+    <tr><td>SEC-20261216-04</td><td><span class="tag t-med">Medium</span></td><td>写接口无通用限流（仅登录有失败锁定），存在脚本刷写风险</td><td>加简单令牌桶中间件（按 IP+账号），先覆盖写接口</td><td>待整改（2 周内）</td></tr>
+    <tr><td>SEC-20261216-05</td><td><span class="tag t-low">Low</span></td><td>内网自签 HTTPS 证书，员工浏览器有告警，存在"习惯性点忽略"驯化风险</td><td>内网 CA 签发或 IT 统一下发信任；短期先公告说明</td><td>排期（与 IT 商定）</td></tr>
+    <tr><td>SEC-20261216-06</td><td><span class="tag t-low">Low</span></td><td>JSON 文件存储无自动备份，单点损坏即数据丢失</td><td>每日定时快照 data/*.json 到备份目录（保留 14 天）</td><td>待整改（下迭代）</td></tr>
+    <tr><td>SEC-20261216-07</td><td><span class="tag t-low">Low</span></td><td>安全口令初始化接口（claim-passcode）在"未初始化窗口期"无认证保护</td><td>当前已初始化、接口已自动关闭（409），风险关闭；新部署时初始化后立即改密</td><td>已关闭（记录在案）</td></tr>
+  </table>
+
+  <h2>五、本周行动（3 件，按优先级）</h2>
+  <ul>
+    <li><strong>① lockfile 入库</strong>（进行中）：生成 <code>package-lock.json</code> 提交 git，跑 <code>npm audit</code> 补录结果到本台账；此后层2月扫固定执行。</li>
+    <li><strong>② 安全响应头</strong>：服务端加统一中间件（HSTS / X-Content-Type-Options / X-Frame-Options: DENY / 基础 CSP），改完跑巡检回归。</li>
+    <li><strong>③ 风险台账落文件</strong>：在本项目建 <code>SEC-LEDGER.md</code>，把上表搬进去，之后每个 SEC 编号都在台账里走状态流转。</li>
+  </ul>
+
+  <h2>六、职责分工（一人多角的落地方式）</h2>
+  <table>
+    <tr><th style="width:150px">角色</th><th>职责</th></tr>
+    <tr><td>罗德（流程责任人）</td><td>定整改优先级、对外（IT/安全团队）协调、季度人工复查执行、台账维护</td></tr>
+    <tr><td>AI 栈师（执行）</td><td>扫描/巡检脚本编写执行、根因修复（按 L1/L2/L3 分级）、风险项代码整改</td></tr>
+    <tr><td>Playwright 巡检（验证）</td><td>每次整改后的回归验证，退出码 0 方可闭环</td></tr>
+    <tr><td>公司 IT / 安全团队（升级通道）</td><td>Critical 级事件、内网证书/CA、网络层防护（超出本平台能力的项）</td></tr>
+  </table>
+
+  <div class="foot">说明：本文档为通用安全实践结合翼声平台实际架构定制（当前环境无内部知识库检索通道）。涉及公司级安全策略与网络层防护的项，建议与 IT/安全团队确认后执行。下次审计基线复核：2027-03（季度）。</div>
+</div>
+</body>
+</html>
