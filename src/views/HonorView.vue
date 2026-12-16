@@ -47,6 +47,7 @@ onMounted(async () => {
     feedStore.posts.length === 0 ? feedStore.loadPosts('全部') : Promise.resolve(),
     feedStore.praiseCards.length === 0 ? feedStore.loadPraiseCards() : Promise.resolve()
   ]);
+  void loadLeaderboard();
 });
 
 // 电子证书模态
@@ -72,105 +73,37 @@ const categoryOptions = [
   { label: '名人堂传奇', value: 'HALL_OF_FAME' }
 ];
 
-const SEED_EXP_BY_MEMBER: Record<string, number> = {
-  usr_001: 3480,
-  usr_002: 3120,
-  usr_003: 2950,
-  usr_004: 2420,
-  usr_005: 2680,
-  usr_006: 420
-};
-
-const SEED_PRAISE_BY_MEMBER: Record<string, number> = {
-  usr_003: 52,
-  usr_001: 38,
-  usr_002: 31,
-  usr_004: 26,
-  usr_005: 19,
-  usr_006: 2
-};
-
-// 动态排行榜数据（融合当前登录用户实时 EXP、帖子点赞数与致谢卡频次）
-const contributionRank = computed(() => {
-  const curId = userStore.user?.id;
-  const ranked = iamStore.members
-    .map(m => {
-      const exp =
-        curId === m.id && growthStore.growth
-          ? growthStore.growth.currentExp
-          : SEED_EXP_BY_MEMBER[m.id] ?? 1200;
-      return {
-        id: m.id,
-        name: m.name,
-        dept: m.department,
-        val: exp,
-        score: `${exp.toLocaleString()} EXP`,
-        avatar: getAvatarForName(m.name)
-      };
-    })
-    .sort((a, b) => b.val - a.val);
-
-  return ranked.map((item, idx) => ({ ...item, rank: idx + 1 }));
+// ===== 组织文化光荣榜：真实数据（服务端聚合，内置演示内容已排除）=====
+// 没有真实数据的成员不进榜；不再写死人名/EXP/点赞数。
+interface RankItem { id: string; name: string; dept: string; val: number; score: string; rank: number; avatar: string }
+const leaderboard = ref<{ contribution: RankItem[]; influence: RankItem[]; love: RankItem[] }>({
+  contribution: [], influence: [], love: []
 });
 
-const influenceRank = computed(() => {
-  const likesByName: Record<string, number> = {
-    陈峻峰: 128,
-    林语澄: 112,
-    黄展博: 94,
-    苏曼宁: 76,
-    王守模: 88,
-    周子昂: 12
-  };
-  for (const post of feedStore.posts) {
-    likesByName[post.author.name] = Math.max(
-      likesByName[post.author.name] || 0,
-      post.likesCount
-    );
-  }
-  const ranked = iamStore.members
-    .map(m => {
-      const likes = likesByName[m.name] ?? 20;
-      return {
-        id: m.id,
-        name: m.name,
-        dept: m.department,
-        val: likes,
-        score: `${likes} 赞同`,
-        avatar: getAvatarForName(m.name)
-      };
-    })
-    .sort((a, b) => b.val - a.val);
-
-  return ranked.map((item, idx) => ({ ...item, rank: idx + 1 }));
-});
-
-const loveRank = computed(() => {
-  const curId = userStore.user?.id;
-  const ranked = iamStore.members
-    .map(m => {
-      const sent =
-        curId === m.id && userStore.user
-          ? userStore.user.praiseSentCount
-          : SEED_PRAISE_BY_MEMBER[m.id] ?? 10;
-      return {
-        id: m.id,
-        name: m.name,
-        dept: m.department,
-        val: sent,
-        score: `${sent} 张感谢卡`,
-        avatar: getAvatarForName(m.name)
-      };
-    })
-    .sort((a, b) => b.val - a.val);
-
-  return ranked.map((item, idx) => ({ ...item, rank: idx + 1 }));
-});
+async function loadLeaderboard() {
+  try {
+    const token = userStore.accessToken || '';
+    const res = await fetch('/api/honor/leaderboard', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const data = await res.json();
+    const attachAvatar = (list: any[]): RankItem[] =>
+      (Array.isArray(list) ? list : []).map((it: any) => ({
+        ...it,
+        dept: it.dept || '',
+        avatar: getAvatarForName(it.name)
+      }));
+    leaderboard.value = {
+      contribution: attachAvatar(data.contribution),
+      influence: attachAvatar(data.influence),
+      love: attachAvatar(data.love)
+    };
+  } catch { /* 榜单加载失败保持空态，不编造数据 */ }
+}
 
 const activeRankList = computed(() => {
-  if (activeRankTab.value === 'CONTRIBUTION') return contributionRank.value;
-  if (activeRankTab.value === 'INFLUENCE') return influenceRank.value;
-  return loveRank.value;
+  if (activeRankTab.value === 'CONTRIBUTION') return leaderboard.value.contribution;
+  if (activeRankTab.value === 'INFLUENCE') return leaderboard.value.influence;
+  return leaderboard.value.love;
 });
 
 const myCurrentRank = computed(() => {
@@ -394,8 +327,12 @@ function downloadCertificate() {
             <span class="text-[10px] text-emerald-600 font-medium">每日 00:00 结算</span>
           </div>
 
-          <!-- 榜单名次列表 -->
-          <div class="mt-3.5 space-y-2.5">
+          <!-- 榜单名次列表：数据真实性——无真实数据则空态，不编造 -->
+          <div v-if="activeRankList.length === 0" class="mt-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center">
+            <p class="text-xs text-slate-500">暂无真实的榜单数据</p>
+            <p class="text-[11px] text-slate-400 mt-1">完成成长任务、发布动态或互赠致谢后，榜单将按真实行为自动更新</p>
+          </div>
+          <div v-else class="mt-3.5 space-y-2.5">
             <div
               v-for="item in activeRankList.slice(0, 3)"
               :key="item.name"

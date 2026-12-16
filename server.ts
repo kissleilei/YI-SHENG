@@ -1537,6 +1537,66 @@ async function startServer() {
   });
 
   // ===== 用户成长/积分同步接口（2026-12-14）=====
+  // ===== 组织文化光荣榜聚合接口（2026-12-16）=====
+  // 数据真实性红线：只统计真实业务数据，内置演示内容(3动态+3致谢)用 id 白名单排除；
+  // 没有数据的成员不进榜（不写死数字/假人），人员姓名一律取运行时目录。
+  const DEMO_IDS = new Set(['post_101', 'post_102', 'post_103', 'prz_01', 'prz_02', 'prz_03']);
+  app.get('/api/honor/leaderboard', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+
+    const members = loadDirectory();
+    const byId = new Map(members.map((m: any) => [m.id, m]));
+    const expMap = new Map<string, number>();
+    const likesMap = new Map<string, number>();
+    const praiseMap = new Map<string, number>();
+
+    // ① 贡献榜：服务端积分快照里的真实 currentExp（>0 才算有数据）
+    const points = loadPointsStore();
+    for (const [uid, state] of Object.entries(points.users || {})) {
+      const exp = Number((state as any)?.growth?.currentExp);
+      if (byId.has(uid) && Number.isFinite(exp) && exp > 0) expMap.set(uid, exp);
+    }
+
+    // ② 影响榜：真实社区动态的点赞数（取每人最高一条；演示动态排除）
+    // ③ 爱心榜：真实致谢卡的发出次数（演示致谢卡排除）
+    const store = loadCommunityStore();
+    for (const p of store.posts as any[]) {
+      if (!p || DEMO_IDS.has(String(p.id))) continue;
+      const authorId = String(p.author?.id || '');
+      const likes = Number(p.likesCount) || 0;
+      if (byId.has(authorId) && likes > 0) {
+        likesMap.set(authorId, Math.max(likesMap.get(authorId) || 0, likes));
+      }
+    }
+    for (const c of store.praiseCards as any[]) {
+      if (!c || DEMO_IDS.has(String(c.id))) continue;
+      const senderId = String(c.sender?.id || '');
+      if (byId.has(senderId)) praiseMap.set(senderId, (praiseMap.get(senderId) || 0) + 1);
+    }
+
+    const build = (m: Map<string, number>, unit: string) =>
+      Array.from(m.entries())
+        .filter(([id]) => byId.has(id))
+        .map(([id, val]) => {
+          const member: any = byId.get(id);
+          return {
+            id, name: member.name, dept: member.department || member.dept || '',
+            val, score: `${val.toLocaleString('zh-CN')} ${unit}`
+          };
+        })
+        .sort((a, b) => b.val - a.val)
+        .map((item, idx) => ({ ...item, rank: idx + 1 }));
+
+    res.json({
+      contribution: build(expMap, 'EXP'),
+      influence: build(likesMap, '赞同'),
+      love: build(praiseMap, '张感谢卡')
+    });
+  });
+
   // 读：本人。写：本人，带 version 乐观锁 + 服务端单调校验（防篡改/防刷）。
   app.get('/api/points/me', (req, res) => {
     const header = req.headers.authorization || '';
