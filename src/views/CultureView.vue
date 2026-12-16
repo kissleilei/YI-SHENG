@@ -256,30 +256,9 @@ function playVideo(video: any) {
           </h3>
           <p class="text-xs text-slate-500 mt-1">每一期，记录一位值得被看见的贡献者。点击封面阅读完整故事</p>
         </div>
-        <div class="flex items-center gap-2.5">
-          <span class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">共 {{ stories.length }} 篇 · {{ storyPage + 1 }} / {{ storyPageCount }}</span>
-          <button
-            type="button"
-            @click="storyPage = Math.max(0, storyPage - 1)"
-            :disabled="storyPage <= 0"
-            class="w-8 h-8 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 transition-colors shrink-0"
-            :class="storyPage <= 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
-            aria-label="上一批故事"
-          >
-            <ChevronLeft class="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
-            :disabled="storyPage >= storyPageCount - 1"
-            class="w-8 h-8 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 transition-colors shrink-0"
-            :class="storyPage >= storyPageCount - 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
-            aria-label="下一批故事"
-          >
-            <ChevronRight class="w-4 h-4" />
-          </button>
-        </div>
+        <span class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">共 {{ stories.length }} 篇 · {{ storyPage + 1 }} / {{ storyPageCount }}</span>
       </div>
+      <div class="relative">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
 <div
         v-for="story in visibleStories"
@@ -318,6 +297,28 @@ function playVideo(video: any) {
           </NButton>
         </div>
       </div>
+      </div>
+      <!-- 两侧滑动按钮（桌面悬出卡片边缘，手机贴卡片内沿） -->
+      <button
+        type="button"
+        @click="storyPage = Math.max(0, storyPage - 1)"
+        :disabled="storyPage <= 0"
+        class="absolute left-1 md:-left-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
+        :class="storyPage <= 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+        aria-label="上一批故事"
+      >
+        <ChevronLeft class="w-4 h-4" />
+      </button>
+      <button
+        type="button"
+        @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
+        :disabled="storyPage >= storyPageCount - 1"
+        class="absolute right-1 md:-right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full border border-slate-200 bg-white/95 backdrop-blur shadow-md flex items-center justify-center text-slate-600 transition-colors"
+        :class="storyPage >= storyPageCount - 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+        aria-label="下一批故事"
+      >
+        <ChevronRight class="w-4 h-4" />
+      </button>
       </div>
     </div>
 
