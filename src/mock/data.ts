@@ -30,6 +30,25 @@ import commutePackImg from '@/assets/images/welfare_commute_pack_1795491228985.w
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
 import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.webp';
+import gift01Img from '@/assets/images/gifts/gift_01_opener.webp';
+import gift02Img from '@/assets/images/gifts/gift_02_bag.jpg';
+import gift03Img from '@/assets/images/gifts/gift_03_tote.png';
+import gift04Img from '@/assets/images/gifts/gift_04_notebook.webp';
+import gift05Img from '@/assets/images/gifts/gift_05_coffee.png';
+import gift06Img from '@/assets/images/gifts/gift_06_umbrella.jpg';
+import gift07Img from '@/assets/images/gifts/gift_07_moxa.jpg';
+import gift08Img from '@/assets/images/gifts/gift_08_upillow.jpg';
+import gift09Img from '@/assets/images/gifts/gift_09_fan.jpg';
+import gift10Img from '@/assets/images/gifts/gift_10_umbrella.jpg';
+import gift11Img from '@/assets/images/gifts/gift_11_travelkit.jpg';
+import gift12Img from '@/assets/images/gifts/gift_12_glassware.jpg';
+import gift13Img from '@/assets/images/gifts/gift_13_souvenir.webp';
+import gift14Img from '@/assets/images/gifts/gift_14_bottle.jpg';
+import gift15Img from '@/assets/images/gifts/gift_15_powerbank.jpg';
+import gift16Img from '@/assets/images/gifts/gift_16_parking.jpg';
+import gift17Img from '@/assets/images/gifts/gift_17_band.jpg';
+import gift18Img from '@/assets/images/gifts/gift_18_massage.jpg';
+import gift19Img from '@/assets/images/gifts/gift_19_luggage.jpg';
 import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 import { PERSON_AVATARS } from '@/utils/avatars';
 
@@ -476,7 +495,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 1680,
     stock: 58,
     category: 'CULTURE_GIFT',
-    image: mechKeyboardImg,
+    image: gift01Img,
     salesCount: 86,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
@@ -487,7 +506,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 1950,
     stock: 56,
     category: 'OFFICE',
-    image: coffeeTumblerImg,
+    image: gift02Img,
     salesCount: 82,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -498,7 +517,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 2180,
     stock: 54,
     category: 'CULTURE_GIFT',
-    image: commutePackImg,
+    image: gift03Img,
     salesCount: 78,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
@@ -509,7 +528,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 2680,
     stock: 52,
     category: 'CULTURE_GIFT',
-    image: paidLeaveImg,
+    image: gift04Img,
     salesCount: 74,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
@@ -520,7 +539,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 2980,
     stock: 50,
     category: 'COUPON',
-    image: sceneHackathonImg,
+    image: gift05Img,
     salesCount: 70,
     deliveryType: 'INSTANT_COUPON',
     desc: '园区内核销使用，兑换后即时到账。'
@@ -531,7 +550,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 3480,
     stock: 48,
     category: 'OFFICE',
-    image: sceneVolunteerReadingImg,
+    image: gift06Img,
     salesCount: 66,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -542,7 +561,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 3750,
     stock: 46,
     category: 'OFFICE',
-    image: sceneNightRunImg,
+    image: gift07Img,
     salesCount: 62,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -553,7 +572,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 4080,
     stock: 44,
     category: 'OFFICE',
-    image: sceneCultureCollabImg,
+    image: gift08Img,
     salesCount: 58,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -564,7 +583,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 4560,
     stock: 42,
     category: 'OFFICE',
-    image: mechKeyboardImg,
+    image: gift09Img,
     salesCount: 54,
     deliveryType: 'PICKUP',
     desc: '提升工位效率的小装备，每天都在用。'
@@ -575,7 +594,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 4880,
     stock: 40,
     category: 'OFFICE',
-    image: coffeeTumblerImg,
+    image: gift10Img,
     salesCount: 50,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -586,7 +605,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 5570,
     stock: 38,
     category: 'OFFICE',
-    image: commutePackImg,
+    image: gift11Img,
     salesCount: 46,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -597,7 +616,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 5890,
     stock: 36,
     category: 'OFFICE',
-    image: paidLeaveImg,
+    image: gift12Img,
     salesCount: 42,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
@@ -608,7 +627,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 7880,
     stock: 34,
     category: 'BENEFIT',
-    image: sceneHackathonImg,
+    image: gift13Img,
     salesCount: 38,
     deliveryType: 'HR_APPROVAL',
     desc: '仅为公司员工开放的专属福利。'
@@ -619,7 +638,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 9800,
     stock: 32,
     category: 'CULTURE_GIFT',
-    image: sceneVolunteerReadingImg,
+    image: gift14Img,
     salesCount: 34,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
@@ -630,7 +649,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 13800,
     stock: 30,
     category: 'OFFICE',
-    image: sceneNightRunImg,
+    image: gift15Img,
     salesCount: 30,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
@@ -641,7 +660,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 14800,
     stock: 28,
     category: 'BENEFIT',
-    image: sceneCultureCollabImg,
+    image: gift16Img,
     salesCount: 26,
     deliveryType: 'HR_APPROVAL',
     desc: '弹性福利权益，提交后经审批生效。'
@@ -652,7 +671,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 17800,
     stock: 26,
     category: 'OFFICE',
-    image: mechKeyboardImg,
+    image: gift17Img,
     salesCount: 22,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
@@ -663,7 +682,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 19800,
     stock: 24,
     category: 'OFFICE',
-    image: coffeeTumblerImg,
+    image: gift18Img,
     salesCount: 18,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
@@ -674,7 +693,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     points: 29800,
     stock: 22,
     category: 'OFFICE',
-    image: commutePackImg,
+    image: gift19Img,
     salesCount: 14,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
