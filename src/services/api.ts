@@ -110,7 +110,7 @@ const SHARED_KEYS = {
   COMMENTS: 'yisheng_comments_v1',
   PRAISES: 'yisheng_praises_v1',
   ACTIVITIES: 'yisheng_activities_v2',
-  MALL: 'yisheng_mall_v2'
+  MALL: 'yisheng_mall_v3'
 };
 
 function userKey(prefix: string, uid: string): string {
