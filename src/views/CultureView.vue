@@ -20,7 +20,9 @@ import {
   FileText,
   Eye
 ,
-  CircleX
+  CircleX,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
@@ -84,6 +86,12 @@ const stories = ref(
     ...(savedStoryStates[s.id] || {})
   }))
 );
+
+// 企业故事轮播：一页 2 篇，左右箭头切换（2026-12-16 用户要求）
+const STORY_PAGE_SIZE = 2;
+const storyPage = ref(0);
+const storyPageCount = computed(() => Math.max(1, Math.ceil(stories.value.length / STORY_PAGE_SIZE)));
+const visibleStories = computed(() => stories.value.slice(storyPage.value * STORY_PAGE_SIZE, storyPage.value * STORY_PAGE_SIZE + STORY_PAGE_SIZE));
 
 function persistStoriesState() {
   const next: Record<string, { likes: number; isLiked: boolean; isCollected: boolean }> = {};
@@ -215,7 +223,29 @@ function playVideo(video: any) {
       </div>
     </div>
 
-    <!-- 企业故事：高频更新，独立置顶模块 -->
+    <!-- 6 大分类导航（企业故事轮播已移至导航下方） (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
+    <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
+      <button
+        v-for="t in [
+          { key: 'values', label: '企业价值观' },
+          { key: 'milestones', label: '公司历程' },
+          { key: 'ceo', label: 'CEO专栏' },
+          { key: 'regulations', label: '企业制度' },
+          { key: 'videos', label: '文化视频' },
+          { key: 'newcomer', label: '新员工专区' }
+        ]"
+        :key="t.key"
+        @click="activeTab = t.key"
+        class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer"
+        :class="activeTab === t.key
+          ? 'bg-blue-600 text-white shadow-xs shadow-blue-500/20'
+          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
+      >
+        {{ t.label }}
+      </button>
+    </div>
+
+    <!-- 企业故事：一页两篇轮播（2026-12-16 移至分类导航下方） -->
     <section class="space-y-4">
       <div class="flex items-end justify-between gap-4 flex-wrap">
         <div>
@@ -225,11 +255,33 @@ function playVideo(video: any) {
           </h3>
           <p class="text-xs text-slate-500 mt-1">每一期，记录一位值得被看见的贡献者。点击封面阅读完整故事</p>
         </div>
-        <span class="text-[11px] text-slate-400">共 {{ stories.length }} 篇</span>
+        <div class="flex items-center gap-2.5">
+          <span class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">共 {{ stories.length }} 篇 · {{ storyPage + 1 }} / {{ storyPageCount }}</span>
+          <button
+            type="button"
+            @click="storyPage = Math.max(0, storyPage - 1)"
+            :disabled="storyPage <= 0"
+            class="w-8 h-8 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 transition-colors shrink-0"
+            :class="storyPage <= 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+            aria-label="上一批故事"
+          >
+            <ChevronLeft class="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            @click="storyPage = Math.min(storyPageCount - 1, storyPage + 1)"
+            :disabled="storyPage >= storyPageCount - 1"
+            class="w-8 h-8 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 transition-colors shrink-0"
+            :class="storyPage >= storyPageCount - 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-blue-600 hover:text-white hover:border-blue-600 cursor-pointer'"
+            aria-label="下一批故事"
+          >
+            <ChevronRight class="w-4 h-4" />
+          </button>
+        </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-      <div
-        v-for="story in stories"
+<div
+        v-for="story in visibleStories"
         :key="story.id"
         class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs hover:border-blue-300 transition-all flex flex-col justify-between cursor-pointer group"
         @click="openArticle(story)"
@@ -267,28 +319,6 @@ function playVideo(video: any) {
       </div>
       </div>
     </section>
-
-    <!-- 6 大分类导航（企业故事已独立置顶） (灵动现代胶囊导航，摒弃生硬边框与分割线) -->
-    <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 overflow-x-auto">
-      <button
-        v-for="t in [
-          { key: 'values', label: '企业价值观' },
-          { key: 'milestones', label: '公司历程' },
-          { key: 'ceo', label: 'CEO专栏' },
-          { key: 'regulations', label: '企业制度' },
-          { key: 'videos', label: '文化视频' },
-          { key: 'newcomer', label: '新员工专区' }
-        ]"
-        :key="t.key"
-        @click="activeTab = t.key"
-        class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer"
-        :class="activeTab === t.key
-          ? 'bg-blue-600 text-white shadow-xs shadow-blue-500/20'
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'"
-      >
-        {{ t.label }}
-      </button>
-    </div>
 
     <!-- Tab 1: 企业价值观 (卡片展示：口号 + 阐释 + 红黑线规范) -->
     <div v-if="activeTab === 'values'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
