@@ -30,6 +30,7 @@ import AdminModerationWorkbench from '@/components/admin/AdminModerationWorkbenc
 import AdminUsersCreatorsPanel from '@/components/admin/AdminUsersCreatorsPanel.vue';
 import AdminOperationsCampaignsPanel from '@/components/admin/AdminOperationsCampaignsPanel.vue';
 import AdminRbacAuditPanel from '@/components/admin/AdminRbacAuditPanel.vue';
+import AdminFeedbackPanel from '@/components/admin/AdminFeedbackPanel.vue';
 import type {
   Activity,
   Banner,
@@ -1113,6 +1114,11 @@ function handleToggleModule(key: any, value: boolean) {
         </div>
 
       </div>
+    </template>
+
+    <!-- ==================== 平台意见反馈（临时增量功能） ==================== -->
+    <template v-else-if="activeSection === 'feedback'">
+      <AdminFeedbackPanel />
     </template>
 
     <!-- ==================== 10. 系统：操作审计快照 ==================== -->

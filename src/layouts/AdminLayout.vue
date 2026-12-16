@@ -157,6 +157,7 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
     items: [
       { key: 'rbac', label: '后台权限', path: '/admin/rbac', icon: KeyRound, permission: 'iam:org:manage' },
       { key: 'logs', label: '操作审计快照', path: '/admin/logs', icon: ScrollText, permission: 'audit:read' },
+      { key: 'feedback', label: '平台意见反馈', path: '/admin/feedback', icon: MessageSquare, permission: 'system:config' },
       { key: 'settings', label: '前台系统配置', path: '/admin/settings', icon: Settings, permission: 'system:config' }
     ]
   }

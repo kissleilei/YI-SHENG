@@ -35,6 +35,7 @@ import {
   LogOut
 } from 'lucide-vue-next';
 import OnboardingGuide from '@/components/common/OnboardingGuide.vue';
+import FeedbackFab from '@/components/FeedbackFab.vue';
 import { isPasscodeSkipActive } from '@/utils/passcodeSkip';
 import { useActivitySync } from '@/composables/useActivitySync';
 import { syncPointsOnStart } from '@/services/pointsSync';
@@ -583,6 +584,9 @@ async function handleLogout() {
       v-model:show="showOnboarding"
       @completed="handleOnboardingCompleted"
     />
+
+    <!-- 全局悬浮式意见反馈入口（2026-12-16 临时功能） -->
+    <FeedbackFab />
 
   </div>
 </template>

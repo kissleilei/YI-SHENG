@@ -6,6 +6,11 @@ import {
   loadOpsStore, saveOpsStore, loadAuditLog, appendAudit, requireRole
 } from './src/server/opsCore.ts';
 import { fileURLToPath } from 'node:url';
+import {
+  loadFeedbacks, saveFeedbacks, loadFeedbackLogs, appendFeedbackLog,
+  makeFeedbackNo, saveFeedbackImage, UPLOAD_DIR, FEEDBACK_STATUSES, STATUS_LABELS,
+  type Feedback, type FeedbackStatus
+} from './src/server/feedbackCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1754,6 +1759,147 @@ async function startServer() {
   app.get('/api/admin/ops/audit', opsGuard, (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 100, 500);
     res.json({ entries: loadAuditLog().slice(0, limit) });
+  });
+
+  // ===== 平台意见反馈（2026-12-16 临时增量功能）=====
+  // 提交：任何登录用户；防重复（同人同标题 30 秒内禁止）；关联真实登录身份。
+  app.post('/api/feedback', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const b = req.body || {};
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    const content = typeof b.content === 'string' ? b.content.trim() : '';
+    const feedbackType = typeof b.feedbackType === 'string' ? b.feedbackType : '';
+    const validTypes = ['功能优化', '新功能建议', '页面体验', '内容建设', 'BUG问题', '其他建议'];
+    if (!title || !content || !validTypes.includes(feedbackType)) {
+      res.status(400).json({ error: '请填写反馈类型、标题和具体意见' }); return;
+    }
+    if (title.length > 120 || content.length > 4000) {
+      res.status(400).json({ error: '标题不超过 120 字，具体意见不超过 4000 字' }); return;
+    }
+    const list = loadFeedbacks();
+    const member = findMember(claims.sub) || loadDirectory().find((m: any) => m.id === claims.sub) || null;
+    const nowMs = Date.now();
+    const dup = list.find(f => f.userId === claims.sub && f.title === title && (nowMs - Date.parse(f.createdAt)) < 30_000);
+    if (dup) { res.status(409).json({ error: '请勿重复提交相同反馈', feedbackNo: dup.feedbackNo }); return; }
+
+    // 图片落盘（服务端校验类型/大小/魔数）
+    const attachments: string[] = [];
+    const rawImgs = Array.isArray(b.attachmentUrls) ? b.attachmentUrls.slice(0, 3) : [];
+    try {
+      for (const img of rawImgs) {
+        if (typeof img === 'string' && img.startsWith('data:')) attachments.push(saveFeedbackImage(img));
+      }
+    } catch (e: any) {
+      res.status(400).json({ error: e?.message || '图片上传失败' }); return;
+    }
+
+    const ts = new Date().toISOString();
+    const item: Feedback = {
+      id: `fb_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+      feedbackNo: makeFeedbackNo(),
+      userId: claims.sub,
+      userName: (member as any)?.name || claims.sub,
+      department: (member as any)?.department || '',
+      feedbackType,
+      title,
+      content,
+      pageUrl: typeof b.pageUrl === 'string' ? b.pageUrl.slice(0, 500) : '',
+      attachmentUrls: attachments,
+      status: 'PENDING',
+      adminRemark: '',
+      handlerId: '',
+      handlerName: '',
+      createdAt: ts,
+      updatedAt: ts,
+      processedAt: ''
+    };
+    list.unshift(item);
+    saveFeedbacks(list);
+    appendFeedbackLog({ feedbackId: item.id, operatorId: claims.sub, operatorName: item.userName,
+      operationType: 'SUBMIT', oldStatus: '', newStatus: 'PENDING', operationRemark: '' });
+    res.status(201).json({ ok: true, feedbackNo: item.feedbackNo });
+  });
+
+  // 本人提交记录（普通用户可查看自己的反馈）
+  app.get('/api/feedback/mine', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    res.json({ items: loadFeedbacks().filter(f => f.userId === claims.sub) });
+  });
+
+  // 图片读取：仅登录用户（图片可能含截图隐私）
+  app.get('/api/feedback/image/:name', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) { res.status(401).end(); return; }
+    const name = String(req.params.name || '');
+    if (!/^fb_[a-z0-9_]+\.(png|jpg|webp)$/i.test(name)) { res.status(400).end(); return; }
+    const file = path.join(UPLOAD_DIR, name);
+    if (!fs.existsSync(file)) { res.status(404).end(); return; }
+    const ext = path.extname(name).toLowerCase();
+    res.setHeader('Content-Type', ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    fs.createReadStream(file).pipe(res);
+  });
+
+  // 后台列表：仅 opsGuard 授权管理员；支持类型/状态/时间/关键词筛选 + 分页
+  app.get('/api/admin/feedback', opsGuard, (req, res) => {
+    const q = req.query;
+    let items = loadFeedbacks();
+    if (q.type) items = items.filter(f => f.feedbackType === q.type);
+    if (q.status) items = items.filter(f => f.status === q.status);
+    if (q.user) items = items.filter(f => f.userName.includes(String(q.user)) || f.userId.includes(String(q.user)));
+    if (q.keyword) items = items.filter(f => f.title.includes(String(q.keyword)) || f.feedbackNo.includes(String(q.keyword)));
+    if (q.from) items = items.filter(f => f.createdAt >= String(q.from));
+    if (q.to) items = items.filter(f => f.createdAt <= String(q.to + 'T23:59:59'));
+    items = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const page = Math.max(1, Number(q.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(q.pageSize) || 20));
+    res.json({ total: items.length, page, pageSize, items: items.slice((page - 1) * pageSize, page * pageSize), statuses: FEEDBACK_STATUSES, statusLabels: STATUS_LABELS });
+  });
+
+  // 后台详情 + 操作日志
+  app.get('/api/admin/feedback/:id', opsGuard, (req, res) => {
+    const item = loadFeedbacks().find(f => f.id === req.params.id || f.feedbackNo === req.params.id);
+    if (!item) { res.status(404).json({ error: '反馈不存在' }); return; }
+    res.json({ item, logs: loadFeedbackLogs().filter(l => l.feedbackId === item.id) });
+  });
+
+  // 后台更新状态/备注（含操作记录，不物理删除）
+  app.patch('/api/admin/feedback/:id', opsGuard, (req, res) => {
+    const list = loadFeedbacks();
+    const item = list.find(f => f.id === req.params.id || f.feedbackNo === req.params.id);
+    if (!item) { res.status(404).json({ error: '反馈不存在' }); return; }
+    const b = req.body || {};
+    const nextStatus = b.status as FeedbackStatus;
+    const remark = typeof b.remark === 'string' ? b.remark.trim().slice(0, 1000) : '';
+    if (nextStatus && !FEEDBACK_STATUSES.includes(nextStatus)) { res.status(400).json({ error: '状态不合法' }); return; }
+    if ((nextStatus === 'REJECTED' || nextStatus === 'DONE') && !remark && !item.adminRemark) {
+      res.status(400).json({ error: '「暂不采纳 / 已完成」需填写处理说明' }); return;
+    }
+    const oldStatus = item.status;
+    if (nextStatus) item.status = nextStatus;
+    if (remark) item.adminRemark = remark;
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    const adminMember = claims ? (findMember(claims.sub) || loadDirectory().find((m: any) => m.id === claims.sub)) : null;
+    item.handlerId = claims?.sub || '';
+    item.handlerName = (adminMember as any)?.name || claims?.sub || '';
+    item.updatedAt = new Date().toISOString();
+    if (nextStatus && nextStatus !== oldStatus) item.processedAt = item.updatedAt;
+    saveFeedbacks(list);
+    appendFeedbackLog({ feedbackId: item.id, operatorId: item.handlerId, operatorName: item.handlerName,
+      operationType: nextStatus && nextStatus !== oldStatus ? 'STATUS_CHANGE' : 'REMARK',
+      oldStatus, newStatus: item.status, operationRemark: remark });
+    appendAudit({ operator: item.handlerId, action: '意见反馈处理', targetId: item.feedbackNo,
+      targetLabel: `${STATUS_LABELS[oldStatus] || oldStatus} → ${STATUS_LABELS[item.status]}` });
+    res.json({ ok: true, item });
   });
 
   app.get('/api/auth/me', (req, res) => {
