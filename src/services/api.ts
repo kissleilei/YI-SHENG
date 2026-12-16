@@ -922,6 +922,7 @@ export const cultureApi = {
     tasks: Task[];
     flows: PointFlow[];
     records: GrowthRecord[];
+    award: { exp: number; points: number; capped: boolean };
   }> {
     const uid = payload.author?.id || activeUserId;
     const currentUser = await this.getUser(uid);
@@ -1013,7 +1014,7 @@ export const cultureApi = {
     setStored(userKey('growth_records', uid), records);
     schedulePointsPush();
 
-    return { post: newPost, growth, point, tasks, flows, records };
+    return { post: newPost, growth, point, tasks, flows, records, award: { exp: gainedExp, points: gainedPoints, capped: postDecision.capped } };
   },
 
   async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number; gainedPoints?: number }> {

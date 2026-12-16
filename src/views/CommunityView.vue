@@ -517,7 +517,7 @@ async function handlePublishPost() {
     const tagsArray = extractHashTags(newPostContent.value);
     const bodyContent = stripTrailingHashTags(newPostContent.value);
 
-    await feedStore.createPost({
+    const postRes = await feedStore.createPost({
       content: bodyContent,
       topic: newPostChannel.value || '综合广场',
       tags: tagsArray,
@@ -529,7 +529,12 @@ async function handlePublishPost() {
     activeHashQuery.value = null;
     feedStore.selectChannel('全部');
     feedStore.selectedTag = '';
-    message.success('动态发表成功！已获得 +30 EXP 与 +15 积分');
+    const award = postRes.award || { exp: 0, points: 0, capped: false };
+    message.success(
+      award.points > 0
+        ? `动态发表成功！已获得 +${award.exp} EXP 与 +${award.points} 积分${award.capped ? '（今日额度已用尽，本次按剩余额度发放）' : ''}`
+        : '动态发表成功！今日积分额度已用完，本条不再计分'
+    );
   } finally {
     isSubmittingPost.value = false;
   }

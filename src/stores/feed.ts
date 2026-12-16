@@ -160,7 +160,7 @@ export const useFeedStore = defineStore('feed', () => {
     growthStore.flows = res.flows;
     growthStore.growthRecords = res.records;
 
-    return res.post;
+    return res;
   }
 
   async function toggleLikePost(postId: string) {

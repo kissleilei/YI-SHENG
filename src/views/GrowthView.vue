@@ -606,7 +606,11 @@ async function handleClaim(task: Task) {
   }
   try {
     await growthStore.claimTaskReward(task.id);
-    message.success(`已领取「${task.title}」奖励：+${task.expReward} EXP · +${task.pointReward} 积分！`);
+    message.success(
+      task.type === 'DAILY'
+        ? `「${task.title}」已完成，积分已随行为自动发放`
+        : `已领取「${task.title}」奖励：+${task.expReward} EXP · +${task.pointReward} 积分！`
+    );
   } catch (err: any) {
     message.error(err.message || '领取失败');
   }
@@ -883,7 +887,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                   </span>
                 </div>
                 <div class="text-[11px] font-semibold text-amber-700 tabular-nums">
-                  {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? `${task.pointReward} 积分 / 上限 ${task.target}` : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
+                  {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? '完成即得 · 随行为自动发放' : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
                 </div>
                 <p class="text-xs text-slate-500 leading-relaxed">{{ task.description }}</p>
               </div>
