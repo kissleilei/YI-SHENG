@@ -7,7 +7,7 @@
 
 | 编号 | 级别 | 风险描述 | 整改方向 | 状态 | 验证方式 | 期限 |
 |---|---|---|---|---|---|---|
-| SEC-20261216-01 | Medium | 项目无 package-lock.json：依赖无法漏洞审计、构建不可复现 | 生成 lockfile 入库；每月 npm audit 进层2扫描 | **修复中**（npm registry 慢，生成任务运行中；完成后提交+补录 audit 结果） | lockfile 在 git + npm audit 退出码 | 2 周 |
+| SEC-20261216-01 | Medium | 项目无 package-lock.json：依赖无法漏洞审计、构建不可复现 | 生成 lockfile 入库；每月 npm audit 进层2扫描 | **修复中**（直连 npmjs 挂死"Exit handler never called"，已换 npmmirror 镜像重跑中；完成后提交+补录 audit 结果） | lockfile 在 git + npm audit 退出码 | 2 周 |
 | SEC-20261216-02 | Medium | 无安全响应头（CSP / XFO / nosniff / HSTS） | server.ts 加统一响应头中间件（CSP 按站点资源定制） | **已验证**（2026-12-16：curl 各接口均返回 6 项头） | curl -I 检查响应头 + 巡检回归 | 2 周 |
 | SEC-20261216-03 | Medium | 关键操作无审计留痕（改 IAM 授权/改密码/兑换/删除无 who/when/what 日志） | 服务端追加 append-only 审计日志 + 后台可查 | 待整改（下轮） | 人为操作后检查日志文件新增记录 | 2 周 |
 | SEC-20261216-04 | Medium | 写接口无通用限流（仅登录有失败锁定） | 按 IP 滑动窗口，写方法每分钟 40 次，超限 429 | **已验证**（2026-12-16：41 连发第 41 次得 429） | 脚本连发验证 429 + 巡检回归 | 2 周 |
