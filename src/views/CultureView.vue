@@ -22,8 +22,15 @@ import {
 ,
   CircleX,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Users,
+  Lightbulb,
+  Target,
+  Trophy,
+  Award,
+  BarChart3
 } from 'lucide-vue-next';
+import valuesBannerImg from '@/assets/images/文化价值观横幅.png';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
 import { getStored, setStored } from '@/services/api';
@@ -48,6 +55,8 @@ const STORY_STATE_KEY = 'yisheng_culture_stories_state_v1';
 // 企业文化内容：从数据层加载（后台编辑后 localStorage 覆盖默认值）
 const culture = ref(loadCultureContent());
 const valuesList = computed(() => culture.value.values);
+// 价值观卡片右上图标（对应 7 条价值观）
+const VALUE_ICONS = [TrendingUp, Users, Lightbulb, Target, Trophy, Award, BarChart3];
 const milestones = computed(() => culture.value.milestones);
 const ceoArticles = computed(() => culture.value.ceoArticles);
 const regulations = computed(() => culture.value.regulations);
@@ -318,33 +327,45 @@ function playVideo(video: any) {
       </div>
     </div>
 
-    <!-- Tab 1: 企业价值观 (卡片展示：口号 + 阐释 + 红黑线规范) -->
-    <div v-else-if="activeTab === 'values'" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-      <div
-        v-for="val in valuesList"
-        :key="val.title"
-        class="rounded-xl border p-5 shadow-xs space-y-3.5 flex flex-col justify-between"
-        :class="val.color"
-      >
-        <div class="space-y-2">
-          <h3 class="text-base font-bold text-slate-900">{{ val.title }}</h3>
-          <p class="text-xs font-semibold text-blue-700">“{{ val.tagline }}”</p>
-          <p class="text-xs text-slate-700 leading-relaxed pt-1">
-            {{ val.desc }}
-          </p>
+    <!-- Tab 1: 企业价值观（建筑横幅 + 编号卡片 + 行为指引） -->
+    <div v-else-if="activeTab === 'values'" class="space-y-5">
+      <div class="relative rounded-2xl overflow-hidden border border-blue-100 bg-gradient-to-r from-white via-blue-50/60 to-blue-100 min-h-[180px] flex items-center">
+        <img :src="resolveMedia(valuesBannerImg)" alt="办公大楼" referrerPolicy="no-referrer" class="absolute inset-0 w-full h-full object-cover object-right" />
+        <div class="absolute inset-0 bg-gradient-to-r from-white/95 via-white/75 to-transparent"></div>
+        <div class="relative px-7 py-7 max-w-lg">
+          <div class="text-[11px] font-bold tracking-[0.2em] text-blue-600 mb-2.5">HYNN CULTURE —</div>
+          <h2 class="text-3xl font-extrabold tracking-tight text-blue-700">我们的价值观</h2>
+          <p class="text-sm text-slate-600 mt-2">以价值观统一思想，以行为准则推动行动。</p>
         </div>
+      </div>
 
-        <div class="pt-3 border-t border-slate-200/60 space-y-1.5">
-          <div class="text-[11px] font-bold text-slate-800">行为指引：</div>
-          <div
-            v-for="(rule, idx) in val.rules"
-            :key="idx"
-            class="text-[11px] flex items-start gap-1.5"
-            :class="rule.startsWith('禁止') ? 'text-rose-700' : 'text-slate-600'"
-          >
-            <CircleX v-if="rule.startsWith('禁止')" class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-            <CheckCircle2 v-else class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-            <span>{{ rule }}</span>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div
+          v-for="(val, idx) in valuesList"
+          :key="val.title"
+          class="relative bg-white rounded-xl border border-slate-200/80 shadow-sm p-5 flex flex-col"
+          :class="idx === valuesList.length - 1 ? 'lg:col-span-3' : ''"
+        >
+          <component :is="VALUE_ICONS[idx % VALUE_ICONS.length]" class="absolute right-4 top-4 w-10 h-10 text-blue-400/70" aria-hidden="true" />
+          <div class="flex items-baseline gap-2 pr-12">
+            <span class="text-2xl font-extrabold text-blue-600 tabular-nums">{{ String(idx + 1).padStart(2, '0') }}</span>
+            <span class="text-slate-300">/</span>
+            <h3 class="text-sm font-bold text-slate-900">{{ val.title.replace(/^\d+\.\s*/, '') }}</h3>
+          </div>
+          <p class="text-xs font-bold text-blue-700 mt-2">「{{ val.tagline }}」</p>
+          <p class="text-[11px] text-slate-600 leading-relaxed mt-2">{{ val.desc }}</p>
+          <div class="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
+            <div class="text-[11px] font-bold text-slate-800">行为指引：</div>
+            <div
+              v-for="(rule, i) in val.rules"
+              :key="i"
+              class="text-[11px] flex items-start gap-1.5"
+              :class="rule.startsWith('禁止') ? 'text-rose-700' : 'text-slate-600'"
+            >
+              <CircleX v-if="rule.startsWith('禁止')" class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+              <CheckCircle2 v-else class="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{{ rule }}</span>
+            </div>
           </div>
         </div>
       </div>
