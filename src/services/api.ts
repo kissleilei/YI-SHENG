@@ -1764,6 +1764,18 @@ export const cultureApi = {
     return { isEnrolled: true, enrolledCount: res.activity.enrolledCount };
   },
 
+  /** 活动封面上传（管理员）：服务端校验 MIME/大小/魔数后落盘 */
+  async uploadActivityImage(dataUrl: string): Promise<string> {
+    const res = await fetch('/api/admin/activities/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify({ dataUrl })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '活动图片上传失败');
+    return data.url;
+  },
+
   async createActivity(payload: {
     title: string;
     category: Activity['category'];
@@ -1773,6 +1785,7 @@ export const cultureApi = {
     expReward: number;
     pointReward: number;
     description: string;
+    cover?: string;
   }): Promise<Activity[]> {
     const baseList = getSharedActivitiesTemplate();
     const coverByCategory =
@@ -1784,7 +1797,7 @@ export const cultureApi = {
     baseList.unshift({
       id: `act_${Date.now()}`,
       title: payload.title,
-      cover: coverByCategory,
+      cover: payload.cover || coverByCategory,
       category: payload.category,
       status: 'REGISTRATION',
       startTime: payload.startTime,

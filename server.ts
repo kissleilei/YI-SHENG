@@ -15,6 +15,7 @@ import {
   loadMall, saveMall, ensureMallSeed, loadCategories, saveCategories, deleteCategory,
   createMallItem, setMallStock, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
 } from './src/server/mallAdminCore.ts';
+import { saveActivityImage, ACTIVITY_UPLOAD_DIR } from './src/server/activityImageCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1382,6 +1383,24 @@ async function startServer() {
   // ===== 活动共享接口（2026-12-14）=====
   // 让 31 人看到同一份活动状态与报名人数：服务端权威快照 + 乐观锁。
   // 读：任何登录用户。写：任何登录用户（报名/取消），但「改活动状态」需后台权限。
+  // ===== 活动图片上传（2026-12-17）=====
+  // 复用商城图片校验（MIME/大小/魔数），存到活动专用目录；<img> 直接可读故公开
+  app.post('/api/admin/activities/image', opsGuard, (req, res) => {
+    try {
+      const url = saveActivityImage((req.body || {}).dataUrl || '');
+      res.status(201).json({ ok: true, url });
+    } catch (e: any) { res.status(400).json({ error: e?.message || '图片上传失败' }); return; }
+  });
+  app.get('/api/admin/activities/image/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!/^act_[a-z0-9_]+\.(png|jpg|webp)$/i.test(name)) { res.status(400).end(); return; }
+    const file = path.join(ACTIVITY_UPLOAD_DIR, name);
+    if (!fs.existsSync(file)) { res.status(404).end(); return; }
+    const ext = path.extname(name).toLowerCase();
+    res.setHeader('Content-Type', ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    fs.createReadStream(file).pipe(res);
+  });
+
   app.get('/api/activities', (req, res) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';

@@ -9,6 +9,8 @@ import {
   NSwitch,
   NModal,
   NEmpty,
+  NRadioGroup,
+  NRadioButton,
   useMessage
 } from 'naive-ui';
 import { useUserStore } from '@/stores/user';
@@ -291,8 +293,29 @@ const activityForm = reactive({
   maxCount: 60,
   expReward: 80,
   pointReward: 50,
-  description: ''
+  description: '',
+  cover: ''
 });
+const activityImagePreview = ref('');
+const activityImageError = ref('');
+const activityImageAspect = ref<'16:9' | '4:3'>('16:9');
+
+function onActivityImagePick(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  activityImageError.value = '';
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { activityImageError.value = '仅支持 PNG / JPG / WEBP'; return; }
+  if (file.size > 2 * 1024 * 1024) { activityImageError.value = '图片不能超过 2MB'; return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    activityImagePreview.value = String(reader.result);
+    try { activityForm.cover = await cultureApi.uploadActivityImage(activityImagePreview.value); }
+    catch (err: any) { activityImageError.value = err?.message || '上传失败'; }
+  };
+  reader.readAsDataURL(file);
+  input.value = '';
+}
 
 const activityCategoryOptions = [
   { label: '技术沙龙', value: 'TECH_TALK' },
@@ -309,13 +332,14 @@ async function handleCreateActivity() {
   }
   activities.value = await cultureApi.createActivity({
     ...activityForm,
-    title: activityForm.title.trim()
+    title: activityForm.title.trim(),
+    cover: activityForm.cover || undefined
   });
-  configStore.addAuditLog('发布新文化活动', activityForm.title.trim());
+  configStore.addAuditLog('发布新文化活动', `${activityForm.title.trim()}（名额 ${activityForm.maxCount}）`);
   isActivityModalOpen.value = false;
-  activityForm.title = '';
-  activityForm.description = '';
-  message.success('文化活动发布成功，前台活动中心已实时同步');
+  activityForm.title = ''; activityForm.description = ''; activityForm.cover = '';
+  activityImagePreview.value = '';
+  message.success(`活动已发布，名额上限 ${activityForm.maxCount}：报满后自动进候补，不再增加正式报名人数`);
 }
 
 async function handleUpdateActivityStatus(act: Activity, status: Activity['status']) {
@@ -1283,6 +1307,30 @@ function handleToggleModule(key: any, value: boolean) {
           <label class="font-semibold text-slate-700 block mb-1">活动名称 (必填)</label>
           <NInput v-model:value="activityForm.title" placeholder="如：2026 AI Engineering Day 技术开放日" />
         </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">活动封面图（PNG/JPG/WEBP，≤2MB，不传则按分类自动配图）</label>
+          <div class="flex items-start gap-3">
+            <div class="w-28 h-20 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0" :class="activityImageAspect === '16:9' ? '' : 'w-20 h-20'">
+              <img v-if="activityImagePreview" :src="activityImagePreview" alt="封面预览" class="w-full h-full object-cover" />
+              <ImagePlus v-else class="w-7 h-7 text-slate-300" />
+            </div>
+            <div class="flex-1 space-y-1.5">
+              <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" id="activity-img-input" @change="onActivityImagePick" />
+              <label for="activity-img-input" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:border-blue-500 hover:text-blue-600 cursor-pointer">
+                <ImagePlus class="w-3.5 h-3.5" />选择封面
+              </label>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] text-slate-500">展示比例：</span>
+                <NRadioGroup v-model:value="activityImageAspect" size="tiny">
+                  <NRadioButton value="16:9">16:9 横版</NRadioButton>
+                  <NRadioButton value="4:3">4:3 方版</NRadioButton>
+                </NRadioGroup>
+              </div>
+              <p class="text-[10px] text-slate-400">{{ activityForm.cover ? '✓ 已上传（前台卡片按所设比例裁切展示）' : '未选择，将使用分类默认封面' }}</p>
+            </div>
+          </div>
+          <p v-if="activityImageError" class="text-[11px] text-rose-600 mt-1">{{ activityImageError }}</p>
+        </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-semibold text-slate-700 block mb-1">活动分类</label>
@@ -1301,6 +1349,7 @@ function handleToggleModule(key: any, value: boolean) {
           <div>
             <label class="font-semibold text-slate-700 block mb-1">名额上限</label>
             <NInputNumber v-model:value="activityForm.maxCount" :min="5" :max="1000" class="w-full" />
+            <p class="text-[10px] text-slate-500 mt-1">与前台报名联动：报满自动转候补，正式人数不再增加</p>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">
