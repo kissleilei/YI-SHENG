@@ -63,7 +63,7 @@ type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'SYSTEM_ACCOUNT' | 'DE
 const demoPersonas = computed(() => iamStore.members.filter(m => m._demo));
 const activeTab = ref<TabKey>(props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'MEMBER_GRANT');
 // 2026-12-17 去重：RBAC 页只保留权限管理页签；审计快照集中在操作审计快照页
-const visibleTabs = computed(() => [
+const visibleTabs = computed<Array<{ key: TabKey; label: string; icon: any }>>(() => [
   { key: 'MEMBER_GRANT', label: '成员权限分配', icon: UserCog },
   { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
   { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
@@ -71,6 +71,8 @@ const visibleTabs = computed(() => [
   { key: 'DEMO_PERSONA', label: `演示人物 (${demoPersonas.length})`, icon: Sparkles },
   { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
 ].filter(t => props.mode === 'LOGS' ? t.key === 'AUDIT_LOGS' : t.key !== 'AUDIT_LOGS'));
+
+function switchTab(key: TabKey) { activeTab.value = key; }
 
 watch(
   () => props.mode,
@@ -799,7 +801,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
           v-for="tab in visibleTabs"
           :key="tab.key"
           type="button"
-          @click="activeTab = tab.key as TabKey"
+          @click="switchTab(tab.key)"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === tab.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'"
         >
