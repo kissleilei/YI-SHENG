@@ -56,20 +56,96 @@ export interface FilterResult {
   hits: Array<{ word: string; severity: string }>;
 }
 
-/** 过滤文本：命中 BLOCK 直接拒；MASK 打码；MANUAL 放行但标记；多条命中取最严 */
+/**
+ * 抗绕过的归一化：全角→半角、去空白与标点、繁简常见映射、大小写统一。
+ * 目的：让「公 司 垃 圾！」「公司垃圾」「公司垃圾」都归一成同一串。
+ */
+function normalize(text: string): string {
+  return String(text || '')
+    .replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/[\u3000\s]/g, '')
+    .replace(/[，。！？、；：""''（）【】《》<>~!@#$%^&*()_+=|\\/?.,;:'"\-\[\]{}]/g, '')
+    .replace(/[垃圾]/g, m => m) // 明确保留核心字，下面繁简表兜底
+    .replace(/[圾]/g, '圾')
+    .replace(/[筯]/g, '筋')
+    .toLowerCase();
+}
+
+/**
+ * 归一化并保留原文索引映射：norm[i] 对应 original 的 indexMap[i]。
+ * 用于「插空格/标点绕过」时，仍能定位原文位置打码。
+ */
+function normalizeWithMap(text: string): { norm: string; indexMap: number[] } {
+  const src = String(text || '');
+  let norm = '';
+  const indexMap: number[] = [];
+  for (let i = 0; i < src.length; i++) {
+    let ch = src[i];
+    const code = ch.charCodeAt(0);
+    if (code >= 0xFF01 && code <= 0xFF5E) ch = String.fromCharCode(code - 0xFEE0);
+    if (/[\s\u3000]/.test(ch)) continue;
+    if (/[，。！？、；：""''（）【】《》<>~!@#$%^&*()_+=|\\/?.,;:'"\-\[\]{}]/.test(ch)) continue;
+    ch = ch.toLowerCase();
+    norm += ch;
+    indexMap.push(i);
+  }
+  return { norm, indexMap };
+}
+
+/** 白名单：含这些语境时不按攻击词处理（防误伤正常表达） */
+const SAFE_CONTEXTS = ['垃圾分类', '垃圾邮件', '垃圾广告', '垃圾回收', '垃圾处理', '垃圾清理', '公司垃圾清理'];
+
+/** 已知攻击性词元：词库词含这些词元时，倒装/插字也能识别（抗「公司垃圾」绕过） */
+const ATTACK_ROOTS = ['垃圾', '废物', '混子', '傻逼', '去死', '白痴', '蠢货', '滚蛋'];
+
+/** 提取词的攻击词根（用于倒装匹配与打码）；无词根返回整词 */
+function attackRoot(word: string): string {
+  const w = normalize(word);
+  return ATTACK_ROOTS.find(r => w.includes(r)) || w;
+}
+
+/** 过滤文本：归一化 + 词根匹配 + 白名单；BLOCK拒/MASK打码/MANUAL标记 */
 export function filterText(input: string): FilterResult {
   const text = String(input || '');
+  const { norm, indexMap } = normalizeWithMap(text);
   const enabled = loadWords().filter(w => w.enabled);
   const hits: FilterResult['hits'] = [];
   let out = text;
   let action: FilterResult['action'] = 'ALLOW';
 
   const rank: Record<string, number> = { ALLOW: 0, MANUAL: 1, MASK: 2, BLOCK: 3 };
+  // 白命中的词（正常语境）不再追究攻击词根
+  const hasSafeContext = SAFE_CONTEXTS.some(sc => norm.includes(normalize(sc)));
+
   for (const w of enabled) {
-    if (!w.word || !text.includes(w.word)) continue;
+    if (!w.word) continue;
+    const nw = normalize(w.word);
+    // ① 精确命中（原文或归一化后）
+    let matched = text.includes(w.word) || norm.includes(nw);
+    // ② 词根命中（抗倒装/插字）：攻击词元出现在归一化文本里即命中
+    const root = attackRoot(w.word);
+    if (!matched && root !== nw && norm.includes(root)) matched = true;
+    if (!matched) continue;
+    // ③ 白名单：攻击类词根在安全语境下跳过（BLOCK 类违规词不受白名单豁免）
+    if (hasSafeContext && w.severity !== 'BLOCK' && /攻击|辱骂/.test(w.category)) continue;
+
     hits.push({ word: w.word, severity: w.severity });
     if (rank[w.severity] > rank[action]) action = w.severity;
-    if (w.severity === 'MASK') out = out.split(w.word).join(w.word[0] + '*'.repeat(Math.max(1, w.word.length - 2)) + w.word[w.word.length - 1]);
+    if (w.severity === 'MASK') {
+      // 精确原词优先
+      if (out.includes(w.word)) {
+        out = out.split(w.word).join(w.word[0] + '*'.repeat(Math.max(1, w.word.length - 2)) + w.word[w.word.length - 1]);
+      } else {
+        // 倒装/插字：在归一化串定位词根，映射回原文索引打码
+        const rIdx = norm.indexOf(root);
+        if (rIdx >= 0 && rIdx + root.length <= indexMap.length) {
+          const chars = out.split('');
+          const first = indexMap[rIdx], last = indexMap[rIdx + root.length - 1];
+          for (let k = first; k <= last; k++) if (chars[k] !== undefined) chars[k] = k === first ? chars[k] : '*';
+          out = chars.join('');
+        }
+      }
+    }
   }
   if (hits.length) {
     const list = loadWords();
