@@ -321,7 +321,7 @@ export interface Task {
   status: 'TODO' | 'DOING' | 'CLAIMABLE' | 'DONE';
   icon: string;
   /** 触发条件：行为发生时自动推进任务进度 */
-  trigger?: 'READ' | 'PRAISE' | 'POST' | 'ACTIVITY' | 'RECEIVE_PRAISE' | 'NONE';
+  trigger?: 'CHECKIN' | 'LIKE' | 'COMMENT' | 'POST' | 'READ' | 'PRAISE' | 'ACTIVITY' | 'RECEIVE_PRAISE' | 'NONE';
 }
 
 // 成长记录时间轴

@@ -541,7 +541,14 @@ function applyPraiseGiftRollback(card: PraiseCard, direction: 1 | -1, reason: st
 
 function getTasksFor(uid: string): Task[] {
   const seed = getSeedForUser(uid);
-  return getStored<Task[]>(userKey('tasks_v2', uid), seed.tasks);
+  const stored = getStored<Task[]>(userKey('tasks_v2', uid), seed.tasks);
+  // 2026-12-17 迁移：老用户的旧内容型任务(tsk_01/02/03)换成额度账本 4 项
+  if (Array.isArray(stored) && stored.some(t => ['tsk_01', 'tsk_02', 'tsk_03'].includes(t.id))) {
+    const migrated = seed.tasks.map(t => ({ ...t }));
+    setStored(userKey('tasks_v2', uid), migrated);
+    return migrated;
+  }
+  return stored;
 }
 
 /** 通用任务推进：行为发生时按 trigger 匹配任务并推进（不再写死任务ID）

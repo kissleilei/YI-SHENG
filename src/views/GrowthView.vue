@@ -194,21 +194,18 @@ const selectedLevelStatus = computed(() => {
 // 后台改标题/说明/EXP/积分/目标，前台实时同步；进度仍按真实额度账本填充。
 const dailyQuotaTasks = computed<Task[]>(() => {
   const c = todayQuota.value.counters || {};
-  // 行为触发 → 额度key 映射（用真实行为次数填进度）
-  const triggerQuotaKey: Record<string, string> = {
-    READ: 'POST', PRAISE: 'LIKE', POST: 'POST', ACTIVITY: 'CHECKIN'
-  };
-  // 数据源：后台模板（新用户 tasks 为空时用同一份模板兜底，保证任务中心不空白）
+  // 数据源：后台模板（新用户 tasks 为空时用同一份模板兜底）
+  // 后台改标题/积分/目标，前台实时同步；进度用该行为真实计数（一一对应，不借用手其他行为）
+  // 触发标识本身就是额度计数器的 key（CHECKIN/LIKE/COMMENT/POST）
   const source = growthStore.tasks.length ? growthStore.tasks : loadTaskTemplates();
-  // 只取后台配置的每日任务（DAILY 类型），后台改了什么这里就显示什么
   return source
     .filter(t => t.type === 'DAILY')
     .map(t => {
-      const qk = triggerQuotaKey[t.trigger || ''] || '';
-      const raw = qk ? (c[qk] || 0) : (t.progress || 0);
-      // 进度封顶到目标，避免显示「2/1」这种超过目标的值
-      const earned = Math.min(raw, t.target || 1);
-      const full = raw >= (t.target || 1);
+      const qk = t.trigger || '';
+      const raw = qk in c ? (c[qk] || 0) : (t.progress || 0);
+      const target = t.target || 1;
+      const earned = Math.min(raw, target);
+      const full = raw >= target;
       return {
         ...t,
         progress: earned,

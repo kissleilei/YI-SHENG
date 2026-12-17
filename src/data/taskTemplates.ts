@@ -17,43 +17,32 @@ const STORAGE_KEY = 'yisheng_task_templates_v2';
 
 export const DEFAULT_TASK_TEMPLATES: Task[] = [
   {
-    id: 'tsk_01',
-    title: '阅读今日企业文化早报',
-    description: '了解公司最新战略动向与各业务线价值观标杆案例',
-    type: 'DAILY',
-    expReward: 20,
-    pointReward: 10,
-    progress: 0,
-    target: 1,
-    status: 'TODO',
-    icon: 'BookOpen',
-    trigger: 'READ'
+    id: 'tsk_checkin',
+    title: '每日签到',
+    description: '每日签到一次，即可获得 10 积分',
+    type: 'DAILY', expReward: 20, pointReward: 10,
+    progress: 0, target: 1, status: 'TODO', icon: 'Sparkles', trigger: 'CHECKIN'
   },
   {
-    id: 'tsk_02',
-    title: '在夸夸墙向1位同事致谢',
-    description: '发现身边伙伴的闪光点，传递企业温度与同侪认可',
-    type: 'DAILY',
-    expReward: 50,
-    pointReward: 25,
-    progress: 0,
-    target: 1,
-    status: 'TODO',
-    icon: 'HeartHandshake',
-    trigger: 'PRAISE'
+    id: 'tsk_like',
+    title: '点赞互动',
+    description: '为同事的动态点赞，每次 2 积分，每日最多 10 分',
+    type: 'DAILY', expReward: 4, pointReward: 2,
+    progress: 0, target: 5, status: 'TODO', icon: 'HeartHandshake', trigger: 'LIKE'
   },
   {
-    id: 'tsk_03',
-    title: '在动态广场发表工作心得',
-    description: '在动态广场发表工作心得，并用 #极致创新 添加标签',
-    type: 'DAILY',
-    expReward: 30,
-    pointReward: 15,
-    progress: 0,
-    target: 1,
-    status: 'TODO',
-    icon: 'MessageSquarePlus',
-    trigger: 'POST'
+    id: 'tsk_comment',
+    title: '评论互动',
+    description: '评论同事的动态，每条 5 积分，每日最多 10 分',
+    type: 'DAILY', expReward: 10, pointReward: 5,
+    progress: 0, target: 2, status: 'TODO', icon: 'MessageSquarePlus', trigger: 'COMMENT'
+  },
+  {
+    id: 'tsk_post',
+    title: '发布动态',
+    description: '发布工作心得动态，每条 10 积分，每日最多 20 分',
+    type: 'DAILY', expReward: 20, pointReward: 10,
+    progress: 0, target: 2, status: 'TODO', icon: 'BookOpen', trigger: 'POST'
   },
   {
     id: 'tsk_04',
@@ -85,7 +74,16 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
 
 export function loadTaskTemplates(): Task[] {
   const saved = readJSON<Task[]>(STORAGE_KEY, []);
-  return Array.isArray(saved) && saved.length ? saved : DEFAULT_TASK_TEMPLATES.map(t => ({ ...t }));
+  // 2026-12-17 迁移：旧的「内容型」每日模板(tsk_01/02/03: 阅读早报/夸夸致谢/发动态)
+  // 已改为额度账本 4 项(签到/点赞/评论/发布)。检测到旧模板自动替换为新默认，
+  // 避免老员工 localStorage 里还留着会导致进度映射错误的旧任务。
+  const isOld = Array.isArray(saved) && saved.some(t => ['tsk_01', 'tsk_02', 'tsk_03'].includes(t.id));
+  if (!Array.isArray(saved) || !saved.length || isOld) {
+    const fresh = DEFAULT_TASK_TEMPLATES.map(t => ({ ...t }));
+    writeJSON(STORAGE_KEY, fresh);
+    return fresh;
+  }
+  return saved;
 }
 
 export function saveTaskTemplates(templates: Task[]): void {

@@ -21,6 +21,9 @@ const typeOptions = [
   { label: '成就任务', value: 'ACHIEVEMENT' }
 ];
 const triggerOptions = [
+  { label: '每日签到', value: 'CHECKIN' },
+  { label: '点赞互动', value: 'LIKE' },
+  { label: '评论互动', value: 'COMMENT' },
   { label: '阅读文化内容', value: 'READ' },
   { label: '发送夸夸卡致谢', value: 'PRAISE' },
   { label: '发布社区动态', value: 'POST' },
