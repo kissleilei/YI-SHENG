@@ -296,7 +296,7 @@ const topCreators = computed(() => realStats.value.topCreators.map(c => ({
               <span class="text-2xl font-bold text-slate-400 tabular-nums">—</span>
               <span class="text-[11px] font-semibold text-slate-400">平台未采集处理时长</span>
             </div>
-            <div class="text-[11px] text-slate-400">近 24h 极速响应达标率 96.8%</div>
+            <div class="text-[11px] text-slate-400">近 24h 极速响应达标率：平台未采集</div>
           </div>
           <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
             <Clock class="w-5 h-5" />

@@ -497,7 +497,7 @@ const DEFAULT_ENHANCED_AUDITS: EnhancedAuditDiff[] = [
     targetLabel: '统一组织架构与角色变更零信任保护',
     reason: '季度安全合规巡检确认高敏操作必须强 MFA',
     time: '2026-11-29 14:10:22',
-    ipAddress: '10.24.01.08',
+    ipAddress: '',
     beforeSnapshot: { enabled: true, minSecurityLevel: 'L3', requireMfa: false },
     afterSnapshot: { enabled: true, minSecurityLevel: 'L4', requireMfa: true }
   },
@@ -523,7 +523,7 @@ const DEFAULT_ENHANCED_AUDITS: EnhancedAuditDiff[] = [
     targetLabel: '全天带薪文化充电休假券 (林语澄)',
     reason: '已核对考勤日历，审批生效并下发通知',
     time: '2026-11-28 17:05:49',
-    ipAddress: '10.24.22.41',
+    ipAddress: '',
     beforeSnapshot: { status: 'PENDING_DELIVERY', hrApproved: false },
     afterSnapshot: { status: 'COMPLETED', hrApproved: true }
   }
@@ -573,18 +573,9 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     getStored<EnhancedAuditDiff[]>(OPS_STORAGE_KEYS.ENHANCED_AUDITS, DEFAULT_ENHANCED_AUDITS)
   );
 
-  // 30 天社区活跃度与内容生产双轴时序数据
-  const thirtyDaySeries = ref(
-    Array.from({ length: 30 }, (_, idx) => {
-      const dayNum = idx + 1;
-      const dateStr = dayNum <= 30 ? `11-${String(dayNum).padStart(2, '0')}` : '11-30';
-      const wave = Math.sin(idx * 0.45) * 110 + (idx % 7 === 5 || idx % 7 === 6 ? -180 : 95);
-      const dau = Math.round(980 + idx * 14 + wave);
-      const posts = Math.round(86 + idx * 1.9 + wave * 0.14);
-      const interactions = Math.round(posts * 8.4 + idx * 9);
-      return { date: dateStr, dau, posts, interactions };
-    })
-  );
+  // 30 天时序：驾驶舱已改用社区真实数据聚合（useRealDashboardStats）。
+  // 旧的 sin 波假序列已移除，平台不保留任何编造的时序数据。
+  const thirtyDaySeries = ref<Array<{ date: string; dau: number; posts: number; interactions: number }>>([]);
 
   const pendingModerationCount = computed(
     () => moderationQueue.value.filter(m => m.status === 'PENDING').length
