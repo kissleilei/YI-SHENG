@@ -1186,7 +1186,7 @@ export const cultureApi = {
     postId: string;
     content: string;
     author?: Comment['author'];
-  }): Promise<{ comment: Comment; comments: Comment[]; commentsCount: number }> {
+  }): Promise<{ comment: Comment; comments: Comment[]; commentsCount: number; gainedPoints?: number }> {
     const currentUser = await this.getUser(activeUserId);
     const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
     const existing = commentsMap[payload.postId] || (await this.getComments(payload.postId));
@@ -1228,15 +1228,16 @@ export const cultureApi = {
     const cDecision = decideAward(commenterId, 'COMMENT', {
       dedupeKey: `comment|${payload.postId}|${localDateStr()}`
     });
-    if (cDecision.granted > 0) {
-      this.grantPoints(commenterId, cDecision.granted, '评论互动');
+    const commentGained = cDecision.granted || 0;
+    if (commentGained > 0) {
+      this.grantPoints(commenterId, commentGained, '评论互动');
     }
     // 进阶：动态作者获得「被评」分（排除自评）
     if (targetPost?.author?.id && targetPost.author.id !== commenterId) {
       this.awardQualityCommentToAuthor(targetPost.author.id, payload.postId);
     }
 
-    return { comment: newComment, comments: nextList, commentsCount: nextCount };
+    return { comment: newComment, comments: nextList, commentsCount: nextCount, gainedPoints: commentGained };
   },
 
   /**

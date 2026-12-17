@@ -4,6 +4,7 @@ import { useTimeFormat } from '@/composables/useTimeFormat';
 import { NInput, NButton, NAvatar, NPopconfirm, useMessage } from 'naive-ui';
 import { Trash2 } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
+import { useGrowthStore } from '@/stores/growth';
 import { cultureApi } from '@/services/api';
 import { scheduleCommunityPush } from '@/services/communitySync';
 import type { Comment } from '@/types';
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 const message = useMessage();
 const { smartTime } = useTimeFormat();
 const userStore = useUserStore();
+const growthStore = useGrowthStore();
 
 const newComment = ref('');
 const comments = ref<Comment[]>([]);
@@ -63,7 +65,12 @@ async function handleSendComment() {
     newComment.value = '';
     // 评论在共享 COMMENTS key 里，必须推送服务端，其他人才看得到（此前遗漏）
     scheduleCommunityPush();
-    message.success('评论探讨已发布');
+    if (res.gainedPoints && res.gainedPoints > 0) {
+      message.success(`评论发布成功，+${res.gainedPoints} 积分`);
+      void growthStore.loadGrowthData();
+    } else {
+      message.success('评论探讨已发布');
+    }
     emit('added', res.commentsCount);
   } finally {
     submitting.value = false;
