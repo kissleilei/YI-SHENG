@@ -184,7 +184,7 @@ function handleReset() {
     <div class="flex flex-wrap gap-2">
       <button
         v-for="s in sections" :key="s.key" type="button" @click="selectSection(s.key)"
-        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors"
+        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
         :class="activeKey === s.key
           ? 'bg-blue-600 text-white border-blue-600'
           : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'"
@@ -197,7 +197,7 @@ function handleReset() {
         class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-bold text-slate-400">第 {{ index + 1 }} 条</span>
-          <button type="button" @click="removeItem(index)" class="text-xs text-rose-600 hover:text-rose-800">删除</button>
+          <button type="button" @click="removeItem(index)" class="text-xs text-rose-600 hover:text-rose-800 cursor-pointer">删除</button>
         </div>
 
         <!-- 通用文本字段 -->
@@ -221,9 +221,9 @@ function handleReset() {
           <label class="text-[11px] font-semibold text-slate-500">行为准则</label>
           <div v-for="(rule, ri) in item.rules" :key="ri" class="flex gap-2 items-center">
             <NInput :value="rule" size="small" @update:value="(v: string) => updateRule(index, ri, v)" />
-            <button type="button" @click="removeRule(index, ri)" class="text-xs text-rose-600">×</button>
+            <button type="button" @click="removeRule(index, ri)" class="text-xs text-rose-600 cursor-pointer">×</button>
           </div>
-          <button type="button" @click="addRule(index)" class="text-xs text-blue-600">+ 添加准则</button>
+          <button type="button" @click="addRule(index)" class="text-xs text-blue-600 cursor-pointer">+ 添加准则</button>
         </div>
 
         <!-- 图片上传（故事/视频） -->
@@ -257,7 +257,7 @@ function handleReset() {
 
       <!-- 添加按钮 -->
       <button type="button" @click="addItem"
-        class="w-full py-3 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-blue-400 hover:text-blue-600">
+        class="w-full py-3 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-blue-400 hover:text-blue-600 cursor-pointer">
         + 添加一条{{ sections.find(s => s.key === activeKey)?.label }}
       </button>
 

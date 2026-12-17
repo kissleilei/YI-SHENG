@@ -142,7 +142,7 @@ function handleReset() {
               {{ triggerOptions.find(o => o.value === task.trigger)?.label || '手动' }}
             </span>
           </div>
-          <button type="button" @click="removeTask(index)" class="text-xs text-rose-600 hover:text-rose-800">删除</button>
+          <button type="button" @click="removeTask(index)" class="text-xs text-rose-600 hover:text-rose-800 cursor-pointer">删除</button>
         </div>
 
         <!-- 卡片内容 -->
@@ -217,7 +217,7 @@ function handleReset() {
       </div>
 
       <button type="button" @click="addTask"
-        class="w-full py-4 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/30 transition-colors">
+        class="w-full py-4 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/30 transition-colors cursor-pointer">
         + 添加一条任务
       </button>
 
