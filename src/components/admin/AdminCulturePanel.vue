@@ -5,7 +5,7 @@
  * 文字存 localStorage，图片/视频 Blob 存 IndexedDB。
  */
 import { ref, computed, onMounted } from 'vue';
-import { NButton, NInput, useMessage } from 'naive-ui';
+import { NButton, NInput, NModal, useMessage } from 'naive-ui';
 import {
   loadCultureContent,
   saveCultureSection,
@@ -41,8 +41,9 @@ const content = ref<CultureContent>(loadCultureContent());
 const items = computed(() => content.value[activeKey.value] as Array<Record<string, any>>);
 const saving = ref(false);
 // 极简模式：条目默认收起，列表一眼看全；点条目才展开编辑
-const expandedIndex = ref<number | null>(null);
-function toggleExpand(i: number) { expandedIndex.value = expandedIndex.value === i ? null : i; }
+const editingIndex = ref<number | null>(null);
+const isEditModalOpen = computed({ get: () => editingIndex.value !== null, set: (v: boolean) => { if (!v) editingIndex.value = null; } });
+function openEdit(i: number) { editingIndex.value = i; }
 // 列表摘要：取标题 + 一段描述
 function itemTitle(item: Record<string, any>, i: number): string {
   return String(item.title || item.year || item.quote || `未命名第 ${i + 1} 条`);
@@ -53,7 +54,7 @@ function itemSummary(item: Record<string, any>): string {
 
 onMounted(() => { /* 媒体由 App 启动时加载，这里只用缓存 */ });
 
-function selectSection(key: CultureContentKey) { activeKey.value = key; expandedIndex.value = null; }
+function selectSection(key: CultureContentKey) { activeKey.value = key; editingIndex.value = null; }
 
 /** 新增一条（按当前类型的默认结构）*/
 function addItem() {
@@ -74,8 +75,8 @@ function removeItem(index: number) {
   if (item?.id) deleteMedia(`media:${activeKey.value}:${item.id}:cover`).catch(() => {});
   if (item?.id) deleteMedia(`media:${activeKey.value}:${item.id}:video`).catch(() => {});
   content.value[activeKey.value] = items.value.filter((_, i) => i !== index) as never;
-  if (expandedIndex.value === index) expandedIndex.value = null;
-  if (expandedIndex.value !== null && expandedIndex.value > index) expandedIndex.value -= 1;
+  if (editingIndex.value === index) editingIndex.value = null;
+  if (editingIndex.value !== null && editingIndex.value > index) editingIndex.value -= 1;
   saveCurrent();
 }
 
@@ -203,99 +204,109 @@ function handleReset() {
       >{{ s.icon }} {{ s.label }}</button>
     </div>
 
-    <!-- 条目列表：紧凑摘要一眼看全，点条展开编辑 -->
+    <!-- 条目列表：紧凑摘要一眼看全，点击弹窗编辑 -->
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div
         v-for="(item, index) in items" :key="item.id || index"
         :class="index > 0 ? 'border-t border-slate-100' : ''"
       >
-        <!-- 摘要行 -->
         <div
-          @click="toggleExpand(index)"
-          class="px-4 py-2.5 flex items-center gap-3 cursor-pointer hover:bg-slate-50/80 transition-colors"
-          :class="expandedIndex === index ? 'bg-blue-50/40' : ''"
+          @click="openEdit(index)"
+          class="px-4 py-3 flex items-center gap-3 cursor-pointer transition-colors border-l-2 border-transparent hover:bg-blue-50 hover:border-l-blue-500"
         >
-          <span class="w-6 h-6 rounded-md bg-slate-100 text-slate-500 text-[10px] font-bold grid place-items-center shrink-0">{{ index + 1 }}</span>
+          <span class="w-7 h-7 rounded-md bg-slate-800 text-white text-[11px] font-bold grid place-items-center shrink-0">{{ index + 1 }}</span>
           <div class="min-w-0 flex-1">
-            <div class="text-xs font-semibold text-slate-900 truncate">{{ itemTitle(item, index) }}</div>
-            <div v-if="itemSummary(item)" class="text-[10px] text-slate-400 truncate mt-0.5">{{ itemSummary(item) }}</div>
+            <div class="text-[13px] font-bold text-slate-900 truncate">{{ itemTitle(item, index) }}</div>
+            <div v-if="itemSummary(item)" class="text-[11px] text-slate-500 truncate mt-0.5">{{ itemSummary(item) }}</div>
           </div>
           <img v-if="'cover' in item && resolveMedia(item.cover)" :src="resolveMedia(item.cover)" alt=""
-            class="w-10 h-7 object-cover rounded border border-slate-200 shrink-0" />
-          <span v-if="Array.isArray(item.rules)" class="text-[10px] text-slate-400 shrink-0">{{ item.rules.length }} 准则</span>
-          <button type="button" @click.stop="removeItem(index)" class="text-[11px] text-slate-400 hover:text-rose-600 cursor-pointer shrink-0">删除</button>
-          <span class="text-slate-300 text-xs shrink-0">{{ expandedIndex === index ? '收起' : '编辑' }}</span>
-        </div>
-
-        <!-- 展开编辑区 -->
-        <div v-if="expandedIndex === index" class="px-4 py-4 bg-slate-50/60 border-t border-slate-100 space-y-3">
-          <!-- 通用文本字段 -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div v-for="field in ['title','tagline','author','date','readTime','year','category','updated','duration','views','quote']"
-              :key="field" v-show="field in item" class="space-y-1">
-              <label class="text-[10px] font-semibold text-slate-500">{{ label(field) }}</label>
-              <NInput :value="String(item[field] ?? '')" size="tiny"
-                @update:value="(v: string) => updateField(index, field, v)" />
-            </div>
-          </div>
-
-          <!-- 长文本字段 -->
-          <div v-for="field in ['desc','summary','content','body']" :key="field" v-show="field in item" class="space-y-1">
-            <label class="text-[10px] font-semibold text-slate-500">{{ label(field) }}</label>
-            <NInput :value="String(item[field] ?? '')" type="textarea"
-              :autosize="{ minRows: field === 'content' || field === 'body' ? 5 : 2, maxRows: 14 }" size="small"
-              @update:value="(v: string) => updateField(index, field, v)" />
-          </div>
-
-          <!-- 行为准则数组 -->
-          <div v-if="Array.isArray(item.rules)" class="space-y-1.5">
-            <label class="text-[10px] font-semibold text-slate-500">行为准则</label>
-            <div v-for="(rule, ri) in item.rules" :key="ri" class="flex gap-2 items-center">
-              <NInput :value="rule" size="small" @update:value="(v: string) => updateRule(index, ri, v)" />
-              <button type="button" @click="removeRule(index, ri)" class="text-xs text-rose-600 cursor-pointer">×</button>
-            </div>
-            <button type="button" @click="addRule(index)" class="text-[11px] text-blue-600 cursor-pointer">+ 添加准则</button>
-          </div>
-
-          <!-- 图片上传 -->
-          <div v-if="'cover' in item" class="space-y-1.5">
-            <label class="text-[10px] font-semibold text-slate-500">封面图片</label>
-            <div class="flex items-center gap-3">
-              <img v-if="resolveMedia(item.cover)" :src="resolveMedia(item.cover)" alt="封面预览"
-                class="w-20 h-14 object-cover rounded border border-slate-200" />
-              <span v-else class="w-20 h-14 rounded bg-slate-100 flex items-center justify-center text-[10px] text-slate-400">无封面</span>
-              <label class="cursor-pointer px-3 py-1.5 rounded-lg border border-slate-300 text-[11px] text-slate-700 hover:border-blue-400">
-                上传图片
-                <input type="file" accept="image/*" class="hidden" @change="uploadCover(index, $event)" />
-              </label>
-            </div>
-          </div>
-
-          <!-- 视频上传 -->
-          <div v-if="'videoUrl' in item" class="space-y-1.5">
-            <label class="text-[10px] font-semibold text-slate-500">视频文件</label>
-            <div class="flex items-center gap-3">
-              <video v-if="resolveMedia(item.videoUrl)" :src="resolveMedia(item.videoUrl)" controls
-                class="w-36 h-20 rounded border border-slate-200" />
-              <span v-else class="text-[11px] text-slate-400">未上传视频</span>
-              <label class="cursor-pointer px-3 py-1.5 rounded-lg border border-slate-300 text-[11px] text-slate-700 hover:border-blue-400">
-                上传视频
-                <input type="file" accept="video/*" class="hidden" @change="uploadVideo(index, $event)" />
-              </label>
-            </div>
-          </div>
+            class="w-12 h-9 object-cover rounded border border-slate-300 shrink-0" />
+          <span v-if="Array.isArray(item.rules)" class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">{{ item.rules.length }} 准则</span>
+          <button type="button" @click.stop="removeItem(index)" class="text-[12px] font-semibold text-rose-600 hover:text-rose-800 hover:underline cursor-pointer shrink-0 px-1">删除</button>
+          <span class="text-blue-700 text-[12px] font-bold shrink-0 inline-flex items-center gap-0.5">编辑 ›</span>
         </div>
       </div>
-      <div v-if="!items.length" class="py-10 text-center text-xs text-slate-400">该分类暂无内容，点下方添加</div>
+      <div v-if="!items.length" class="py-10 text-center text-xs text-slate-500">该分类暂无内容，点下方添加</div>
     </div>
 
     <!-- 添加 + 保存 -->
     <div class="flex items-center justify-between gap-3">
       <button type="button" @click="addItem"
-        class="px-4 py-2 rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 hover:border-blue-400 hover:text-blue-600 cursor-pointer">
+        class="px-4 py-2 rounded-lg border border-dashed border-slate-400 text-xs font-semibold text-slate-700 hover:border-blue-500 hover:text-blue-700 hover:bg-blue-50 cursor-pointer transition-colors">
         + 添加一条{{ sections.find(s => s.key === activeKey)?.label }}
       </button>
       <NButton size="small" type="primary" :loading="saving" @click="saveCurrent">保存文字修改</NButton>
     </div>
+
+    <!-- 编辑弹窗 -->
+    <NModal
+      v-model:show="isEditModalOpen"
+      preset="card"
+      :title="editingIndex !== null ? `编辑第 ${editingIndex + 1} 条 · ${itemTitle(items[editingIndex], editingIndex)}` : '编辑内容'"
+      style="width: 680px; max-width: 94vw; max-height: 88vh; overflow-y: auto;"
+    >
+      <div v-if="editingIndex !== null" class="space-y-4 text-xs">
+      <!-- 通用文本字段 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div v-for="field in ['title','tagline','author','date','readTime','year','category','updated','duration','views','quote']"
+          :key="field" v-show="field in items[editingIndex]" class="space-y-1">
+          <label class="text-[10px] font-semibold text-slate-500">{{ label(field) }}</label>
+          <NInput :value="String(items[editingIndex][field] ?? '')" size="tiny"
+            @update:value="(v: string) => updateField(editingIndex, field, v)" />
+        </div>
+      </div>
+
+      <!-- 长文本字段 -->
+      <div v-for="field in ['desc','summary','content','body']" :key="field" v-show="field in items[editingIndex]" class="space-y-1">
+        <label class="text-[10px] font-semibold text-slate-500">{{ label(field) }}</label>
+        <NInput :value="String(items[editingIndex][field] ?? '')" type="textarea"
+          :autosize="{ minRows: field === 'content' || field === 'body' ? 5 : 2, maxRows: 14 }" size="small"
+          @update:value="(v: string) => updateField(editingIndex, field, v)" />
+      </div>
+
+      <!-- 行为准则数组 -->
+      <div v-if="Array.isArray(items[editingIndex].rules)" class="space-y-1.5">
+        <label class="text-[10px] font-semibold text-slate-500">行为准则</label>
+        <div v-for="(rule, ri) in items[editingIndex].rules" :key="ri" class="flex gap-2 items-center">
+          <NInput :value="rule" size="small" @update:value="(v: string) => updateRule(editingIndex, ri, v)" />
+          <button type="button" @click="removeRule(editingIndex, ri)" class="text-xs text-rose-600 cursor-pointer">×</button>
+        </div>
+        <button type="button" @click="addRule(editingIndex)" class="text-[11px] text-blue-600 cursor-pointer">+ 添加准则</button>
+      </div>
+
+      <!-- 图片上传 -->
+      <div v-if="'cover' in items[editingIndex]" class="space-y-1.5">
+        <label class="text-[10px] font-semibold text-slate-500">封面图片</label>
+        <div class="flex items-center gap-3">
+          <img v-if="resolveMedia(items[editingIndex].cover)" :src="resolveMedia(items[editingIndex].cover)" alt="封面预览"
+            class="w-20 h-14 object-cover rounded border border-slate-200" />
+          <span v-else class="w-20 h-14 rounded bg-slate-100 flex items-center justify-center text-[10px] text-slate-400">无封面</span>
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg border border-slate-300 text-[11px] text-slate-700 hover:border-blue-400">
+            上传图片
+            <input type="file" accept="image/*" class="hidden" @change="uploadCover(editingIndex, $event)" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 视频上传 -->
+      <div v-if="'videoUrl' in items[editingIndex]" class="space-y-1.5">
+        <label class="text-[10px] font-semibold text-slate-500">视频文件</label>
+        <div class="flex items-center gap-3">
+          <video v-if="resolveMedia(items[editingIndex].videoUrl)" :src="resolveMedia(items[editingIndex].videoUrl)" controls
+            class="w-36 h-20 rounded border border-slate-200" />
+          <span v-else class="text-[11px] text-slate-400">未上传视频</span>
+          <label class="cursor-pointer px-3 py-1.5 rounded-lg border border-slate-300 text-[11px] text-slate-700 hover:border-blue-400">
+            上传视频
+            <input type="file" accept="video/*" class="hidden" @change="uploadVideo(editingIndex, $event)" />
+          </label>
+        </div>
+      </div>
+
+        <div class="pt-3 border-t border-slate-200 flex justify-end gap-2 sticky bottom-0 bg-white">
+          <NButton size="small" @click="isEditModalOpen = false">关闭</NButton>
+          <NButton size="small" type="primary" @click="saveCurrent(); isEditModalOpen = false">保存修改</NButton>
+        </div>
+      </div>
+    </NModal>
   </div>
 </template>
