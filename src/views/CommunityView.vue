@@ -31,9 +31,11 @@ import {
 Trophy,
 Star,
 ThumbsUp,
-ShieldCheck
+ShieldCheck,
+Smile
 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
+import { EMOJI_GROUPS, DEFAULT_EMOJI_GROUP } from '@/data/emojiData';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
 import { useMessageStore } from '@/stores/message';
@@ -229,6 +231,29 @@ function handleApplyHashSuggestion(tag: string) {
       const pos = replacedBefore.length;
       el.setSelectionRange(pos, pos);
     }
+  });
+}
+
+// emoji 表情面板（开源 Unicode emoji，按分组）
+const isEmojiPanelOpen = ref(false);
+const activeEmojiGroup = ref<string>(DEFAULT_EMOJI_GROUP);
+const currentEmojis = computed(() => EMOJI_GROUPS.find(g => g.key === activeEmojiGroup.value)?.emojis || []);
+
+/** 插入 emoji 到正文光标处（复用 textarea 光标定位） */
+function insertEmoji(emoji: string) {
+  const textarea = getNativeTextarea();
+  const cursor = textarea ? textarea.selectionStart : newPostContent.value.length;
+  const before = newPostContent.value.slice(0, cursor);
+  const after = newPostContent.value.slice(cursor);
+  newPostContent.value = before + emoji + after;
+  nextTick(() => {
+    const el = getNativeTextarea();
+    if (el) {
+      el.focus();
+      const pos = cursor + emoji.length;
+      el.setSelectionRange(pos, pos);
+    }
+    updateHashTriggerState();
   });
 }
 
@@ -729,6 +754,38 @@ async function handlePublishPost() {
                       <template #icon><ImageIcon class="w-3.5 h-3.5 text-slate-600" /></template>
                       添加配图{{ uploadedImages.length ? ` (${uploadedImages.length}/${MAX_IMAGES})` : '' }}
                     </NButton>
+
+                    <!-- 表情面板 -->
+                    <div class="relative">
+                      <NButton size="small" secondary @click="isEmojiPanelOpen = !isEmojiPanelOpen">
+                        <template #icon><Smile class="w-3.5 h-3.5 text-amber-500" /></template>
+                        表情
+                      </NButton>
+                      <div
+                        v-if="isEmojiPanelOpen"
+                        class="absolute bottom-full left-0 mb-2 z-20 w-72 bg-white rounded-xl border border-slate-200 shadow-lg p-2.5"
+                      >
+                        <div class="flex items-center justify-between mb-2">
+                          <div class="flex flex-wrap gap-1">
+                            <button
+                              v-for="g in EMOJI_GROUPS" :key="g.key" type="button"
+                              @click="activeEmojiGroup = g.key"
+                              class="px-2 py-0.5 rounded text-[10px] font-medium cursor-pointer transition-colors"
+                              :class="activeEmojiGroup === g.key ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-slate-100'"
+                            >{{ g.label }}</button>
+                          </div>
+                          <button type="button" @click="isEmojiPanelOpen = false" class="text-slate-400 hover:text-slate-700 cursor-pointer text-xs px-1">✕</button>
+                        </div>
+                        <div class="grid grid-cols-8 gap-0.5 max-h-40 overflow-y-auto">
+                          <button
+                            v-for="(e, i) in currentEmojis" :key="i" type="button"
+                            @click="insertEmoji(e)"
+                            class="text-lg h-8 rounded hover:bg-slate-100 cursor-pointer transition-colors"
+                            :title="e"
+                          >{{ e }}</button>
+                        </div>
+                      </div>
+                    </div>
 
                     <NButton size="small" secondary @click="handleInsertHashKey">
                       <template #icon><Hash class="w-3.5 h-3.5 text-blue-600" /></template>
