@@ -16,6 +16,7 @@ import {
 } from 'naive-ui';
 import { MessageSquare, Bookmark, Share2, ShieldAlert, Trash2, Hash } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
+import { useGrowthStore } from '@/stores/growth';
 import { useUserStore } from '@/stores/user';
 import { useConfigStore } from '@/stores/config';
 import { useIamStore } from '@/stores/iam';
@@ -32,6 +33,7 @@ const feedStore = useFeedStore();
 const userStore = useUserStore();
 const configStore = useConfigStore();
 const message = useMessage();
+const growthStore = useGrowthStore();
 const { smartTime } = useTimeFormat();
 
 const isAuthorEquipped = computed(() => {
@@ -77,7 +79,7 @@ function likeTimeKey(): string {
   const uid = userStore.user?.id || '';
   return `yisheng_like_time:${uid}:${props.post.id}`;
 }
-function handleToggleLike() {
+async function handleToggleLike() {
   const willCancel = props.post.isLiked; // 当前已赞 -> 本次是取消
   if (willCancel) {
     const likedAt = Number(localStorage.getItem(likeTimeKey()) || 0);
@@ -91,7 +93,12 @@ function handleToggleLike() {
     // 新点赞：记录时间戳
     localStorage.setItem(likeTimeKey(), String(Date.now()));
   }
-  feedStore.toggleLikePost(props.post.id);
+  const res = await feedStore.toggleLikePost(props.post.id);
+  // 2026-12-17：点赞实时反馈——拿到真实发放的积分即时提示并刷新成长数据
+  if (res.gainedPoints && res.gainedPoints > 0) {
+    message.success(`点赞成功，+${res.gainedPoints} 积分`);
+    void growthStore.loadGrowthData();
+  }
 }
 
 async function handleToggleCollect() {
