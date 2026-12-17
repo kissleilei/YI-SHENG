@@ -13,6 +13,7 @@
  */
 import { computed, type Ref } from 'vue';
 import type { Post } from '@/types';
+import { isDemoContent } from '@/data/demoContent';
 
 export interface DashboardStats {
   activeAuthors: number;      // 近30天有发帖的真实作者数（非DAU，平台无登录日志）
@@ -47,7 +48,8 @@ export function useRealDashboardStats(
   windowDays: Ref<'7D' | '30D' | 'QTD'>
 ) {
   const stats = computed<DashboardStats>(() => {
-    const all = posts.value || [];
+    // 排除平台内置演示内容（虚构人物/假互动数不进真实统计）
+    const all = (posts.value || []).filter(p => !isDemoContent(p.id));
     const now = new Date();
     const days = windowDays.value === '7D' ? 7 : windowDays.value === 'QTD' ? 90 : 30;
     const cutoff = new Date(now.getTime() - days * 86400000);
