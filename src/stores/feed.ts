@@ -152,8 +152,11 @@ export const useFeedStore = defineStore('feed', () => {
       author
     });
 
-    posts.value.unshift(res.post);
-    scheduleCommunityPush();
+    // 先审后发：待审内容不进社区列表、不推送服务端，等后台审核通过再发布
+    if (!(res as any).pendingReview) {
+      posts.value.unshift(res.post);
+      scheduleCommunityPush();
+    }
     growthStore.growth = res.growth;
     growthStore.point = res.point;
     growthStore.tasks = res.tasks;

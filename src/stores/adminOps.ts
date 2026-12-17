@@ -577,6 +577,11 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
   // 旧的 sin 波假序列已移除，平台不保留任何编造的时序数据。
   const thirtyDaySeries = ref<Array<{ date: string; dau: number; posts: number; interactions: number }>>([]);
 
+  /** 重新载入审核队列（前台先审后发新提交的任务，打开审核台时可见） */
+  function reloadModerationQueue() {
+    moderationQueue.value = getStored<ModerationTaskItem[]>(OPS_STORAGE_KEYS.MOD_QUEUE, DEFAULT_MOD_QUEUE);
+  }
+
   const pendingModerationCount = computed(
     () => moderationQueue.value.filter(m => m.status === 'PENDING').length
   );
@@ -1431,6 +1436,7 @@ function renderNoticeVars(text: string): string {
   return {
     postMetaMap,
     topics,
+    reloadModerationQueue,
     moderationQueue,
     sensitiveWords,
     antiSpam,

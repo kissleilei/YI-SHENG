@@ -913,6 +913,31 @@ export const cultureApi = {
     return posts.filter(p => p.topic === topic || p.tags.includes(topic));
   },
 
+  /** 命中敏感词的内容提交先审后发队列（不进社区、不计分） */
+  submitForReview(payload: { content: string; topic: string; images?: string[]; author?: any }, uid: string, words: string, action: string) {
+    try {
+      const KEY = 'yisheng_ops_mod_queue_v1';
+      const queue = getStored<any[]>(KEY, []);
+      const member = null;
+      queue.unshift({
+        id: `mod_review_${Date.now()}`,
+        queueType: 'PRE_REVIEW', targetType: 'POST',
+        title: payload.content.slice(0, 40) || '待审动态',
+        content: payload.content,
+        images: payload.images || [], topic: payload.topic || '综合广场',
+        authorId: uid, authorName: payload.author?.name || uid,
+        authorDept: payload.author?.department || '',
+        authorCreditScore: 100, authorViolationCount: 0,
+        matchedKeywords: words.split('、').filter(Boolean),
+        aiRiskScore: action === 'MASK' ? 65 : 50,
+        aiRiskReason: `发布时命中敏感词【${words}】，进入先审后发队列`,
+        reportCount: 0, reportReasons: [], slaRemainingMins: 60,
+        createdAt: new Date().toISOString(), status: 'PENDING'
+      });
+      setStored(KEY, queue);
+    } catch { /* 提交失败不阻断用户提示 */ }
+  },
+
   async createPost(payload: {
     content: string;
     topic: string;
@@ -927,6 +952,8 @@ export const cultureApi = {
     flows: PointFlow[];
     records: GrowthRecord[];
     award: { exp: number; points: number; capped: boolean };
+    pendingReview?: boolean;
+    reviewReason?: string;
   }> {
     const uid = payload.author?.id || activeUserId;
     const currentUser = await this.getUser(uid);
@@ -947,6 +974,16 @@ export const cultureApi = {
       if (res.ok) {
         const result = await res.json();
         if (!result.pass) throw new Error(`内容包含违禁词「${(result.hits || []).map((h: any) => h.word).join('、')}」，请修改后发布`);
+        // 先审后发：命中 MASK/MANUAL → 不直接发布，提交后台待审队列
+        if (result.action === 'MASK' || result.action === 'MANUAL') {
+          const words = (result.hits || []).map((h: any) => h.word).join('、');
+          this.submitForReview(payload, uid, words, result.action);
+          const none = { exp: 0, points: 0, capped: false };
+          return { post: null as any, growth: getGrowthFor(uid),
+            point: getPointFor(uid), tasks: getTasksFor(uid), flows: getFlowsFor(uid),
+            records: getGrowthRecordsFor(uid), award: none, pendingReview: true,
+            reviewReason: `内容触及社区规则（命中：${words}），已提交后台审核，通过后才会公开展示` };
+        }
         finalContent = result.text;
       }
     } catch (e: any) {

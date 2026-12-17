@@ -361,7 +361,10 @@ function handleKeydown(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
 });
-onMounted(() => { void adminOps.loadWordsFromServer(); });
+onMounted(() => {
+  void adminOps.loadWordsFromServer();
+  adminOps.reloadModerationQueue(); // 载入前台先审后发新提交的任务
+});
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   clearUndoTimer();

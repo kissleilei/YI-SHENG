@@ -529,12 +529,17 @@ async function handlePublishPost() {
     activeHashQuery.value = null;
     feedStore.selectChannel('全部');
     feedStore.selectedTag = '';
-    const award = postRes.award || { exp: 0, points: 0, capped: false };
-    message.success(
-      award.points > 0
-        ? `动态发表成功！已获得 +${award.exp} EXP 与 +${award.points} 积分${award.capped ? '（今日额度已用尽，本次按剩余额度发放）' : ''}`
-        : '动态发表成功！今日积分额度已用完，本条不再计分'
-    );
+    if (postRes.pendingReview) {
+      // 先审后发：内容触及规则，已提交后台，不直接展示
+      message.warning(postRes.reviewReason || '内容触及社区规则，已提交后台审核，通过后才会公开展示', { duration: 6000 });
+    } else {
+      const award = postRes.award || { exp: 0, points: 0, capped: false };
+      message.success(
+        award.points > 0
+          ? `动态发表成功！已获得 +${award.exp} EXP 与 +${award.points} 积分${award.capped ? '（今日额度已用尽，本次按剩余额度发放）' : ''}`
+          : '动态发表成功！今日积分额度已用完，本条不再计分'
+      );
+    }
   } finally {
     isSubmittingPost.value = false;
   }
