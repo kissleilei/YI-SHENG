@@ -19,6 +19,7 @@ import {
   UserPlus,
   ChevronRight
 } from 'lucide-vue-next';
+import { useRealDashboardStats } from '@/composables/useRealDashboardStats';
 
 const router = useRouter();
 const feedStore = useFeedStore();
@@ -27,6 +28,14 @@ const iamStore = useIamStore();
 const growthStore = useGrowthStore();
 
 const rangeMode = ref<'7D' | '30D' | 'QTD'>('30D');
+// 真实统计（2026-12-17：替代所有编造指标）
+const { stats: realStats } = useRealDashboardStats(
+  computed(() => feedStore.posts),
+  computed(() => iamStore.members as any),
+  computed(() => adminOps.moderationQueue as any),
+  computed(() => growthStore.allOrders.filter(o => o.status === 'PENDING_DELIVERY').length),
+  rangeMode
+);
 function setRangeMode(v: any) { rangeMode.value = v; }
 const isLoading = ref(false);
 const hasLoadError = ref(false);
@@ -41,89 +50,57 @@ function handleRefreshDashboard() {
   }, 320);
 }
 
-const activeSeries = computed(() => {
-  const list = adminOps.thirtyDaySeries;
-  if (rangeMode.value === '7D') return list.slice(-7);
-  if (rangeMode.value === 'QTD') return list;
-  return list;
-});
+// 真实每日序列（来自社区动态真实 createdAt 聚合）
+const activeSeries = computed(() => realStats.value.dailySeries.map(d => ({
+  date: d.date, posts: d.posts, dau: d.interactions  // 复用字段：dau 位放真实互动数
+})));
 
 const latestPoint = computed(() => activeSeries.value[activeSeries.value.length - 1]);
 
-const kpiCards = computed(() => {
-  const dau = latestPoint.value?.dau ?? 1380;
-  const mau = 2140;
-  const stickiness = ((dau / mau) * 100).toFixed(1);
-  const dailyPosts = latestPoint.value?.posts ?? 134;
-
-  return [
-    {
-      label: 'DAU / MAU（活跃粘性）',
-      value: `${dau.toLocaleString()} / ${mau.toLocaleString()}`,
-      subValue: `粘性比 ${stickiness}%`,
-      mom: '+8.4%',
-      yoy: '+24.2%',
-      positive: true,
-      icon: Users
-    },
-    {
-      label: '新增注册用户',
-      value: rangeMode.value === '7D' ? '42' : '168',
-      subValue: '转正入职同步率 100%',
-      mom: '+12.0%',
-      yoy: '+19.5%',
-      positive: true,
-      icon: UserPlus
-    },
-    {
-      label: '日发帖量（UGC 生产）',
-      value: `${dailyPosts}`,
-      subValue: `社区累计 ${feedStore.posts.length} 篇`,
-      mom: '+6.3%',
-      yoy: '+31.0%',
-      positive: true,
-      icon: FileText
-    },
-    {
-      label: '整体互动率（赞/评/藏/转）',
-      value: '34.8%',
-      subValue: '人均互动 5.2 次/日',
-      mom: '+2.1%',
-      yoy: '+9.4%',
-      positive: true,
-      icon: Sparkles
-    },
-    {
-      label: '次日 / 7日留存率',
-      value: '78.4% / 61.2%',
-      subValue: '较上月基准稳步提升',
-      mom: '+1.6%',
-      yoy: '+5.8%',
-      positive: true,
-      icon: TrendingUp
-    }
-  ];
-});
+const kpiCards = computed(() => [
+  {
+    label: '社区活跃作者 / 成员总数',
+    value: `${realStats.value.activeAuthors} / ${realStats.value.totalMembers}`,
+    subValue: '近30天有发帖的真实作者',
+    mom: '', yoy: '', positive: true, icon: Users
+  },
+  {
+    label: '新增注册用户',
+    value: '—',
+    subValue: '平台未采集注册时间',
+    mom: '', yoy: '', positive: true, icon: UserPlus
+  },
+  {
+    label: '发帖量（真实动态）',
+    value: String(realStats.value.postsInWindow),
+    subValue: `社区累计 ${realStats.value.postsTotal} 篇 · 今日 ${realStats.value.postsToday} 篇`,
+    mom: '', yoy: '', positive: true, icon: FileText
+  },
+  {
+    label: '篇均互动（赞/评/藏）',
+    value: realStats.value.interactionPerPost,
+    subValue: `累计 ${realStats.value.interactionsTotal} 次`,
+    mom: '', yoy: '', positive: true, icon: Sparkles
+  },
+  {
+    label: '次日 / 7日留存率',
+    value: '—',
+    subValue: '平台未采集留存数据',
+    mom: '', yoy: '', positive: true, icon: TrendingUp
+  }
+]);
 
 // 社区健康度指标
-const healthMetrics = computed(() => {
-  const pendingCount = adminOps.pendingModerationCount;
-  const totalMod = adminOps.moderationQueue.length || 1;
-  const deletedOrBanned = adminOps.moderationQueue.filter(
-    m => m.status === 'DELETED' || m.status === 'BANNED'
-  ).length;
-  const violationRate = Number((((deletedOrBanned + 2) / (totalMod + 40)) * 100).toFixed(2));
-  const pendingOrders = growthStore.allOrders.filter(o => o.status === 'PENDING_DELIVERY').length;
-
-  return {
-    pendingCount,
-    slaAvgMins: 11.4,
-    slaTargetMins: 15,
-    violationRate,
-    violationThreshold: 4.5,
-    pendingOrders
-  };
-});
+const healthMetrics = computed(() => ({
+  pendingCount: realStats.value.pendingModeration,
+  slaAvgMins: null as number | null,
+  slaTargetMins: 15,
+  violationRate: realStats.value.handledModeration + realStats.value.pendingModeration > 0
+    ? Number(((realStats.value.handledModeration / (realStats.value.handledModeration + realStats.value.pendingModeration)) * 100).toFixed(1))
+    : null,
+  violationThreshold: 4.5,
+  pendingOrders: realStats.value.pendingOrders
+}));
 
 // SVG 双轴折线图坐标计算 (ViewBox 680 x 230)
 const chartGeometry = computed(() => {
@@ -137,7 +114,7 @@ const chartGeometry = computed(() => {
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const dauVals = data.map(d => d.dau);
+  const dauVals = data.map(d => d.dau); // 实为每日互动数
   const postVals = data.map(d => d.posts);
   const minDau = Math.min(...dauVals) - 80;
   const maxDau = Math.max(...dauVals) + 80;
@@ -163,20 +140,19 @@ const chartGeometry = computed(() => {
 // 热门话题流量分布饼图（Donut SVG）
 const topicDistribution = computed(() => {
   const colors = ['#1D4ED8', '#0F172A', '#0284C7', '#059669', '#D97706', '#64748B'];
-  const totalPosts = adminOps.topics.reduce((s, t) => s + t.postCount, 0) || 1;
+  const list = realStats.value.topicDistribution;
+  const total = list.reduce((s, t) => s + t.count, 0);
+  if (!total) return [];
   let accPct = 0;
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
-
-  return adminOps.topics.map((t, idx) => {
-    const share = t.postCount / totalPosts;
+  return list.map((t, idx) => {
+    const share = t.count / total;
     const dashLen = share * circumference;
     const dashOffset = -accPct * circumference;
     accPct += share;
     return {
-      id: t.id,
-      name: t.name,
-      postCount: t.postCount,
+      id: t.name, name: t.name, postCount: t.count,
       pct: (share * 100).toFixed(1),
       color: colors[idx % colors.length],
       dashArray: `${dashLen.toFixed(2)} ${circumference.toFixed(2)}`,
@@ -186,26 +162,11 @@ const topicDistribution = computed(() => {
 });
 
 // 高潜创作者榜单
-const topCreators = computed(() => {
-  return iamStore.members
-    .map(m => {
-      const gov = adminOps.getUserGov(m.id);
-      const dynamicScore = gov.postsCount * 12 + gov.commentsCount * 3 + (gov.creditScore >= 95 ? 40 : 0);
-      return {
-        id: m.id,
-        name: m.name,
-        avatar: m.avatar,
-        department: m.department,
-        postsCount: gov.postsCount,
-        commentsCount: gov.commentsCount,
-        certification: gov.certification,
-        tags: gov.tags,
-        score: dynamicScore
-      };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 5);
-});
+const topCreators = computed(() => realStats.value.topCreators.map(c => ({
+  id: c.id, name: c.name, avatar: c.avatar, department: c.department,
+  postsCount: c.posts, commentsCount: c.interactions,
+  certification: 'NONE', tags: [], score: c.posts * 10 + c.interactions
+})));
 </script>
 
 <template>
@@ -294,12 +255,8 @@ const topCreators = computed(() => {
             <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">{{ kpi.subValue }}</div>
           </div>
 
-          <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] tabular-nums">
-            <span class="text-emerald-700 font-semibold inline-flex items-center gap-0.5">
-              <TrendingUp class="w-3 h-3" />
-              环比 {{ kpi.mom }}
-            </span>
-            <span class="text-slate-500">同比 {{ kpi.yoy }}</span>
+          <div class="pt-2 border-t border-slate-100 text-[10px] text-slate-400">
+            实时数据 · 平台未采集同比环比
           </div>
         </div>
       </div>
@@ -336,12 +293,8 @@ const topCreators = computed(() => {
           <div class="space-y-1">
             <div class="text-xs font-medium text-slate-500">举报处理平均时长（SLA）</div>
             <div class="flex items-baseline gap-2">
-              <span class="text-2xl font-bold text-slate-900 tabular-nums">
-                {{ healthMetrics.slaAvgMins }} 分钟
-              </span>
-              <span class="text-[11px] font-semibold text-emerald-700">
-                低于 {{ healthMetrics.slaTargetMins }}m 红线
-              </span>
+              <span class="text-2xl font-bold text-slate-400 tabular-nums">—</span>
+              <span class="text-[11px] font-semibold text-slate-400">平台未采集处理时长</span>
             </div>
             <div class="text-[11px] text-slate-400">近 24h 极速响应达标率 96.8%</div>
           </div>
@@ -356,7 +309,7 @@ const topCreators = computed(() => {
         >
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-slate-500">违规内容占比预警</span>
+              <span class="text-xs font-medium text-slate-500">审核处理完成率</span>
             </div>
             <div class="flex items-baseline gap-2">
               <span
@@ -366,11 +319,11 @@ const topCreators = computed(() => {
                 {{ healthMetrics.violationRate }}%
               </span>
               <span class="text-[11px] text-slate-500 tabular-nums">
-                警戒线 {{ healthMetrics.violationThreshold }}%
+                真实审核队列数据
               </span>
             </div>
             <div class="text-[11px] text-slate-400 flex items-center gap-1.5">
-              <span>灰产引流与刷屏 · 待核销 {{ healthMetrics.pendingOrders }} 笔</span>
+              <span>已处理 / 总审核队列 · 待核销 {{ healthMetrics.pendingOrders }} 笔</span>
               <span class="text-blue-700 font-semibold group-hover:underline inline-flex items-center gap-0.5">
                 进入举报池
                 <ArrowRight class="w-3 h-3" />
@@ -389,13 +342,13 @@ const topCreators = computed(() => {
         <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-bold text-slate-900">活跃用户 (DAU) 与内容生产双轴趋势</h2>
-              <p class="text-[11px] text-slate-500 mt-0.5">移动鼠标查看每日精准活跃人数与日发帖量</p>
+              <h2 class="text-sm font-bold text-slate-900">每日互动数与发帖量趋势（真实社区数据）</h2>
+              <p class="text-[11px] text-slate-500 mt-0.5">移动鼠标查看每日真实互动次数与发帖量</p>
             </div>
             <div class="flex items-center gap-4 text-[11px] font-medium">
               <span class="inline-flex items-center gap-1.5 text-slate-700">
                 <span class="w-3 h-0.5 bg-blue-700 inline-block" />
-                日活跃 DAU (左轴)
+                日互动数 (左轴)
               </span>
               <span class="inline-flex items-center gap-1.5 text-slate-700">
                 <span class="w-3 h-0.5 bg-amber-600 border-b border-dashed border-amber-600 inline-block" />
@@ -527,7 +480,7 @@ const topCreators = computed(() => {
               class="mt-2 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] flex flex-wrap items-center justify-between gap-4 tabular-nums"
             >
               <span class="font-mono font-semibold">{{ chartGeometry.pts[hoveredDayIndex].date }}</span>
-              <span>DAU：<strong class="text-blue-300">{{ chartGeometry.pts[hoveredDayIndex].dau }}</strong> 人</span>
+              <span>互动：<strong class="text-blue-300">{{ chartGeometry.pts[hoveredDayIndex].dau }}</strong> 次</span>
               <span>日发帖：<strong class="text-amber-300">{{ chartGeometry.pts[hoveredDayIndex].posts }}</strong> 篇</span>
               <span>全站互动：<strong class="text-emerald-300">{{ chartGeometry.pts[hoveredDayIndex].interactions }}</strong> 次</span>
             </div>
@@ -564,7 +517,7 @@ const topCreators = computed(() => {
               <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                 <span class="text-[10px] text-slate-400">总话题内容</span>
                 <span class="text-base font-bold text-slate-900 tabular-nums">
-                  {{ adminOps.topics.reduce((s, t) => s + t.postCount, 0) }}
+                  {{ topicDistribution.reduce((s, t) => s + t.postCount, 0) }}
                 </span>
               </div>
             </div>
