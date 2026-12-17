@@ -15,6 +15,7 @@ import {
 import { Heart, MessageSquare, Bookmark, Share2 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import type { Post } from '@/types';
+import { renderEmojiHtml } from '@/utils/emojiRender';
 
 const props = defineProps<{
   post: Post;
@@ -86,9 +87,7 @@ function submitComment() {
     </div>
 
     <!-- 动态正文 -->
-    <p class="text-xs text-slate-800 leading-relaxed whitespace-pre-line mb-3">
-      {{ post.content }}
-    </p>
+    <p class="text-xs text-slate-800 leading-relaxed mb-3" v-html="renderEmojiHtml(post.content)"></p>
 
     <!-- 图片矩阵 -->
     <div v-if="post.images && post.images.length > 0" class="mb-3">

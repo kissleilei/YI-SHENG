@@ -36,6 +36,7 @@ Smile
 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { EMOJI_GROUPS, DEFAULT_EMOJI_GROUP } from '@/data/emojiData';
+import { FLUENT_EMOJI_MAP } from '@/data/fluentEmojiMap';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
 import { useMessageStore } from '@/stores/message';
@@ -780,9 +781,9 @@ async function handlePublishPost() {
                           <button
                             v-for="(e, i) in currentEmojis" :key="i" type="button"
                             @click="insertEmoji(e)"
-                            class="text-lg h-8 rounded hover:bg-slate-100 cursor-pointer transition-colors"
+                            class="h-8 rounded hover:bg-slate-100 cursor-pointer transition-colors flex items-center justify-center"
                             :title="e"
-                          >{{ e }}</button>
+                          ><img :src="FLUENT_EMOJI_MAP[e]" :alt="e" class="w-6 h-6" /></button>
                         </div>
                       </div>
                     </div>

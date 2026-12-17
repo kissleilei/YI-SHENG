@@ -142,3 +142,12 @@ html[style*="overflow:hidden"] {
 
 /* 主操作按钮：naive-ui primary 作为唯一视觉焦点，不做多余投影 */
 .ops-panel .n-button--primary-type { box-shadow: none; }
+
+/* Fluent Emoji：正文内联表情，与文字行高对齐 */
+.inline-emoji {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  margin: 0 0.05em;
+}

@@ -22,6 +22,7 @@ import { useIamStore } from '@/stores/iam';
 import type { Post } from '@/types';
 import LikeButton from './LikeButton.vue';
 import CommentPanel from './CommentPanel.vue';
+import { renderEmojiHtml } from '@/utils/emojiRender';
 
 const props = defineProps<{
   post: Post;
@@ -215,9 +216,7 @@ function handleCommentsLoaded(realCount: number) {
     </div>
 
     <!-- 动态正文 -->
-    <p v-if="post.content" class="text-xs text-slate-800 leading-relaxed whitespace-pre-line mb-3">
-      {{ post.content }}
-    </p>
+    <p v-if="post.content" class="text-xs text-slate-800 leading-relaxed mb-3" v-html="renderEmojiHtml(post.content)"></p>
 
     <!-- 图片矩阵 (支持单图大图及多图自适应网格) -->
     <div v-if="post.images && post.images.length > 0" class="mb-3">
