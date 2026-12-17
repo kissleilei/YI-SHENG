@@ -1089,6 +1089,25 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
   }
 
   // Sensitive Words & Anti-Spam
+  // 敏感词服务端同步（2026-12-17）：本地操作后推送到服务端权威词库
+  function syncWordsToServer() {
+    void fetch('/api/admin/sensitive-words/sync', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify({ words: sensitiveWords.value })
+    }).catch(() => { /* 静态站无后端，静默降级 */ });
+  }
+  /** 从服务端加载权威词库（覆盖本地旧快照） */
+  async function loadWordsFromServer() {
+    try {
+      const res = await fetch('/api/admin/sensitive-words', { headers: { Authorization: `Bearer ${useUserStore().accessToken || ''}` } });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.words) && data.words.length) sensitiveWords.value = data.words;
+      }
+    } catch { /* 静态站降级 */ }
+  }
+
   function addSensitiveWord(word: string, category: SensitiveWordRule['category'], severity: SensitiveWordSeverity) {
     const clean = word.trim();
     if (!clean) return;
@@ -1103,6 +1122,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
       updatedAt: new Date().toISOString().slice(0, 10)
     });
     setStored(OPS_STORAGE_KEYS.SENSITIVE, sensitiveWords.value);
+    syncWordsToServer();
     recordAuditSnapshot({
       action: '新增敏感词规则',
       targetId: clean,
@@ -1133,6 +1153,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     }
     if (added > 0) {
       setStored(OPS_STORAGE_KEYS.SENSITIVE, sensitiveWords.value);
+      syncWordsToServer();
       recordAuditSnapshot({
         action: '批量导入敏感词库',
         targetId: `batch_${added}`,
@@ -1148,11 +1169,13 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     if (!target) return;
     target.enabled = !target.enabled;
     setStored(OPS_STORAGE_KEYS.SENSITIVE, sensitiveWords.value);
+    syncWordsToServer();
   }
 
   function removeSensitiveWord(id: string) {
     sensitiveWords.value = sensitiveWords.value.filter(s => s.id !== id);
     setStored(OPS_STORAGE_KEYS.SENSITIVE, sensitiveWords.value);
+    syncWordsToServer();
   }
 
   function saveAntiSpamStrategy(next: AntiSpamStrategy) {
@@ -1443,6 +1466,7 @@ function renderNoticeVars(text: string): string {
     deleteTopic,
     resolveModerationTask,
     revertModerationTask,
+    loadWordsFromServer,
     addSensitiveWord,
     bulkImportSensitiveWords,
     toggleSensitiveWord,

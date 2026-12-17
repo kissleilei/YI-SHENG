@@ -86,6 +86,8 @@ export function safeSetRaw(key: string, value: string): void {
   memoryStorageFallback.set(key, value);
 }
 
+export function activeToken(): string { return useUserStore().accessToken || ''; }
+
 export function getStored<T>(key: string, fallback: T): T {
   try {
     const raw = safeGetRaw(key);
@@ -935,6 +937,23 @@ export const cultureApi = {
     const records = getGrowthRecordsFor(uid);
     const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
 
+    // 内容安全：发布前敏感词过滤（服务端权威词库；BLOCK拒绝/MASK打码/MANUAL标记）
+    let finalContent = payload.content;
+    try {
+      const res = await fetch('/api/content/filter', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${activeToken()}` },
+        body: JSON.stringify({ text: payload.content })
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (!result.pass) throw new Error(`内容包含违禁词「${(result.hits || []).map((h: any) => h.word).join('、')}」，请修改后发布`);
+        finalContent = result.text;
+      }
+    } catch (e: any) {
+      if (e?.message?.includes('违禁词')) throw e;
+      // 网络失败不阻止发布（服务端 community 写入口还有兜底过滤）
+    }
+
     const resolvedAuthor: Post['author'] = payload.author
       ? {
           ...payload.author,
@@ -952,7 +971,7 @@ export const cultureApi = {
     const newPost: Post = {
       id: `post_${Date.now()}`,
       author: resolvedAuthor,
-      content: payload.content,
+      content: finalContent,
       images: payload.images || [],
       topic: payload.topic || '综合广场',
       tags: payload.tags,

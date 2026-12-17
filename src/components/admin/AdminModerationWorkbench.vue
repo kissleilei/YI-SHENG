@@ -356,6 +356,7 @@ function handleKeydown(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown);
 });
+onMounted(() => { void adminOps.loadWordsFromServer(); });
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   clearUndoTimer();

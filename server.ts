@@ -16,6 +16,7 @@ import {
   createMallItem, setMallStock, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
 } from './src/server/mallAdminCore.ts';
 import { saveActivityImage, ACTIVITY_UPLOAD_DIR } from './src/server/activityImageCore.ts';
+import { loadWords, saveWords, filterText, DEFAULT_WORDS } from './src/server/sensitiveFilter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1350,6 +1351,56 @@ async function startServer() {
     res.json(loadCommunityStore());
   });
 
+  // ===== 内容安全：敏感词过滤（2026-12-17）=====
+  app.post('/api/content/filter', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) { res.status(401).json({ error: '会话未认证' }); return; }
+    res.json(filterText((req.body || {}).text || ''));
+  });
+
+  app.get('/api/admin/sensitive-words', opsGuard, (_req, res) => res.json({ words: loadWords() }));
+  app.post('/api/admin/sensitive-words', opsGuard, (req, res) => {
+    const b = req.body || {};
+    const word = String(b.word || '').trim();
+    if (!word) { res.status(400).json({ error: '敏感词不能为空' }); return; }
+    const list = loadWords();
+    if (b.id) {
+      const t = list.find(w => w.id === b.id);
+      if (!t) { res.status(404).json({ error: '规则不存在' }); return; }
+      t.word = word; t.category = b.category || t.category; t.severity = b.severity || t.severity; t.enabled = b.enabled !== false;
+      t.updatedAt = new Date().toISOString().slice(0, 10);
+    } else {
+      if (list.some(w => w.word === word)) { res.status(400).json({ error: '该词已在词库中' }); return; }
+      list.unshift({ id: `sw_${Date.now()}`, word, category: b.category || '辱骂攻击', severity: b.severity || 'MASK',
+        hitCount: 0, enabled: true, updatedAt: new Date().toISOString().slice(0, 10) });
+    }
+    saveWords(list);
+    appendAudit({ operator: claimsSub(req), action: '敏感词规则变更', targetLabel: word });
+    res.json({ ok: true, words: list });
+  });
+  // 后台整库同步（adminOps store 增删后推送）
+  app.put('/api/admin/sensitive-words/sync', opsGuard, (req, res) => {
+    const words = (req.body || {}).words;
+    if (!Array.isArray(words)) { res.status(400).json({ error: '词库格式非法' }); return; }
+    const clean = words.filter((w: any) => w && typeof w.word === 'string' && w.word.trim()).map((w: any) => ({
+      id: String(w.id || `sw_${Date.now()}`), word: String(w.word).trim(),
+      category: String(w.category || '辱骂攻击'),
+      severity: ['BLOCK', 'MASK', 'MANUAL'].includes(w.severity) ? w.severity : 'MASK',
+      hitCount: Number(w.hitCount) || 0, enabled: w.enabled !== false,
+      updatedAt: String(w.updatedAt || new Date().toISOString().slice(0, 10))
+    }));
+    saveWords(clean as any);
+    res.json({ ok: true, words: clean });
+  });
+
+  app.delete('/api/admin/sensitive-words/:id', opsGuard, (req, res) => {
+    const list = loadWords().filter(w => w.id !== String(req.params.id));
+    saveWords(list);
+    appendAudit({ operator: claimsSub(req), action: '删除敏感词', targetLabel: String(req.params.id) });
+    res.json({ ok: true, words: list });
+  });
+
   app.put('/api/community/state', (req, res) => {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -1364,6 +1415,21 @@ async function startServer() {
       typeof body.comments !== 'object'
     ) {
       res.status(400).json({ error: '社区数据结构非法：需要 posts / praiseCards 数组与 comments 对象' }); return;
+    }
+    // 内容安全兜底：服务端对动态/评论做敏感词过滤（防绕过前端）
+    for (const p of (body.posts as any[]) || []) {
+      if (typeof p?.content !== 'string') continue;
+      const r = filterText(p.content);
+      if (!r.pass) { res.status(400).json({ error: `内容包含违禁词「${r.hits.map(h => h.word).join('、')}」，请修改后发布` }); return; }
+      p.content = r.text;
+    }
+    for (const list of Object.values((body.comments as Record<string, any[]>) || {})) {
+      for (const c of list || []) {
+        if (typeof c?.content !== 'string') continue;
+        const r = filterText(c.content);
+        if (!r.pass) { res.status(400).json({ error: `评论包含违禁词「${r.hits.map(h => h.word).join('、')}」，请修改后发布` }); return; }
+        c.content = r.text;
+      }
     }
     const current = loadCommunityStore();
     if (typeof body.baseVersion === 'number' && body.baseVersion !== current.version) {
