@@ -39,6 +39,7 @@ import {
 import { findTaskByTrigger } from '@/utils/taskUtils';
 import { getTodayQuota } from '@/services/activityPoints';
 import { cultureApi } from '@/services/api';
+import { loadTaskTemplates } from '@/data/taskTemplates';
 
 interface CultureBadgeItem {
   id: string;
@@ -188,33 +189,32 @@ const selectedLevelStatus = computed(() => {
   return `还需 ${Math.max(0, sel.requiredExp - (growthStore.growth?.currentExp || 0))} EXP 升级`;
 });
 
-// ===== V13 统一：任务中心的每日任务 = 额度账本（与上方额度卡同源）=====
-// 把新账本 4 项映射为 Task 形状，进度用"已得分/上限分"，避免与旧模板显示不一致
+// ===== 2026-12-17 修复：任务中心每日任务 = 后台模板驱动（真正同步）=====
+// 后台「成长任务管理」保存的模板进入 growthStore.tasks，前台这里直接读，
+// 后台改标题/说明/EXP/积分/目标，前台实时同步；进度仍按真实额度账本填充。
 const dailyQuotaTasks = computed<Task[]>(() => {
-  const iconMap: Record<string, string> = {
-    CHECKIN: 'Sparkles', LIKE: 'HeartHandshake', COMMENT: 'MessageSquarePlus', POST: 'BookOpen'
+  const c = todayQuota.value.counters || {};
+  // 行为触发 → 额度key 映射（用真实行为次数填进度）
+  const triggerQuotaKey: Record<string, string> = {
+    READ: 'POST', PRAISE: 'LIKE', POST: 'POST', ACTIVITY: 'CHECKIN'
   };
-  const descMap: Record<string, string> = {
-    CHECKIN: '每日签到一次，即可获得 10 积分',
-    LIKE: '为同事的动态点赞，每次 2 积分，每日最多 10 分',
-    COMMENT: '评论同事的动态，每条 5 积分，每日最多 10 分',
-    POST: '发布工作心得动态，每条 10 积分，每日最多 20 分'
-  };
-  return quotaItems.value.map(item => {
-    const full = item.earned >= item.cap;
-    return {
-      id: `quota_${item.key}`,
-      title: item.label,
-      description: descMap[item.key] || '',
-      type: 'DAILY' as const,
-      expReward: item.per * 2,
-      pointReward: item.per,
-      progress: item.earned,
-      target: item.cap,
-      status: (full ? 'DONE' : (item.earned > 0 ? 'DOING' : 'TODO')) as Task['status'],
-      icon: iconMap[item.key] || 'Award'
-    } as Task;
-  });
+  // 数据源：后台模板（新用户 tasks 为空时用同一份模板兜底，保证任务中心不空白）
+  const source = growthStore.tasks.length ? growthStore.tasks : loadTaskTemplates();
+  // 只取后台配置的每日任务（DAILY 类型），后台改了什么这里就显示什么
+  return source
+    .filter(t => t.type === 'DAILY')
+    .map(t => {
+      const qk = triggerQuotaKey[t.trigger || ''] || '';
+      const raw = qk ? (c[qk] || 0) : (t.progress || 0);
+      // 进度封顶到目标，避免显示「2/1」这种超过目标的值
+      const earned = Math.min(raw, t.target || 1);
+      const full = raw >= (t.target || 1);
+      return {
+        ...t,
+        progress: earned,
+        status: (full ? 'DONE' : (earned > 0 ? 'DOING' : 'TODO')) as Task['status']
+      } as Task;
+    });
 });
 
 // ===== V13 每日进阶任务（被动获得：靠内容被赞/被评，非"去完成"）=====
