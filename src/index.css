@@ -153,3 +153,9 @@ html[style*="overflow:hidden"] {
   margin: 0 1px;
   /* 撑开 text-xs 正文行高，避免大表情被行框裁切 */
 }
+
+/* 成长足迹等区块的细滚动条（滑动预览不铺开） */
+.scroll-thin::-webkit-scrollbar { width: 6px; }
+.scroll-thin::-webkit-scrollbar-track { background: transparent; }
+.scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+.scroll-thin::-webkit-scrollbar-thumb:hover { background: #94A3B8; }

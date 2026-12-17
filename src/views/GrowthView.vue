@@ -60,6 +60,11 @@ interface CultureBadgeItem {
 }
 
 const router = useRouter();
+// 2026-12-17：成长足迹滚动预览 + 成长中心内查看完整积分流水（不跳商城）
+const showAllRecords = ref(false);
+const visibleRecords = computed(() => showAllRecords.value
+  ? growthStore.growthRecords
+  : growthStore.growthRecords.slice(0, 8));
 const route = useRoute();
 const message = useMessage();
 const { smartTime } = useTimeFormat();
@@ -1110,24 +1115,26 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
         </div>
         </section>
 
-        <!-- 近期成长足迹（积分橙色 / 成就蓝紫 / 点击看明细 / 积分流水入口） -->
+        <!-- 近期成长足迹（滚动预览 / 成长中心内切换全部流水，不跳商城） -->
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
               <Clock class="w-4 h-4 text-blue-700" />
               <span>近期成长足迹</span>
             </h3>
-            <router-link to="/mall" class="text-xs text-blue-700 font-semibold hover:underline">
-              积分流水
-            </router-link>
+            <button
+              type="button"
+              @click="showAllRecords = !showAllRecords"
+              class="text-xs text-blue-700 font-semibold hover:underline cursor-pointer"
+              :title="showAllRecords ? '收起，只看近期' : '查看全部积分流水'"
+            >{{ showAllRecords ? '收起流水' : '积分流水' }}</button>
           </div>
 
-          <div class="space-y-3">
+          <div class="space-y-3 max-h-64 overflow-y-auto pr-1.5 scroll-thin">
             <div
-              v-for="rec in growthStore.growthRecords.slice(0, 6)"
+              v-for="rec in visibleRecords"
               :key="rec.id"
-              class="flex items-start justify-between gap-2 group cursor-pointer"
-              @click="router.push('/mall')"
+              class="flex items-start justify-between gap-2"
             >
               <div class="flex items-start gap-2.5 min-w-0">
                 <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="recDotColor(rec.type)"></span>
