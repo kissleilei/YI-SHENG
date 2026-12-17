@@ -47,10 +47,12 @@ const messageStore = useMessageStore();
 const activeMainTab = ref<'ITEMS' | 'ORDERS' | 'COUPONS' | 'LEDGER'>(
   route.query.tab === 'LEDGER' ? 'LEDGER' : 'ITEMS'
 ); // 个人中心积分卡片可直达账本
+function setMallMainTab(v: any) { activeMainTab.value = v; }
 const selectedCategory = ref<MallCategoryFilter>('ALL');
 const searchKeyword = ref('');
 const sortBy = ref<MallSortOption>('DEFAULT');
 const ledgerFilter = ref<'ALL' | 'EARN' | 'SPEND'>('ALL');
+function setLedgerFilter(v: any) { ledgerFilter.value = v; }
 
 // 兑换确认与成功礼遇凭证模态
 const activeItem = ref<MallItem | null>(null);
@@ -365,7 +367,7 @@ async function handleOrderVerified(targetId: string) {
           { key: 'LEDGER', label: `积分收支账本 (${growthStore.flows.length})` }
         ]"
         :key="tab.key"
-        @click="activeMainTab = tab.key as any"
+        @click="setMallMainTab(tab.key)"
         class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         :class="activeMainTab === tab.key
           ? 'bg-blue-600 text-white shadow-sm'
@@ -521,7 +523,7 @@ async function handleOrderVerified(targetId: string) {
               { key: 'SPEND', label: '兑换与赠礼支出' }
             ]"
             :key="opt.key"
-            @click="ledgerFilter = opt.key as any"
+            @click="setLedgerFilter(opt.key)"
             class="px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="ledgerFilter === opt.key ? 'bg-white text-blue-700 font-semibold' : 'text-slate-600 hover:text-slate-900'"
           >

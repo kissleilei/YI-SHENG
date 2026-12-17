@@ -134,6 +134,7 @@ async function handleSwitchAccount() {
 
 const activities = ref<Activity[]>([]);
 const orderStatusFilter = ref<'ALL' | 'PENDING_DELIVERY' | 'COMPLETED'>('ALL');
+function setOrderStatusFilter(v: any) { orderStatusFilter.value = v; }
 
 onMounted(async () => {
   await Promise.all([
@@ -951,7 +952,7 @@ function handleToggleModule(key: any, value: boolean) {
                 ]"
                 :key="tab.key"
                 type="button"
-                @click="orderStatusFilter = tab.key as any"
+                @click="setOrderStatusFilter(tab.key)"
                 class="px-3 py-1 rounded-md font-medium cursor-pointer transition-colors"
                 :class="orderStatusFilter === tab.key ? 'bg-white text-blue-700 font-semibold shadow-2xs' : 'text-slate-600'"
               >

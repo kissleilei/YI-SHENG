@@ -74,6 +74,7 @@ const messageStore = useMessageStore();
 
 const activeTaskTab = ref<'DAILY' | 'ADVANCED' | 'WEEKLY' | 'ACHIEVEMENT'>('DAILY');
 const activeBadgeFilter = ref<'ALL' | 'UNLOCKED' | 'LOCKED' | 'RARE'>('ALL');
+function setBadgeFilter(v: any) { activeBadgeFilter.value = v; }
 const selectedLevelNum = ref<number>(4);
 const isPraiseModalOpen = ref(false);
 const activeInspectBadge = ref<CultureBadgeItem | null>(null);
@@ -1169,7 +1170,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
               { key: 'RARE', label: '史诗与传说' }
             ]"
             :key="f.key"
-            @click="activeBadgeFilter = f.key as any"
+            @click="setBadgeFilter(f.key)"
             class="px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="activeBadgeFilter === f.key ? 'bg-white text-blue-700 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'"
           >

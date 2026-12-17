@@ -212,6 +212,7 @@ function handleToggleMetaFlag(
 type PraiseStatus = 'NORMAL' | 'PENDING' | 'HIDDEN' | 'DELETED';
 const praiseKeyword = ref('');
 const praiseStatusFilter = ref<'ALL' | PraiseStatus>('ALL');
+function setPraiseFilter(v: any) { praiseStatusFilter.value = v; }
 
 const praiseStatusOf = (c: { status?: string }): PraiseStatus =>
   ((c.status as PraiseStatus) || 'NORMAL');
@@ -792,7 +793,7 @@ function confirmDeleteTopic() {
               ]"
               :key="opt.key"
               type="button"
-              @click="praiseStatusFilter = opt.key as any"
+              @click="setPraiseFilter(opt.key)"
               class="px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap"
               :class="praiseStatusFilter === opt.key ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'"
             >

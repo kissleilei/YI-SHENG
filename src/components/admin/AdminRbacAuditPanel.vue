@@ -1081,7 +1081,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
                             v-for="opt in [{ key: 'INHERIT', label: '继承' }, { key: 'GRANT', label: '授予' }, { key: 'DENY', label: '禁止' }]"
                             :key="opt.key"
                             type="button"
-                            @click="setPermState(perm.code, opt.key as any)"
+                            @click="setPermState(perm.code, String(opt.key))"
                             class="px-2 py-1 rounded text-[10px] font-semibold transition-colors cursor-pointer"
                             :class="
                               permState(perm.code) === opt.key

@@ -37,7 +37,15 @@ import {
 const message = useMessage();
 const adminOps = useAdminOpsStore();
 
-const activeTab = ref<'SLOTS' | 'REACH' | 'CAMPAIGNS'>('SLOTS');
+type OpsTabKey = 'SLOTS' | 'REACH' | 'CAMPAIGNS';
+const activeTab = ref<OpsTabKey>('SLOTS');
+// 2026-12-17：模板 as any 断言导致点击赋值不稳定，改为显式类型 + 方法
+const opsTabs = computed<Array<{ key: OpsTabKey; label: string; icon: any }>>(() => [
+  { key: 'SLOTS', label: `资源位排期 (${adminOps.resourceSlots.length})`, icon: Megaphone },
+  { key: 'REACH', label: `消息触达中心 (${adminOps.reachHistory.length})`, icon: Send },
+  { key: 'CAMPAIGNS', label: `官方挑战赛 (${adminOps.campaigns.length})`, icon: Trophy }
+]);
+function switchOpsTab(key: OpsTabKey) { activeTab.value = key; }
 
 const slotTypeLabels: Record<ResourceSlotType, string> = {
   APP_SPLASH: 'App 开屏闪屏',
@@ -64,6 +72,7 @@ const gradientPresets = [
 
 // ================== Tab 1: 资源位管理 ==================
 const slotTypeFilter = ref<'ALL' | ResourceSlotType>('ALL');
+function setSlotTypeFilter(v: any) { slotTypeFilter.value = v; slotPage.value = 1; }
 const slotPage = ref(1);
 const slotPageSize = 4;
 
@@ -308,14 +317,10 @@ function exportAwardeeCsv(camp: OfficialCampaign) {
 
       <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs shrink-0">
         <button
-          v-for="tab in [
-            { key: 'SLOTS', label: `资源位排期 (${adminOps.resourceSlots.length})`, icon: Megaphone },
-            { key: 'REACH', label: `消息触达中心 (${adminOps.reachHistory.length})`, icon: Send },
-            { key: 'CAMPAIGNS', label: `官方挑战赛 (${adminOps.campaigns.length})`, icon: Trophy }
-          ]"
+          v-for="tab in opsTabs"
           :key="tab.key"
           type="button"
-          @click="activeTab = tab.key as any"
+          @click="switchOpsTab(tab.key)"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === tab.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'"
         >
@@ -340,7 +345,7 @@ function exportAwardeeCsv(camp: OfficialCampaign) {
               ]"
               :key="ft.key"
               type="button"
-              @click="slotTypeFilter = ft.key as any; slotPage = 1"
+              @click="setSlotTypeFilter(ft.key)"
               class="px-3 py-1.5 rounded-lg border font-medium transition-colors cursor-pointer"
               :class="slotTypeFilter === ft.key
                 ? 'bg-slate-900 border-slate-900 text-white'

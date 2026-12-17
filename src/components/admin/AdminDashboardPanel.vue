@@ -27,6 +27,7 @@ const iamStore = useIamStore();
 const growthStore = useGrowthStore();
 
 const rangeMode = ref<'7D' | '30D' | 'QTD'>('30D');
+function setRangeMode(v: any) { rangeMode.value = v; }
 const isLoading = ref(false);
 const hasLoadError = ref(false);
 const hoveredDayIndex = ref<number | null>(null);
@@ -228,7 +229,7 @@ const topCreators = computed(() => {
             ]"
             :key="opt.key"
             type="button"
-            @click="rangeMode = opt.key as any"
+            @click="setRangeMode(opt.key)"
             class="px-3 py-1 rounded-md font-medium transition-colors cursor-pointer whitespace-nowrap"
             :class="rangeMode === opt.key ? 'bg-white text-slate-900 font-semibold shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
           >
