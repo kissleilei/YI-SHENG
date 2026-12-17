@@ -11,6 +11,9 @@ import { loadTaskTemplates, saveTaskTemplates, resetTaskTemplates } from '@/data
 const message = useMessage();
 const tasks = ref<Task[]>(loadTaskTemplates());
 const saving = ref(false);
+// 极简模式：默认收起全部编辑，只在表格里看概要；点行才展开
+const expandedId = ref<string | null>(null);
+function toggleExpand(id: string) { expandedId.value = expandedId.value === id ? null : id; }
 
 const typeOptions = [
   { label: '每日任务', value: 'DAILY' },
@@ -59,7 +62,11 @@ function addTask() {
     status: 'TODO', icon: 'Sparkles', trigger: 'NONE'
   }];
 }
-function removeTask(index: number) { tasks.value = tasks.value.filter((_, i) => i !== index); }
+function removeTask(index: number) {
+  const id = tasks.value[index]?.id;
+  tasks.value = tasks.value.filter((_, i) => i !== index);
+  if (expandedId.value === id) expandedId.value = null;
+}
 function updateField(index: number, field: keyof Task, value: any) {
   const next = [...tasks.value];
   next[index] = { ...next[index], [field]: value };
@@ -82,148 +89,116 @@ function handleReset() {
 </script>
 
 <template>
-  <div class="space-y-5">
-    <!-- 概览统计卡 -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-      <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <div class="text-[11px] font-medium text-slate-500">任务总数</div>
-        <div class="text-2xl font-bold text-slate-900 mt-1">{{ stats.total }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">条任务配置</div>
+  <div class="space-y-4">
+    <!-- 极简头部：统计一行带过 + 操作按钮 -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-4 text-[11px] text-slate-500">
+        <span><b class="text-base text-slate-900">{{ stats.total }}</b> 条任务</span>
+        <span class="text-slate-300">|</span>
+        <span>日 <b class="text-blue-600">{{ stats.daily }}</b></span>
+        <span>周 <b class="text-violet-600">{{ stats.weekly }}</b></span>
+        <span>成就 <b class="text-amber-600">{{ stats.achievement }}</b></span>
+        <span class="text-slate-300">|</span>
+        <span>积分池 <b class="text-amber-600">{{ stats.points }}</b> · EXP 池 <b class="text-emerald-600">{{ stats.exp }}</b></span>
       </div>
-      <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <div class="text-[11px] font-medium text-slate-500">任务分类</div>
-        <div class="flex items-baseline gap-1.5 mt-1">
-          <span class="text-lg font-bold text-blue-600">{{ stats.daily }}</span>
-          <span class="text-xs text-slate-400">日</span>
-          <span class="text-lg font-bold text-violet-600">{{ stats.weekly }}</span>
-          <span class="text-xs text-slate-400">周</span>
-          <span class="text-lg font-bold text-amber-600">{{ stats.achievement }}</span>
-          <span class="text-xs text-slate-400">成就</span>
-        </div>
-      </div>
-      <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <div class="text-[11px] font-medium text-slate-500">积分奖励池</div>
-        <div class="text-2xl font-bold text-amber-600 mt-1">{{ stats.points }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">分 · 全部任务合计</div>
-      </div>
-      <div class="bg-white rounded-xl border border-slate-200 p-4">
-        <div class="text-[11px] font-medium text-slate-500">成长 EXP 池</div>
-        <div class="text-2xl font-bold text-emerald-600 mt-1">{{ stats.exp }}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">EXP · 全部任务合计</div>
+      <div class="flex items-center gap-2">
+        <NButton size="tiny" quaternary @click="handleReset">恢复默认</NButton>
+        <NButton size="tiny" type="primary" :loading="saving" @click="handleSave">保存并同步</NButton>
       </div>
     </div>
 
-    <!-- 头部说明 -->
-    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-100 p-4 flex items-start justify-between gap-4 flex-wrap">
-      <div>
-        <h2 class="text-sm font-bold text-slate-900">成长任务管理</h2>
-        <p class="text-xs text-slate-600 mt-1">
-          设置触发条件后，员工完成对应行为（如发夸夸卡、发动态）时任务会<b>自动推进</b>；修改仅更新展示内容，员工个人进度保留。
-        </p>
-      </div>
-      <NButton size="small" quaternary @click="handleReset">恢复默认</NButton>
+    <!-- 极简表格：一行一个任务，一眼看全 -->
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+          <tr>
+            <th class="px-4 py-2.5 font-semibold w-12">#</th>
+            <th class="px-4 py-2.5 font-semibold">任务</th>
+            <th class="px-4 py-2.5 font-semibold">类型</th>
+            <th class="px-4 py-2.5 font-semibold">触发条件</th>
+            <th class="px-4 py-2.5 font-semibold text-right">EXP / 积分</th>
+            <th class="px-4 py-2.5 font-semibold text-right">目标</th>
+            <th class="px-4 py-2.5 font-semibold text-right w-16">操作</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <template v-for="(task, index) in tasks" :key="task.id">
+            <tr
+              @click="toggleExpand(task.id)"
+              class="hover:bg-slate-50/80 cursor-pointer transition-colors"
+              :class="expandedId === task.id ? 'bg-blue-50/40' : ''"
+            >
+              <td class="px-4 py-2.5 font-mono text-slate-400">{{ index + 1 }}</td>
+              <td class="px-4 py-2.5">
+                <div class="font-semibold text-slate-900">{{ task.title }}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5 line-clamp-1">{{ task.description }}</div>
+              </td>
+              <td class="px-4 py-2.5">
+                <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold" :class="typeStyle[task.type]?.chip || 'bg-slate-100 text-slate-600'">
+                  {{ typeStyle[task.type]?.label || '任务' }}
+                </span>
+              </td>
+              <td class="px-4 py-2.5 text-slate-600 text-[11px]">{{ triggerOptions.find(o => o.value === task.trigger)?.label || '手动' }}</td>
+              <td class="px-4 py-2.5 text-right tabular-nums"><span class="text-emerald-700">{{ task.expReward }}</span> <span class="text-slate-300">/</span> <span class="text-amber-700">{{ task.pointReward }}</span></td>
+              <td class="px-4 py-2.5 text-right tabular-nums text-slate-600">{{ task.target }}</td>
+              <td class="px-4 py-2.5 text-right">
+                <button type="button" @click.stop="removeTask(index)" class="text-[11px] text-slate-400 hover:text-rose-600 cursor-pointer">删除</button>
+              </td>
+            </tr>
+            <!-- 展开行：只编辑这一条 -->
+            <tr v-if="expandedId === task.id" class="bg-slate-50/60">
+              <td colspan="7" class="px-4 py-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">任务标题</label>
+                    <NInput :value="task.title" size="tiny" @update:value="(v: string) => updateField(index, 'title', v)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">任务说明</label>
+                    <NInput :value="task.description" size="tiny" @update:value="(v: string) => updateField(index, 'description', v)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">类型 / 图标</label>
+                    <div class="flex gap-1.5">
+                      <NSelect :to="false" :value="task.type" :options="typeOptions" size="tiny" class="flex-1" @update:value="(v: any) => updateField(index, 'type', v)" />
+                      <NSelect :to="false" :value="task.icon" :options="iconOptions" size="tiny" class="flex-1" @update:value="(v: string) => updateField(index, 'icon', v)" />
+                    </div>
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">触发条件</label>
+                    <NSelect :to="false" :value="task.trigger || 'NONE'" :options="triggerOptions" size="tiny" @update:value="(v: any) => updateField(index, 'trigger', v)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">EXP 奖励</label>
+                    <NInputNumber :value="task.expReward" :min="0" size="tiny" class="w-full" @update:value="(v: number | null) => updateField(index, 'expReward', v ?? 0)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">积分奖励</label>
+                    <NInputNumber :value="task.pointReward" :min="0" size="tiny" class="w-full" @update:value="(v: number | null) => updateField(index, 'pointReward', v ?? 0)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">当前进度</label>
+                    <NInputNumber :value="task.progress" :min="0" size="tiny" class="w-full" @update:value="(v: number | null) => updateField(index, 'progress', v ?? 0)" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] text-slate-500 block mb-1">目标次数</label>
+                    <NInputNumber :value="task.target" :min="1" size="tiny" class="w-full" @update:value="(v: number | null) => updateField(index, 'target', v ?? 1)" />
+                  </div>
+                </div>
+                <div class="mt-2 text-[10px] text-amber-700">💡 触发条件决定任务何时自动完成；选「不自动触发」则只能手动推进进度。</div>
+              </td>
+            </tr>
+          </template>
+          <tr v-if="!tasks.length">
+            <td colspan="7" class="px-4 py-10 text-center text-xs text-slate-400">暂无任务，点下方添加</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
-    <!-- 任务卡片列表 -->
-    <div class="space-y-4">
-      <div v-for="(task, index) in tasks" :key="task.id"
-        class="bg-white rounded-xl border border-slate-200 shadow-xs"
-        :class="typeStyle[task.type]?.bar || 'border-l-4 border-l-slate-300'">
-        <!-- 卡片头 -->
-        <div class="px-4 py-3 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
-              :class="typeStyle[task.type]?.chip || 'bg-slate-100 text-slate-600'">
-              {{ typeStyle[task.type]?.label || '任务' }} {{ index + 1 }}
-            </span>
-            <span class="text-[10px] text-slate-400 font-mono">{{ task.id }}</span>
-            <span class="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-              <span class="w-1.5 h-1.5 rounded-full" :class="typeStyle[task.type]?.dot || 'bg-slate-400'" />
-              {{ triggerOptions.find(o => o.value === task.trigger)?.label || '手动' }}
-            </span>
-          </div>
-          <button type="button" @click="removeTask(index)" class="text-xs text-rose-600 hover:text-rose-800 cursor-pointer">删除</button>
-        </div>
-
-        <!-- 卡片内容 -->
-        <div class="p-4 space-y-4">
-          <!-- 基本信息 -->
-          <div class="space-y-3">
-            <div class="text-[10px] font-bold text-slate-400 tracking-wider">基本信息</div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">任务标题</label>
-                <NInput :value="task.title" size="small" @update:value="(v: string) => updateField(index, 'title', v)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">任务说明</label>
-                <NInput :value="task.description" size="small" @update:value="(v: string) => updateField(index, 'description', v)" />
-              </div>
-            </div>
-          </div>
-
-          <!-- 奖励与进度 -->
-          <div class="space-y-3 pt-3 border-t border-slate-100">
-            <div class="text-[10px] font-bold text-slate-400 tracking-wider">奖励与进度</div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">EXP 奖励</label>
-                <NInputNumber :value="task.expReward" :min="0" size="small" class="w-full"
-                  @update:value="(v: number | null) => updateField(index, 'expReward', v ?? 0)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">积分奖励</label>
-                <NInputNumber :value="task.pointReward" :min="0" size="small" class="w-full"
-                  @update:value="(v: number | null) => updateField(index, 'pointReward', v ?? 0)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">当前进度</label>
-                <NInputNumber :value="task.progress" :min="0" size="small" class="w-full"
-                  @update:value="(v: number | null) => updateField(index, 'progress', v ?? 0)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">目标次数</label>
-                <NInputNumber :value="task.target" :min="1" size="small" class="w-full"
-                  @update:value="(v: number | null) => updateField(index, 'target', v ?? 1)" />
-              </div>
-            </div>
-          </div>
-
-          <!-- 触发与外观 -->
-          <div class="space-y-3 pt-3 border-t border-slate-100">
-            <div class="text-[10px] font-bold text-slate-400 tracking-wider">触发与外观</div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">触发条件（自动完成）</label>
-                <NSelect :to="false" :value="task.trigger || 'NONE'" :options="triggerOptions" size="small"
-                  @update:value="(v: any) => updateField(index, 'trigger', v)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">任务类型</label>
-                <NSelect :to="false" :value="task.type" :options="typeOptions" size="small"
-                  @update:value="(v: any) => updateField(index, 'type', v)" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-500">图标</label>
-                <NSelect :to="false" :value="task.icon" :options="iconOptions" size="small"
-                  @update:value="(v: string) => updateField(index, 'icon', v)" />
-              </div>
-            </div>
-            <div class="rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-[11px] text-amber-800">
-              💡 触发条件决定任务何时自动完成。选「不自动触发」则只能手动推进进度。
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <button type="button" @click="addTask"
-        class="w-full py-4 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/30 transition-colors cursor-pointer">
-        + 添加一条任务
-      </button>
-
-      <div class="flex justify-end">
-        <NButton type="primary" :loading="saving" @click="handleSave" class="shadow-lg">保存并同步前台</NButton>
-      </div>
-    </div>
+    <button type="button" @click="addTask"
+      class="w-full py-2.5 rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 hover:border-blue-400 hover:text-blue-600 cursor-pointer">
+      + 添加任务
+    </button>
   </div>
 </template>
