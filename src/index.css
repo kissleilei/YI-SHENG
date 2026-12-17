@@ -146,8 +146,10 @@ html[style*="overflow:hidden"] {
 /* Fluent Emoji：正文内联表情，与文字行高对齐 */
 .inline-emoji {
   display: inline-block;
-  width: 1.15em;
-  height: 1.15em;
-  vertical-align: -0.2em;
-  margin: 0 0.05em;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  vertical-align: -5px;
+  margin: 0 1px;
+  /* 撑开 text-xs 正文行高，避免大表情被行框裁切 */
 }
