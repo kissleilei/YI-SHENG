@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, NModal, NEmpty, useMessage } from 'naive-ui';
 import { useIamStore } from '@/stores/iam';
+import { useFeedStore } from '@/stores/feed';
+import { cultureApi } from '@/services/api';
+import { useRealUserStats } from '@/composables/useRealUserStats';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import type { OrgMember } from '@/types';
 import type { CertificationType, PenaltyRecord } from '@/types/adminOps';
@@ -22,6 +25,26 @@ const route = useRoute();
 const message = useMessage();
 const iamStore = useIamStore();
 const adminOps = useAdminOpsStore();
+const feedStore = useFeedStore();
+
+// ===== 真实社区统计（2026-12-17：不再用 adminOps 里编造的假数字）=====
+const realPosts = computed(() => feedStore.posts as any[]);
+const realComments = ref<Record<string, any[]>>({});
+const loadRealStats = async () => {
+  try {
+    if (!feedStore.posts.length) await feedStore.loadPosts('全部');
+    const map: Record<string, any[]> = {};
+    for (const p of feedStore.posts) {
+      const cs = await cultureApi.getComments(p.id);
+      if (cs?.length) map[p.id] = cs;
+    }
+    realComments.value = map;
+  } catch { /* 加载失败保持空，不编造 */ }
+};
+void loadRealStats();
+const { getStats: getRealStats } = useRealUserStats(realPosts, realComments);
+// 未采集哨兵显示「—」
+const dash = (v: number) => v < 0 ? '—' : String(v);
 
 const activeTab = ref<'USERS' | 'APPEALS' | 'EXP_RULES'>('USERS');
 const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '');
@@ -286,7 +309,7 @@ function certLabel(cert: CertificationType) {
                           : '已封号'
                     }}
                   </div>
-                  <div class="text-[11px] text-slate-500">信用分 {{ adminOps.getUserGov(m.id).creditScore }} / 100</div>
+                  <div class="text-[11px] text-slate-500">信用分 {{ dash(adminOps.getUserGov(m.id).creditScore) }}<template v-if="adminOps.getUserGov(m.id).creditScore >= 0"> / 100</template><span v-else class="text-slate-400">（平台未采集）</span></div>
                 </td>
 
                 <td class="px-5 py-3 space-y-1">
@@ -299,17 +322,20 @@ function certLabel(cert: CertificationType) {
                 </td>
 
                 <td class="px-5 py-3 font-mono text-[11px] space-y-0.5 tabular-nums">
-                  <div class="text-slate-700">{{ adminOps.getUserGov(m.id).deviceFingerprint }}</div>
-                  <div :class="adminOps.getUserGov(m.id).riskScore >= 40 ? 'text-rose-600 font-semibold' : 'text-slate-400'">
-                    IP {{ adminOps.getUserGov(m.id).lastLoginIp }} · 风险 {{ adminOps.getUserGov(m.id).riskScore }}
+                  <div class="text-slate-400">{{ adminOps.getUserGov(m.id).deviceFingerprint || '未采集' }}</div>
+                  <div class="text-slate-400" :class="adminOps.getUserGov(m.id).riskScore >= 40 ? 'text-rose-600 font-semibold' : ''">
+                    <template v-if="adminOps.getUserGov(m.id).lastLoginIp || adminOps.getUserGov(m.id).riskScore >= 0">
+                      IP {{ adminOps.getUserGov(m.id).lastLoginIp || '—' }} · 风险 {{ adminOps.getUserGov(m.id).riskScore >= 0 ? adminOps.getUserGov(m.id).riskScore : '—' }}
+                    </template>
+                    <template v-else>IP / 风险：未采集</template>
                   </div>
                 </td>
 
                 <td class="px-5 py-3 text-right tabular-nums text-slate-700">
-                  {{ adminOps.getUserGov(m.id).postsCount }} /
-                  {{ adminOps.getUserGov(m.id).commentsCount }} /
-                  <span :class="adminOps.getUserGov(m.id).reportsReceived > 0 ? 'text-rose-600 font-bold' : ''">
-                    {{ adminOps.getUserGov(m.id).reportsReceived }}
+                  {{ getRealStats(m.id).posts }} /
+                  {{ getRealStats(m.id).comments }} /
+                  <span class="text-slate-400" title="平台未采集举报数据">
+                    —
                   </span>
                 </td>
 
@@ -462,8 +488,9 @@ function certLabel(cert: CertificationType) {
           <div class="text-right tabular-nums">
             <div class="text-[11px] text-slate-400">社区信用分</div>
             <div class="text-2xl font-bold text-amber-300">
-              {{ adminOps.getUserGov(activeProfileMember.id).creditScore }}
+              {{ dash(adminOps.getUserGov(activeProfileMember.id).creditScore) }}
             </div>
+            <div v-if="adminOps.getUserGov(activeProfileMember.id).creditScore < 0" class="text-[10px] text-slate-400">平台未采集</div>
           </div>
         </div>
 
@@ -473,15 +500,16 @@ function certLabel(cert: CertificationType) {
               <Fingerprint class="w-4 h-4 text-blue-700" />
               设备与 IP 风控指纹
             </div>
-            <div class="font-mono text-[11px] text-slate-700">
-              指纹：{{ adminOps.getUserGov(activeProfileMember.id).deviceFingerprint }}
+            <div class="font-mono text-[11px] text-slate-500">
+              指纹：{{ adminOps.getUserGov(activeProfileMember.id).deviceFingerprint || '未采集' }}
             </div>
-            <div class="font-mono text-[11px] text-slate-700">
-              最近 IP：{{ adminOps.getUserGov(activeProfileMember.id).lastLoginIp }}
+            <div class="font-mono text-[11px] text-slate-500">
+              最近 IP：{{ adminOps.getUserGov(activeProfileMember.id).lastLoginIp || '未采集' }}
             </div>
-            <div class="text-[11px] text-slate-500">
-              历史设备：{{ adminOps.getUserGov(activeProfileMember.id).recentDevices.join(' / ') }}
+            <div class="text-[11px] text-slate-400">
+              历史设备：{{ adminOps.getUserGov(activeProfileMember.id).recentDevices.length ? adminOps.getUserGov(activeProfileMember.id).recentDevices.join(' / ') : '未采集' }}
             </div>
+            <div class="text-[10px] text-amber-700 bg-amber-50 rounded px-2 py-1">平台未接入设备指纹 / IP / 风控采集，以上数据仅在管理员手动录入后显示</div>
           </div>
 
           <div class="p-3.5 rounded-xl border border-slate-200 space-y-1.5">
@@ -490,7 +518,7 @@ function certLabel(cert: CertificationType) {
               社区轨迹与分层标签
             </div>
             <div class="text-slate-700 tabular-nums">
-              发帖 {{ adminOps.getUserGov(activeProfileMember.id).postsCount }} · 评论 {{ adminOps.getUserGov(activeProfileMember.id).commentsCount }} · 被举报 {{ adminOps.getUserGov(activeProfileMember.id).reportsReceived }} 次
+              发帖 {{ getRealStats(activeProfileMember.id).posts }} · 评论 {{ getRealStats(activeProfileMember.id).comments }} · 被举报 —（未采集）
             </div>
             <div class="text-blue-700 font-semibold">
               {{ certLabel(adminOps.getUserGov(activeProfileMember.id).certification) }}

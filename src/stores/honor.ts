@@ -8,7 +8,7 @@ import type { Honor } from '@/types';
 import { INITIAL_HONORS } from '@/mock/data';
 import { getStored, setStored } from '@/services/api';
 
-const HONORS_KEY = 'yisheng_honors_v1';
+const HONORS_KEY = 'yisheng_honors_v2';
 
 export const useHonorStore = defineStore('honor', () => {
   const honors = ref<Honor[]>(getStored<Honor[]>(HONORS_KEY, INITIAL_HONORS));

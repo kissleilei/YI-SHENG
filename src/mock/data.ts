@@ -738,56 +738,7 @@ export const INITIAL_COUPONS: Coupon[] = [
 ];
 
 // 荣誉榜样与名人堂
-export const INITIAL_HONORS: Honor[] = [
-  {
-    id: 'hnr_01',
-    title: '2025 年度风云人物',
-    recipientName: '林语澄',
-    recipientAvatar: PERSON_AVATARS.linYucheng,
-    recipientDept: '平台研发中心 · 架构部',
-    year: '2025',
-    category: 'ANNUAL_STAR',
-    reason: '主导分布式核心系统重构，以极致创新与技术担当，支撑业务实现 10x 跃迁，树立全员技术标杆。',
-    certificateNo: 'YS-HONOR-2025-001',
-    isHallOfFame: true
-  },
-  {
-    id: 'hnr_02',
-    title: '年度极客创新先锋',
-    recipientName: '陈峻峰',
-    recipientAvatar: PERSON_AVATARS.chenJunfeng,
-    recipientDept: '基础架构部',
-    year: '2025',
-    category: 'TECH_PIONEER',
-    reason: '自研高性能网关组件，抗住了多次超级流量高峰，零故障交付，践行卓越工程文化。',
-    certificateNo: 'YS-HONOR-2025-014',
-    isHallOfFame: true
-  },
-  {
-    id: 'hnr_03',
-    title: '文化传播卓越使者',
-    recipientName: '苏曼宁',
-    recipientAvatar: PERSON_AVATARS.suManning,
-    recipientDept: '人力资源与文化部',
-    year: '2025',
-    category: 'CULTURE_AMBASSADOR',
-    reason: '创办茶水间读书漂流角与同侪认可行动，推动组织温情与学习氛围持续升温。',
-    certificateNo: 'YS-HONOR-2025-028',
-    isHallOfFame: false
-  },
-  {
-    id: 'hnr_04',
-    title: '十周年功勋奉献大奖 (名人堂传奇)',
-    recipientName: '王守模',
-    recipientAvatar: PERSON_AVATARS.wangShoumo,
-    recipientDept: '公司管理层',
-    year: '2024',
-    category: 'HALL_OF_FAME',
-    reason: '从车库初创到全球独角兽，十年如一日践行“用科技传递组织温度”，奠定企业精神底色。',
-    certificateNo: 'YS-HOF-LEGEND-001',
-    isHallOfFame: true
-  }
-];
+export const INITIAL_HONORS: Honor[] = [];
 
 // 消息中心通知
 export const INITIAL_NOTICES: NoticeMessage[] = [

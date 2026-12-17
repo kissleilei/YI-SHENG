@@ -40,7 +40,7 @@ const OPS_STORAGE_KEYS = {
   MOD_QUEUE: 'yisheng_ops_mod_queue_v1',
   SENSITIVE: 'yisheng_ops_sensitive_v1',
   ANTI_SPAM: 'yisheng_ops_antispam_v1',
-  USER_GOV: 'yisheng_ops_user_gov_v1',
+  USER_GOV: 'yisheng_ops_user_gov_v2',
   APPEALS: 'yisheng_ops_appeals_v1',
   EXP_RULES: 'yisheng_ops_exp_rules_v1',
   SLOTS: 'yisheng_ops_slots_v1',
@@ -83,8 +83,8 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['工程提效', '架构演进', 'TechTalk', '性能优化'],
     weight: 98,
     status: 'ACTIVE',
-    postCount: 142,
-    followersCount: 684,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-28'
   },
   {
@@ -95,8 +95,8 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['随手拍', '日常茶水间', '自由广场'],
     weight: 92,
     status: 'ACTIVE',
-    postCount: 218,
-    followersCount: 912,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-29'
   },
   {
@@ -107,8 +107,8 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['VOC', '交付复盘', '服务之星'],
     weight: 90,
     status: 'ACTIVE',
-    postCount: 89,
-    followersCount: 510,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-27'
   },
   {
@@ -119,8 +119,8 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['互助瞬间', '生活碎片', '能量站'],
     weight: 84,
     status: 'ACTIVE',
-    postCount: 175,
-    followersCount: 745,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-26'
   },
   {
@@ -131,8 +131,8 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['悦读会', '书单推荐', '认知升级'],
     weight: 78,
     status: 'ACTIVE',
-    postCount: 64,
-    followersCount: 418,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-25'
   },
   {
@@ -143,20 +143,20 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     synonyms: ['效率工具', '园区指南', '健康生活'],
     weight: 72,
     status: 'ACTIVE',
-    postCount: 113,
-    followersCount: 590,
+    postCount: 0,
+    followersCount: 0,
     updatedAt: '2026-11-24'
   }
 ];
 
 const DEFAULT_SENSITIVE_WORDS: SensitiveWordRule[] = [
-  { id: 'sw_01', word: '代开发票', category: '广告引流', severity: 'BLOCK', hitCount: 38, enabled: true, updatedAt: '2026-11-28' },
-  { id: 'sw_02', word: '加微私聊转账', category: '广告引流', severity: 'BLOCK', hitCount: 27, enabled: true, updatedAt: '2026-11-27' },
-  { id: 'sw_03', word: '未脱敏生产密钥', category: '保密合规', severity: 'BLOCK', hitCount: 14, enabled: true, updatedAt: '2026-11-28' },
-  { id: 'sw_04', word: '内幕消息保底收益', category: '反作弊', severity: 'MANUAL', hitCount: 19, enabled: true, updatedAt: '2026-11-26' },
-  { id: 'sw_05', word: '废物混子', category: '人身攻击', severity: 'MASK', hitCount: 42, enabled: true, updatedAt: '2026-11-25' },
-  { id: 'sw_06', word: '互刷积分脚本', category: '反作弊', severity: 'MANUAL', hitCount: 31, enabled: true, updatedAt: '2026-11-29' },
-  { id: 'sw_07', word: '敏感时政暗语', category: '涉政敏感', severity: 'BLOCK', hitCount: 6, enabled: true, updatedAt: '2026-11-20' }
+  { id: 'sw_01', word: '代开发票', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-28' },
+  { id: 'sw_02', word: '加微私聊转账', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-27' },
+  { id: 'sw_03', word: '未脱敏生产密钥', category: '保密合规', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-28' },
+  { id: 'sw_04', word: '内幕消息保底收益', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '2026-11-26' },
+  { id: 'sw_05', word: '废物混子', category: '人身攻击', severity: 'MASK', hitCount: 0, enabled: true, updatedAt: '2026-11-25' },
+  { id: 'sw_06', word: '互刷积分脚本', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '2026-11-29' },
+  { id: 'sw_07', word: '敏感时政暗语', category: '涉政敏感', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-20' }
 ];
 
 const DEFAULT_ANTI_SPAM: AntiSpamStrategy = {
@@ -309,116 +309,32 @@ const DEFAULT_MOD_QUEUE: ModerationTaskItem[] = [
   }
 ];
 
+/**
+ * 用户治理档案默认值（2026-12-17 数据真实性改造）
+ *
+ * 红线：平台未采集的数据一律不编造。
+ * - 发帖/评论/被举报、信用分、风险分、设备指纹、IP 等：未采集 → -1 / ''，页面显示「—」
+ * - 真实统计由页面层从社区真实数据聚合（见 AdminUsersCreatorsPanel 的 realStats）
+ * - 仅保留管理员可操作的治理字段（状态/标签/认证/处罚）为空默认值
+ */
 function createDefaultUserGovernance(): Record<string, UserGovernanceProfile> {
-  const presets: Record<string, Partial<UserGovernanceProfile>> = {
-    usr_001: {
-      creditScore: 98,
-      tags: ['KOL', '优质创作者', '技术布道者'],
-      certification: 'QUALITY_CREATOR',
-      deviceFingerprint: 'FP-MAC-98A2C4',
-      lastLoginIp: '10.24.18.62',
-      riskScore: 8,
-      recentDevices: ['MacBook Pro 16" (macOS 15.2)', 'iPhone 16 Pro (企业受信任设备)'],
-      postsCount: 28,
-      commentsCount: 114,
-      reportsReceived: 0
-    },
-    usr_002: {
-      creditScore: 100,
-      tags: ['KOL', '架构导师', '核心管理者'],
-      certification: 'MODERATOR',
-      deviceFingerprint: 'FP-MAC-44B10E',
-      lastLoginIp: '10.24.19.15',
-      riskScore: 5,
-      recentDevices: ['MacBook Pro 14" (内网零信任证书)'],
-      postsCount: 19,
-      commentsCount: 82,
-      reportsReceived: 0
-    },
-    usr_003: {
-      creditScore: 100,
-      tags: ['官方运营', '高活跃水友'],
-      certification: 'OFFICIAL_OPS',
-      deviceFingerprint: 'FP-WIN-771D02',
-      lastLoginIp: '10.24.22.41',
-      riskScore: 4,
-      recentDevices: ['ThinkPad X1 Carbon (HR 专网)'],
-      postsCount: 34,
-      commentsCount: 156,
-      reportsReceived: 0
-    },
-    usr_004: {
-      creditScore: 100,
-      tags: ['KOL', '文化主编', '高活跃水友'],
-      certification: 'OFFICIAL_OPS',
-      deviceFingerprint: 'FP-MAC-51C88A',
-      lastLoginIp: '10.28.11.09',
-      riskScore: 6,
-      recentDevices: ['Mac Studio (北京分部内网)'],
-      postsCount: 41,
-      commentsCount: 203,
-      reportsReceived: 0
-    },
-    usr_005: {
-      creditScore: 100,
-      tags: ['KOL', '集团高管', '官方背书'],
-      certification: 'OFFICIAL_OPS',
-      deviceFingerprint: 'FP-MAC-001F99',
-      lastLoginIp: '10.24.01.08',
-      riskScore: 2,
-      recentDevices: ['MacBook Pro (硬件令牌 MFA)'],
-      postsCount: 12,
-      commentsCount: 64,
-      reportsReceived: 0
-    },
-    usr_006: {
-      accountStatus: 'ACTIVE',
-      creditScore: 88,
-      tags: ['高活跃水友', '新锐观察', '羊毛党嫌疑'],
-      certification: 'NONE',
-      deviceFingerprint: 'FP-WIN-39E7B1',
-      lastLoginIp: '180.168.42.19',
-      riskScore: 58,
-      recentDevices: ['Windows 11 Desktop (BYOD)', 'Chrome Headless Session'],
-      postsCount: 9,
-      commentsCount: 47,
-      reportsReceived: 2,
-      penalties: [
-        {
-          id: 'pen_init_01',
-          userId: 'usr_006',
-          type: 'LIMIT_POST',
-          label: '高频发帖限流观察（24小时）',
-          reason: '单小时连续发帖触发防刷策略阈值，自动进入观察名单',
-          creditDeducted: 12,
-          operator: '风控规则引擎',
-          createdAt: '2026-11-26 14:20',
-          expiresAt: '2026-11-27 14:20',
-          active: false
-        }
-      ]
-    }
-  };
-
   const map: Record<string, UserGovernanceProfile> = {};
   for (const m of getDirectoryMembers()) {
-    const p = presets[m.id] || {};
     map[m.id] = {
       userId: m.id,
-      accountStatus: p.accountStatus || 'ACTIVE',
-      muteUntil: p.muteUntil,
-      creditScore: p.creditScore ?? 100,
-      tags: p.tags ? [...p.tags] : ['普通成员'],
-      certification: p.certification || 'NONE',
-      deviceFingerprint: p.deviceFingerprint || `FP-${m.id.toUpperCase()}`,
-      lastLoginIp: p.lastLoginIp || '10.24.18.100',
-      riskScore: p.riskScore ?? 10,
-      recentDevices: p.recentDevices ? [...p.recentDevices] : ['企业标准办公终端'],
-      // P3-3 修复：无显式数据的成员按 id 生成确定性差异化数值，避免榜单雷同
-      postsCount: p.postsCount ?? (3 + ([...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 22)),
-      commentsCount: p.commentsCount ?? (8 + ([...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 67)),
-      reportsReceived: p.reportsReceived ?? 0,
-      penalties: p.penalties ? [...p.penalties] : []
+      accountStatus: 'ACTIVE',
+      tags: [],
+      certification: 'NONE',
+      // 以下均为「未采集」哨兵值，真实数据由管理员录入或页面聚合
+      creditScore: -1,
+      deviceFingerprint: '',
+      lastLoginIp: '',
+      riskScore: -1,
+      recentDevices: [],
+      postsCount: -1,
+      commentsCount: -1,
+      reportsReceived: -1,
+      penalties: []
     };
   }
   return map;
@@ -710,7 +626,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
       targetLabel: params.targetLabel,
       reason: params.reason,
       time: new Date().toLocaleString(),
-      ipAddress: userStore.sessionContext?.ipAddress || '10.24.18.62',
+      ipAddress: userStore.sessionContext?.ipAddress || '',
       beforeSnapshot: params.beforeSnapshot,
       afterSnapshot: params.afterSnapshot
     };
@@ -1256,19 +1172,9 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
   function getUserGov(userId: string): UserGovernanceProfile {
     if (!userGovernanceMap.value[userId]) {
       userGovernanceMap.value[userId] = createDefaultUserGovernance()[userId] || {
-        userId,
-        accountStatus: 'ACTIVE',
-        creditScore: 100,
-        tags: ['普通成员'],
-        certification: 'NONE',
-        deviceFingerprint: `FP-${userId}`,
-        lastLoginIp: '10.24.18.88',
-        riskScore: 10,
-        recentDevices: ['企业标准办公终端'],
-        postsCount: 0,
-        commentsCount: 0,
-        reportsReceived: 0,
-        penalties: []
+        userId, accountStatus: 'ACTIVE', tags: [], certification: 'NONE',
+        creditScore: -1, deviceFingerprint: '', lastLoginIp: '', riskScore: -1,
+        recentDevices: [], postsCount: -1, commentsCount: -1, reportsReceived: -1, penalties: []
       };
     }
     return userGovernanceMap.value[userId];

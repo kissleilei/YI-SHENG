@@ -46,12 +46,13 @@ const slotTypeLabels: Record<ResourceSlotType, string> = {
   POPUP_NOTICE: '启动弹窗公告'
 };
 
+// 2026-12-17：不再写死假人数（平台未采集这些分群统计），标签只表达规则
 const segmentLabels: Record<AudienceSegment, string> = {
-  ALL: '全员覆盖 (1,248人)',
-  KOL: '认证 KOL / 创作者 (68人)',
-  HIGH_ACTIVE: '高活跃核心水友 (412人)',
-  NEWCOMER: '新入职观察期员工 (94人)',
-  LOW_CREDIT: '低信用风险名单 (15人)'
+  ALL: '全员覆盖',
+  KOL: '认证 KOL / 创作者',
+  HIGH_ACTIVE: '高活跃核心水友',
+  NEWCOMER: '新入职观察期员工',
+  LOW_CREDIT: '低信用风险名单'
 };
 
 const gradientPresets = [
