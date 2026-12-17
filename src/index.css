@@ -115,3 +115,30 @@ html[style*="overflow: hidden"],
 html[style*="overflow:hidden"] {
   margin-right: 0 !important;
 }
+
+/* ============================================================
+   运营后台规范层（2026-12-17，参考 PlayEdu 开源后台）
+   统一后台运营面板的视觉层级：主操作突出、卡片轻量、列表紧凑、
+   去视觉噪音。只收敛样式，不改功能与 DOM 结构。
+   ============================================================ */
+.ops-panel { gap: 1.25rem; }
+
+/* 卡片轻量化：去阴影、统一边框与圆角 */
+.ops-panel .rounded-xl.border { box-shadow: none; }
+.ops-panel .shadow-xs,
+.ops-panel .shadow-sm,
+.ops-panel .shadow-lg { box-shadow: none; }
+
+/* 卡片标题区：统一字重 */
+.ops-panel h2,
+.ops-panel h3 { letter-spacing: -.01em; }
+
+/* 表格：紧凑行高 + 清晰分隔（PlayEdu 列表感） */
+.ops-panel table thead th { white-space: nowrap; }
+.ops-panel tbody tr { transition: background-color .12s ease; }
+
+/* 次要说明文字：统一收敛为安静的灰阶 */
+.ops-panel .text-\[11px\].text-slate-400 { letter-spacing: 0; }
+
+/* 主操作按钮：naive-ui primary 作为唯一视觉焦点，不做多余投影 */
+.ops-panel .n-button--primary-type { box-shadow: none; }

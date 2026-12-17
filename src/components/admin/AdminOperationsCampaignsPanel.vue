@@ -305,7 +305,7 @@ function exportAwardeeCsv(camp: OfficialCampaign) {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-5 ops-panel">
     <!-- 顶部子模块切换栏 -->
     <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>

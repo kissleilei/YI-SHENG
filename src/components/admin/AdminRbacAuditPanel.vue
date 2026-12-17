@@ -786,7 +786,7 @@ function openDiffModal(item: EnhancedAuditDiff) {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-5 ops-panel">
     <!-- 顶部导航 -->
     <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div>

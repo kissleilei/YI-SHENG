@@ -391,7 +391,7 @@ function handleSaveAntiSpam() {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-5 ops-panel">
     <!-- 顶部栏 -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>

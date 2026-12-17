@@ -404,7 +404,7 @@ function confirmDeleteTopic() {
 </script>
 
 <template>
-  <div class="space-y-5 relative pb-12">
+  <div class="space-y-5 relative pb-12 ops-panel">
     <!-- 顶部栏与视图切换 -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
