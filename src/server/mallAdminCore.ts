@@ -95,6 +95,19 @@ export function setMallStock(itemId: string, newStock: number, reason: string, o
   return item;
 }
 
+/** 直接设置兑换积分（不是增量），写流水 */
+export function setMallPoints(itemId: string, newPoints: number, reason: string, operator: { id: string; name: string }): MallItem | null {
+  const list = loadMall();
+  const item = list.find(i => i.id === itemId);
+  if (!item) return null;
+  const old = (item as any).points;
+  (item as any).points = Math.max(1, Math.min(100000, Math.round(newPoints)));
+  saveMall(list);
+  appendStockLog({ itemId: item.id, itemTitle: item.title, oldStock: old, newStock: (item as any).points, delta: (item as any).points - old,
+    operatorId: operator.id, operatorName: operator.name, reason: reason || `兑换积分 ${old} → ${(item as any).points}` });
+  return item;
+}
+
 /** 删除分类（有商品引用则拒绝） */
 export function deleteCategory(key: string): { ok: boolean; error?: string } {
   const cats = loadCategories();

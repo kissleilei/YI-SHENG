@@ -13,7 +13,7 @@ import {
 } from './src/server/feedbackCore.ts';
 import {
   loadMall, saveMall, ensureMallSeed, loadCategories, saveCategories, deleteCategory,
-  createMallItem, setMallStock, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
+  createMallItem, setMallStock, setMallPoints, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
 } from './src/server/mallAdminCore.ts';
 import { saveActivityImage, ACTIVITY_UPLOAD_DIR } from './src/server/activityImageCore.ts';
 import { loadWords, saveWords, filterText, DEFAULT_WORDS } from './src/server/sensitiveFilter.ts';
@@ -1965,6 +1965,18 @@ async function startServer() {
     const item = setMallStock(String(req.params.id), stock, typeof b.reason === 'string' ? b.reason.slice(0, 200) : '', operator);
     if (!item) { res.status(404).json({ error: '商品不存在' }); return; }
     appendAudit({ operator: operator.id, action: '调整商城库存', targetLabel: `${item.title} → ${item.stock}` });
+    res.json({ ok: true, item, items: loadMall() });
+  });
+
+  // 直接设置兑换积分（管理员）：带原因 + 流水
+  app.patch('/api/admin/mall/items/:id/points', opsGuard, (req, res) => {
+    const b = req.body || {};
+    const points = Number(b.points);
+    if (!Number.isFinite(points) || points < 1) { res.status(400).json({ error: '积分必须是正整数' }); return; }
+    const operator = { id: claimsSub(req), name: claimsName(req) };
+    const item = setMallPoints(String(req.params.id), points, typeof b.reason === 'string' ? b.reason.slice(0, 200) : '', operator);
+    if (!item) { res.status(404).json({ error: '商品不存在' }); return; }
+    appendAudit({ operator: operator.id, action: '调整商城兑换积分', targetLabel: `${item.title} → ${(item as any).points}` });
     res.json({ ok: true, item, items: loadMall() });
   });
 

@@ -378,6 +378,18 @@ const isCategoryModalOpen = ref(false);
 const newCategoryLabel = ref('');
 const editingCategoryKey = ref('');
 const stockDrafts = reactive<Record<string, number>>({});
+const pointsDrafts = reactive<Record<string, number>>({});
+
+async function handleSetPoints(item: MallItem) {
+  const pts = Number(pointsDrafts[item.id]);
+  if (!Number.isFinite(pts) || pts < 1) { message.warning('请输入有效的积分数'); return; }
+  if (pts === item.points) { message.info('积分未变化'); return; }
+  try {
+    growthStore.mallItems = await cultureApi.setMallPointsServer(item.id, pts, `后台直接设置 ${item.points} → ${pts}`);
+    configStore.addAuditLog('福利积分调整', `${item.title} ${item.points} → ${pts}`);
+    message.success(`「${item.title}」兑换积分已设为 ${pts}`);
+  } catch (err: any) { message.error(err?.message || '积分调整失败'); }
+}
 const stockLogs = ref<any[]>([]);
 const isStockLogModalOpen = ref(false);
 
@@ -861,7 +873,7 @@ function handleToggleModule(key: any, value: boolean) {
                 <th class="py-3 px-3">福利项目名称</th>
                 <th class="py-3 px-3">分类</th>
                 <th class="py-3 px-3">交付方式</th>
-                <th class="py-3 px-3">所需积分</th>
+                <th class="py-3 px-3">所需积分（直接修改）</th>
                 <th class="py-3 px-3">剩余库存（直接修改）</th>
                 <th class="py-3 px-3">累计兑换</th>
                 <th class="py-3 px-3 text-right">操作</th>
@@ -883,7 +895,17 @@ function handleToggleModule(key: any, value: boolean) {
                 <td class="py-3 px-3 text-slate-600 text-[11px]">
                   {{ item.deliveryType === 'HR_APPROVAL' ? 'HR线上确认' : item.deliveryType === 'INSTANT_COUPON' ? '卡包即时发放' : '驿站扫码自提' }}
                 </td>
-                <td class="py-3 px-3 font-bold text-slate-900 tabular-nums">{{ item.points }} 分</td>
+                <td class="py-3 px-3">
+                  <div class="flex items-center gap-1.5">
+                    <NInputNumber
+                      :value="pointsDrafts[item.id] ?? item.points"
+                      @update:value="(v: number | null) => pointsDrafts[item.id] = v ?? 0"
+                      :min="1" :max="100000" size="tiny" class="w-24"
+                    />
+                    <span class="text-[10px] text-slate-400">分</span>
+                    <NButton size="tiny" type="primary" secondary @click="handleSetPoints(item)">保存</NButton>
+                  </div>
+                </td>
                 <td class="py-3 px-3">
                   <div class="flex items-center gap-1.5">
                     <NInputNumber
