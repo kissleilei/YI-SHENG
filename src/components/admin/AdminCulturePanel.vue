@@ -212,18 +212,18 @@ function handleReset() {
       >
         <div
           @click="openEdit(index)"
-          class="px-4 py-3 flex items-center gap-3 cursor-pointer transition-colors border-l-2 border-transparent hover:bg-blue-50 hover:border-l-blue-500"
+          class="px-4 py-3 flex items-center gap-3 cursor-pointer transition-colors hover:bg-slate-50/80"
         >
-          <span class="w-7 h-7 rounded-md bg-slate-800 text-white text-[11px] font-bold grid place-items-center shrink-0">{{ index + 1 }}</span>
+          <span class="w-6 text-center text-xs text-slate-400 tabular-nums shrink-0">{{ index + 1 }}</span>
           <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-bold text-slate-900 truncate">{{ itemTitle(item, index) }}</div>
+            <div class="text-xs font-semibold text-slate-900 truncate">{{ itemTitle(item, index) }}</div>
             <div v-if="itemSummary(item)" class="text-[11px] text-slate-500 truncate mt-0.5">{{ itemSummary(item) }}</div>
           </div>
           <img v-if="'cover' in item && resolveMedia(item.cover)" :src="resolveMedia(item.cover)" alt=""
             class="w-12 h-9 object-cover rounded border border-slate-300 shrink-0" />
           <span v-if="Array.isArray(item.rules)" class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded shrink-0">{{ item.rules.length }} 准则</span>
-          <button type="button" @click.stop="removeItem(index)" class="text-[12px] font-semibold text-rose-600 hover:text-rose-800 hover:underline cursor-pointer shrink-0 px-1">删除</button>
-          <span class="text-blue-700 text-[12px] font-bold shrink-0 inline-flex items-center gap-0.5">编辑 ›</span>
+          <button type="button" @click.stop="removeItem(index)" class="text-[11px] text-slate-400 hover:text-rose-600 cursor-pointer shrink-0">删除</button>
+          <span class="text-[11px] text-slate-400 shrink-0">编辑</span>
         </div>
       </div>
       <div v-if="!items.length" class="py-10 text-center text-xs text-slate-500">该分类暂无内容，点下方添加</div>
