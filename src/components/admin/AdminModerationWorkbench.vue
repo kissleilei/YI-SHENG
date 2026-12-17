@@ -248,6 +248,15 @@ const approveLabel = computed(() => {
   }
 });
 
+/** 2026-12-17：先审后发的内容还没发布，拒绝应叫「驳回帖子」而非「删帖」；
+ *  已发布的举报/AI疑似内容才叫「删帖扣分」。 */
+const rejectLabel = computed(() =>
+  currentTask.value?.queueType === 'PRE_REVIEW' ? '驳回帖子' : '删帖扣分'
+);
+const rejectVerb = computed(() =>
+  currentTask.value?.queueType === 'PRE_REVIEW' ? '驳回' : '删帖'
+);
+
 const approveHint = computed(() => {
   switch (currentTask.value?.queueType) {
     case 'PRE_REVIEW':
@@ -304,7 +313,7 @@ async function handleConfirmInlineReject() {
     notifyUser: inlineSendNotice.value
   });
   isInlineRejectOpen.value = false;
-  triggerUndoWindow(task.id, task.title, `删帖 (-${inlineCreditDeduct.value}分)`);
+  triggerUndoWindow(task.id, task.title, `${rejectVerb.value} (-${inlineCreditDeduct.value}分)`);
   selectedTaskId.value = null;
 }
 
@@ -478,7 +487,7 @@ function handleSaveAntiSpam() {
           <Keyboard class="w-3.5 h-3.5 text-slate-400" />
           <span><strong class="text-slate-800">A</strong> {{ approveLabel }}</span>
           <span>·</span>
-          <span><strong class="text-slate-800">D</strong> 删帖扣分</span>
+          <span><strong class="text-slate-800">D</strong> {{ rejectLabel }}</span>
           <span>·</span>
           <span><strong class="text-slate-800">J/K</strong> 切条</span>
           <span>·</span>
@@ -542,7 +551,7 @@ function handleSaveAntiSpam() {
                   <template v-if="task.reportCount > 0"> · 举报 {{ task.reportCount }} 次</template>
                 </span>
                 <span v-if="task.status !== 'PENDING'" class="text-slate-500 font-semibold">
-                  {{ task.status === 'APPROVED' ? '已通过' : task.status === 'DELETED' ? '已删除' : '已封禁' }}
+                  {{ task.status === 'APPROVED' ? '已通过' : task.status === 'DELETED' ? (task.queueType === 'PRE_REVIEW' ? '已驳回' : '已删除') : '已封禁' }}
                 </span>
                 <span v-else class="text-slate-400">{{ smartTime(task.createdAt) }}</span>
               </div>
@@ -673,7 +682,7 @@ function handleSaveAntiSpam() {
             <template v-if="currentTask.status === 'PENDING'">
               <div class="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 <span class="text-[11px] text-slate-400">
-                  按 <strong class="font-mono text-slate-600">A</strong> {{ approveLabel }}（内容保留，5 秒内可按 Z 撤回）· 按 <strong class="font-mono text-slate-600">D</strong> 展开删帖扣分
+                  按 <strong class="font-mono text-slate-600">A</strong> {{ approveLabel }}（内容保留，5 秒内可按 Z 撤回）· 按 <strong class="font-mono text-slate-600">D</strong> 展开{{ rejectLabel }}
                 </span>
 
                 <div class="flex items-center gap-2">
@@ -695,14 +704,14 @@ function handleSaveAntiSpam() {
                       : 'bg-white border-slate-200 hover:border-amber-400 hover:text-amber-700 text-slate-700'"
                   >
                     <Trash2 class="w-3.5 h-3.5" />
-                    <span>删帖扣分 (D)</span>
+                    <span>{{ rejectLabel }} (D)</span>
                   </button>
                 </div>
               </div>
 
               <p class="text-[10.5px] text-slate-400 leading-relaxed">
-                处置只有两条路：<strong class="text-slate-600">驳回举报</strong>（举报不成立，内容保留并继续展示）或
-                <strong class="text-slate-600">删帖扣分</strong>（删帖 + 扣信用分）。
+                {{ currentTask.queueType === 'PRE_REVIEW' ? '先审后发内容尚未发布，处置有两条路：' : '处置只有两条路：' }}<strong class="text-slate-600">{{ approveLabel }}</strong>（{{ currentTask.queueType === 'PRE_REVIEW' ? '内容通过并发布' : '举报不成立，内容保留并继续展示' }}）或
+                <strong class="text-slate-600">{{ rejectLabel }}</strong>（{{ rejectVerb }} + 扣信用分{{ currentTask.queueType === 'PRE_REVIEW' ? '，发帖人将收到驳回通知' : '' }}）。
                 封号/禁言属账号信用机制：累计扣分使信用分低于 60 分时，系统自动暂停其发言权限，恢复至 60 分以上自动解除。
               </p>
 
@@ -713,7 +722,7 @@ function handleSaveAntiSpam() {
               >
                 <div class="flex items-center justify-between">
                   <span class="font-bold text-slate-900">
-                    快捷删帖与标准原因（按数字键 1-6 秒选 · Enter 确认提交）
+                    快捷{{ rejectVerb }}与标准原因（按数字键 1-6 秒选 · Enter 确认提交）
                   </span>
                   <button
                     type="button"
@@ -777,7 +786,7 @@ function handleSaveAntiSpam() {
                   </div>
 
                   <NButton type="warning" size="small" @click="handleConfirmInlineReject">
-                    确认删帖并切下一条 (Enter)
+                    {{ rejectVerb }}并切下一条 (Enter)
                   </NButton>
                 </div>
               </div>
