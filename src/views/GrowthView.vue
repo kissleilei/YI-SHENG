@@ -267,7 +267,12 @@ const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type === 'W
 const filteredTasks = computed<Task[]>(() => {
   if (activeTaskTab.value === 'ADVANCED') return advancedQuotaTasks.value;
   if (activeTaskTab.value === 'ACHIEVEMENT') return achievementTasks.value;
-  const list = [...dailyQuotaTasks.value, ...advancedQuotaTasks.value, ...nonDailyTasks.value, ...achievementTasks.value];
+  if (activeTaskTab.value === 'DAILY') {
+    // 2026-12-17 修复：进阶任务(adv_前缀)虽是每日额度，但专属「进阶任务」页签，
+    // 不能因为 type==='DAILY' 就混进「每日任务」列表
+    return dailyQuotaTasks.value;
+  }
+  const list = [...dailyQuotaTasks.value, ...nonDailyTasks.value, ...achievementTasks.value];
   return list.filter(t => t.type === activeTaskTab.value);
 });
 
