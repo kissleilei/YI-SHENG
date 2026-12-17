@@ -30,7 +30,8 @@ import {
   Clock,
 Trophy,
 Star,
-ThumbsUp
+ThumbsUp,
+ShieldCheck
 } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useUserStore } from '@/stores/user';
@@ -583,6 +584,21 @@ async function handlePublishPost() {
         </template>
         送文化感谢卡
       </NButton>
+    </div>
+
+    <!-- 社区文明公约提醒（动态广场） -->
+    <div
+      v-if="activeTab === 'feed'"
+      class="flex items-start gap-2.5 px-4 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600"
+    >
+      <ShieldCheck class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+      <div class="leading-relaxed">
+        <span class="font-bold text-slate-800">社区文明公约：</span>
+        动态广场不是法外之地，请大家文明交流。违规信息将按
+        <span class="font-semibold text-amber-700">首次警告 · 再次禁言 · 三次封禁</span>
+        逐级处置；也欢迎大家互相监督、共同维护社区秩序，
+        <span class="font-semibold text-emerald-700">有效举报有奖</span>。
+      </div>
     </div>
 
     <!-- 2. 主体区：左侧内容流 (68%) + 右侧榜单与频道/标签运营区 (32%) -->
