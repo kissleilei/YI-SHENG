@@ -205,3 +205,20 @@ export function stopCommunityPolling(): void {
     pollTimer = null;
   }
 }
+
+/**
+ * 切换账号后强制重新同步（2026-12-17）
+ * 社区是服务端权威共享的，切换工号后必须重新拉服务端快照覆盖本地缓存，
+ * 否则 feed store 的 syncReady/version 停留在旧状态，导致别人（或自己刚发的）
+ * 动态看不到。重置版本号与定时器，下一次 pullState 会强制拉取。
+ */
+export async function resetCommunitySync(): Promise<void> {
+  version = -1;
+  stopCommunityPolling();
+  const snap = await pullState();
+  if (snap) {
+    writeLocal(snap);
+    notify();
+  }
+  startCommunityPolling();
+}

@@ -298,6 +298,11 @@ export const useUserStore = defineStore('user', () => {
     const messageStore = useMessageStore();
     growthStore.reset();
     messageStore.reset();
+    // 2026-12-17：社区是全公司共享的服务端快照，切换工号后强制重载，
+    // 否则 feed 的 syncReady/version 停留在旧账号状态，看不到刚发的动态
+    void import('./feed').then(({ useFeedStore }) => {
+      void useFeedStore().reloadAfterAccountSwitch();
+    });
     const baseUser = await cultureApi.getUser(member.id);
     hydrateFromMember(member, baseUser);
     await Promise.all([growthStore.loadGrowthData(), messageStore.loadNotices()]);

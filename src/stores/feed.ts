@@ -10,7 +10,8 @@ import {
   onCommunityRemoteChange,
   scheduleCommunityPush,
   startCommunityPolling,
-  syncCommunityOnStart
+  syncCommunityOnStart,
+  resetCommunitySync
 } from '@/services/communitySync';
 import { useGrowthStore } from './growth';
 import { useUserStore } from './user';
@@ -80,6 +81,16 @@ export const useFeedStore = defineStore('feed', () => {
       return true;
     });
   });
+
+  /** 账号切换后重载社区：强制重新拉服务端快照（社区全公司共享） */
+  async function reloadAfterAccountSwitch() {
+    syncReady = false;
+    posts.value = [];
+    praiseCards.value = [];
+    await resetCommunitySync();
+    await loadPosts();
+    await loadPraiseCards();
+  }
 
   async function loadPosts(channel?: string) {
     await ensureSynced();
@@ -281,6 +292,7 @@ export const useFeedStore = defineStore('feed', () => {
     postingChannels,
     loading,
     ensureSynced,
+    reloadAfterAccountSwitch,
     loadPosts,
     selectChannel,
     selectTag,
