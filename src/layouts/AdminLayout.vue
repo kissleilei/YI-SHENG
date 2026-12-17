@@ -156,8 +156,8 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
   {
     groupTitle: '权限与系统审计',
     items: [
-      { key: 'rbac', label: '后台权限', path: '/admin/rbac', icon: KeyRound, permission: 'iam:org:manage' },
-      { key: 'logs', label: '操作审计快照', path: '/admin/logs', icon: ScrollText, permission: 'audit:read' },
+      { key: 'rbac', label: '后台权限分配', path: '/admin/rbac', icon: KeyRound, permission: 'iam:org:manage' },
+      { key: 'logs', label: '权限审计日志', path: '/admin/logs', icon: ScrollText, permission: 'audit:read' },
       { key: 'feedback', label: '平台意见反馈', path: '/admin/feedback', icon: MessageSquare, permission: 'system:config' },
       { key: 'settings', label: '前台系统配置', path: '/admin/settings', icon: Settings, permission: 'system:config' }
     ]

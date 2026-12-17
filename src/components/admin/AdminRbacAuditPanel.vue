@@ -62,6 +62,15 @@ type TabKey = 'MEMBER_GRANT' | 'ROLE_TEMPLATE' | 'ABAC' | 'SYSTEM_ACCOUNT' | 'DE
 /** 平台内置演示人物（虚构，不属于真实钉钉目录，不计入真实榜单） */
 const demoPersonas = computed(() => iamStore.members.filter(m => m._demo));
 const activeTab = ref<TabKey>(props.mode === 'LOGS' ? 'AUDIT_LOGS' : 'MEMBER_GRANT');
+// 2026-12-17 去重：RBAC 页只保留权限管理页签；审计快照集中在操作审计快照页
+const visibleTabs = computed(() => [
+  { key: 'MEMBER_GRANT', label: '成员权限分配', icon: UserCog },
+  { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
+  { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
+  { key: 'SYSTEM_ACCOUNT', label: '系统账号', icon: ShieldAlert },
+  { key: 'DEMO_PERSONA', label: `演示人物 (${demoPersonas.length})`, icon: Sparkles },
+  { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
+].filter(t => props.mode === 'LOGS' ? t.key === 'AUDIT_LOGS' : t.key !== 'AUDIT_LOGS'));
 
 watch(
   () => props.mode,
@@ -779,22 +788,15 @@ function openDiffModal(item: EnhancedAuditDiff) {
     <!-- 顶部导航 -->
     <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
       <div>
-        <h2 class="text-base font-bold text-slate-900">后台权限划分中心</h2>
+        <h2 class="text-base font-bold text-slate-900">{{ props.mode === 'LOGS' ? '权限变更审计' : '后台权限划分中心' }}</h2>
         <p class="text-xs text-slate-500 mt-0.5">
-          公司员工在这里按人分配后台权限（先选人 → 勾角色 / 单独授权 → 保存留痕）；钉钉目录之外的账号在「系统账号」页签维护
+          {{ props.mode === 'LOGS' ? '完整记录权限变更操作人、IP、目标对象与变更前后快照' : '公司员工在这里按人分配后台权限（先选人 → 勾角色 / 单独授权 → 保存留痕）；钉钉目录之外的账号在「系统账号」页签维护' }}
         </p>
       </div>
 
-      <div class="inline-flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg text-xs shrink-0">
+      <div v-if="props.mode !== 'LOGS'" class="inline-flex flex-wrap gap-1 p-1 bg-slate-100 rounded-lg text-xs shrink-0">
         <button
-          v-for="tab in [
-            { key: 'MEMBER_GRANT', label: '成员权限分配', icon: UserCog },
-            { key: 'ROLE_TEMPLATE', label: `角色模板 (${iamStore.roleDefs.length})`, icon: Layers3 },
-            { key: 'ABAC', label: 'ABAC 策略', icon: ShieldCheck },
-            { key: 'SYSTEM_ACCOUNT', label: '系统账号', icon: ShieldAlert },
-            { key: 'DEMO_PERSONA', label: `演示人物 (${demoPersonas.length})`, icon: Sparkles },
-            { key: 'AUDIT_LOGS', label: `审计快照 (${adminOps.enhancedAudits.length})`, icon: ScrollText }
-          ]"
+          v-for="tab in visibleTabs"
           :key="tab.key"
           type="button"
           @click="activeTab = tab.key as TabKey"
