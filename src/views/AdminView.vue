@@ -46,7 +46,9 @@ import {
   Coins,
   Award,
   ArrowRight,
-  ScrollText
+  ScrollText,
+  ImagePlus,
+  Trash2
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -338,15 +340,83 @@ const welfareForm = reactive({
   category: 'BENEFIT' as MallItem['category'],
   deliveryType: 'INSTANT_COUPON' as NonNullable<MallItem['deliveryType']>,
   highlight: '员工专享',
-  desc: ''
+  desc: '',
+  image: ''
 });
+const welfareImagePreview = ref('');
+const welfareImageError = ref('');
 
-const welfareCategoryOptions = [
-  { label: '带薪与弹性特权', value: 'BENEFIT' },
-  { label: '效率办公装备', value: 'OFFICE' },
-  { label: '文化定制周边', value: 'CULTURE_GIFT' },
-  { label: '园区消费券', value: 'COUPON' }
-];
+// 分类从服务端动态读取（2026-12-17：支持自定义增删）
+const mallCategories = ref<Array<{ key: string; label: string; builtin?: boolean }>>([]);
+const welfareCategoryOptions = computed(() => mallCategories.value.map(c => ({ label: c.label, value: c.key })));
+const isCategoryModalOpen = ref(false);
+const newCategoryLabel = ref('');
+const editingCategoryKey = ref('');
+const stockDrafts = reactive<Record<string, number>>({});
+const stockLogs = ref<any[]>([]);
+const isStockLogModalOpen = ref(false);
+
+async function loadMallAdminData() {
+  try {
+    mallCategories.value = await cultureApi.getMallCategories();
+    if (mallCategories.value.length && !mallCategories.value.some(c => c.key === welfareForm.category)) {
+      welfareForm.category = mallCategories.value[0].key as MallItem['category'];
+    }
+  } catch { /* 静态站降级 */ }
+}
+void loadMallAdminData();
+
+function onWelfareImagePick(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  welfareImageError.value = '';
+  if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) { welfareImageError.value = '仅支持 PNG / JPG / WEBP'; return; }
+  if (file.size > 2 * 1024 * 1024) { welfareImageError.value = '图片不能超过 2MB'; return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    welfareImagePreview.value = String(reader.result);
+    try { welfareForm.image = await cultureApi.uploadMallImage(welfareImagePreview.value); }
+    catch (err: any) { welfareImageError.value = err?.message || '上传失败'; }
+  };
+  reader.readAsDataURL(file);
+  input.value = '';
+}
+
+// 库存直接设值（不是 +10/-1），带操作原因 + 服务端流水
+async function handleSetStock(item: MallItem) {
+  const target = stockDrafts[item.id];
+  const stock = Number(target);
+  if (!Number.isFinite(stock) || stock < 0) { message.warning('请输入有效的库存数量'); return; }
+  if (stock === item.stock) { message.info('库存未变化'); return; }
+  try {
+    growthStore.mallItems = await cultureApi.setMallStockServer(item.id, stock, `后台直接设置 ${item.stock} → ${stock}`);
+    configStore.addAuditLog('福利库存调整', `${item.title} ${item.stock} → ${stock}`);
+    message.success(`「${item.title}」库存已设为 ${stock}`);
+  } catch (err: any) { message.error(err?.message || '库存调整失败'); }
+}
+
+async function handleOpenStockLog() {
+  try { stockLogs.value = await cultureApi.getMallStockLogs(); isStockLogModalOpen.value = true; }
+  catch { message.error('流水加载失败'); }
+}
+
+async function handleSaveCategory() {
+  if (!newCategoryLabel.value.trim()) { message.warning('请填写分类名称'); return; }
+  try {
+    mallCategories.value = await cultureApi.saveMallCategory(newCategoryLabel.value.trim(), editingCategoryKey.value || undefined);
+    if (!editingCategoryKey.value) newCategoryLabel.value = '';
+    editingCategoryKey.value = '';
+    message.success('分类已保存');
+  } catch (err: any) { message.error(err?.message || '分类保存失败'); }
+}
+
+async function handleDeleteCategory(key: string) {
+  try {
+    mallCategories.value = await cultureApi.deleteMallCategory(key);
+    message.success('分类已删除');
+  } catch (err: any) { message.error(err?.message || '分类删除失败（该分类下可能还有商品）'); }
+}
 
 const deliveryTypeOptions = [
   { label: '电子卡包即时生效', value: 'INSTANT_COUPON' },
@@ -354,31 +424,19 @@ const deliveryTypeOptions = [
   { label: '行政驿站扫码自提', value: 'PICKUP' }
 ];
 
-async function handleRestockWelfare(item: MallItem, delta: number) {
-  growthStore.mallItems = await cultureApi.adjustMallItemStock(item.id, delta);
-  configStore.addAuditLog('福利库存调整', `${item.title} (${delta > 0 ? `+${delta}` : delta})`);
-  message.success(`「${item.title}」库存已调整`);
-}
-
 async function handleCreateWelfare() {
-  if (!welfareForm.title.trim()) {
-    message.warning('请填写内部福利名称');
-    return;
-  }
-  growthStore.mallItems = await cultureApi.createMallItem({
-    title: welfareForm.title.trim(),
-    points: welfareForm.points,
-    stock: welfareForm.stock,
-    category: welfareForm.category,
-    deliveryType: welfareForm.deliveryType,
-    highlight: welfareForm.highlight,
-    desc: welfareForm.desc
-  });
-  configStore.addAuditLog('上架内部福利', `${welfareForm.title} (${welfareForm.points} 积分)`);
-  isWelfareModalOpen.value = false;
-  welfareForm.title = '';
-  welfareForm.desc = '';
-  message.success('新福利已上架至前台积分商城');
+  if (!welfareForm.title.trim()) { message.warning('请填写内部福利名称'); return; }
+  try {
+    growthStore.mallItems = await cultureApi.createMallItemServer({
+      title: welfareForm.title.trim(), points: welfareForm.points, stock: welfareForm.stock,
+      category: welfareForm.category, deliveryType: welfareForm.deliveryType,
+      highlight: welfareForm.highlight, desc: welfareForm.desc, image: welfareForm.image
+    });
+    configStore.addAuditLog('上架内部福利', `${welfareForm.title} (${welfareForm.points} 积分)`);
+    isWelfareModalOpen.value = false;
+    welfareForm.title = ''; welfareForm.desc = ''; welfareForm.image = ''; welfareImagePreview.value = '';
+    message.success('新福利已上架至前台积分商城');
+  } catch (err: any) { message.error(err?.message || '上架失败'); }
 }
 
 async function handleVerifyOrder(orderId: string, title: string) {
@@ -760,47 +818,60 @@ function handleToggleModule(key: any, value: boolean) {
               上架内部福利特权与实物礼品，实时补充或扣减商城库存（前台积分商城即时同步）
             </p>
           </div>
-          <NButton type="primary" size="small" @click="isWelfareModalOpen = true">
-            <template #icon><Plus class="w-3.5 h-3.5" /></template>
-            上架新内部福利
-          </NButton>
+          <div class="flex items-center gap-2">
+            <NButton size="small" secondary @click="handleOpenStockLog">库存流水</NButton>
+            <NButton size="small" secondary @click="isCategoryModalOpen = true; newCategoryLabel = ''; editingCategoryKey = ''">分类管理</NButton>
+            <NButton type="primary" size="small" @click="isWelfareModalOpen = true">
+              <template #icon><Plus class="w-3.5 h-3.5" /></template>
+              上架新内部福利
+            </NButton>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="border-b border-slate-200 text-slate-500 font-medium">
+                <th class="py-3 px-3">图片</th>
                 <th class="py-3 px-3">福利项目名称</th>
+                <th class="py-3 px-3">分类</th>
                 <th class="py-3 px-3">交付方式</th>
                 <th class="py-3 px-3">所需积分</th>
-                <th class="py-3 px-3">剩余库存</th>
+                <th class="py-3 px-3">剩余库存（直接修改）</th>
                 <th class="py-3 px-3">累计兑换</th>
-                <th class="py-3 px-3 text-right">库存调拨</th>
+                <th class="py-3 px-3 text-right">操作</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
               <tr v-for="item in growthStore.mallItems" :key="item.id" class="hover:bg-slate-50/70">
                 <td class="py-3 px-3">
+                  <div class="w-12 h-12 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center">
+                    <img v-if="item.image" :src="item.image" :alt="item.title" class="w-full h-full object-cover" />
+                    <span v-else class="text-[9px] text-slate-400">无图</span>
+                  </div>
+                </td>
+                <td class="py-3 px-3">
                   <div class="font-semibold text-slate-900">{{ item.title }}</div>
                   <div v-if="item.highlight" class="text-[11px] text-amber-700 mt-0.5">{{ item.highlight }}</div>
                 </td>
-                <td class="py-3 px-3 text-slate-600">
+                <td class="py-3 px-3 text-slate-600 text-[11px]">{{ mallCategories.find(c => c.key === item.category)?.label || item.category }}</td>
+                <td class="py-3 px-3 text-slate-600 text-[11px]">
                   {{ item.deliveryType === 'HR_APPROVAL' ? 'HR线上确认' : item.deliveryType === 'INSTANT_COUPON' ? '卡包即时发放' : '驿站扫码自提' }}
                 </td>
                 <td class="py-3 px-3 font-bold text-slate-900 tabular-nums">{{ item.points }} 分</td>
-                <td class="py-3 px-3 tabular-nums">
-                  <span :class="item.stock <= 5 ? 'text-rose-600 font-bold' : 'text-slate-700 font-semibold'">
-                    {{ item.stock }}
-                  </span>
+                <td class="py-3 px-3">
+                  <div class="flex items-center gap-1.5">
+                    <NInputNumber
+                      :value="stockDrafts[item.id] ?? item.stock"
+                      @update:value="(v: number | null) => stockDrafts[item.id] = v ?? 0"
+                      :min="0" :max="99999" size="tiny" class="w-20"
+                    />
+                    <NButton size="tiny" type="primary" secondary @click="handleSetStock(item)">保存</NButton>
+                  </div>
                 </td>
                 <td class="py-3 px-3 text-slate-500 tabular-nums">{{ item.salesCount }}</td>
-                <td class="py-3 px-3 text-right space-x-2 whitespace-nowrap">
-                  <NButton size="tiny" quaternary type="primary" @click="handleRestockWelfare(item, 10)">
-                    补货 +10
-                  </NButton>
-                  <NButton size="tiny" quaternary type="warning" @click="handleRestockWelfare(item, -1)">
-                    扣减 -1
-                  </NButton>
+                <td class="py-3 px-3 text-right whitespace-nowrap">
+                  <NButton size="tiny" quaternary @click="handleOpenStockLog">流水</NButton>
                 </td>
               </tr>
             </tbody>
@@ -1265,6 +1336,23 @@ function handleToggleModule(key: any, value: boolean) {
           <label class="font-semibold text-slate-700 block mb-1">福利名称 (必填)</label>
           <NInput v-model:value="welfareForm.title" placeholder="如：团队下午茶免单券" />
         </div>
+        <div>
+          <label class="font-semibold text-slate-700 block mb-1">福利图片（PNG/JPG/WEBP，≤2MB）</label>
+          <div class="flex items-center gap-3">
+            <div class="w-16 h-16 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0">
+              <img v-if="welfareImagePreview" :src="welfareImagePreview" alt="预览" class="w-full h-full object-cover" />
+              <ImagePlus v-else class="w-6 h-6 text-slate-300" />
+            </div>
+            <div class="flex-1">
+              <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" id="welfare-img-input" @change="onWelfareImagePick" />
+              <label for="welfare-img-input" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:border-blue-500 hover:text-blue-600 cursor-pointer">
+                <ImagePlus class="w-3.5 h-3.5" />选择图片
+              </label>
+              <p class="text-[10px] text-slate-400 mt-1">{{ welfareForm.image ? '✓ 已上传' : '未选择图片' }}</p>
+            </div>
+          </div>
+          <p v-if="welfareImageError" class="text-[11px] text-rose-600 mt-1">{{ welfareImageError }}</p>
+        </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-semibold text-slate-700 block mb-1">兑换所需积分</label>
@@ -1292,6 +1380,48 @@ function handleToggleModule(key: any, value: boolean) {
         <div class="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
           <NButton size="small" @click="isWelfareModalOpen = false">取消</NButton>
           <NButton size="small" type="primary" @click="handleCreateWelfare">确认上架</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 分类管理弹窗（2026-12-17：自定义增删） -->
+    <NModal v-model:show="isCategoryModalOpen" preset="card" title="福利分类管理" style="width: 460px; max-width: 94vw;" :bordered="false">
+      <div class="space-y-4 text-xs">
+        <p class="text-slate-500 -mt-1">自定义分类会同步到上架表单；内置分类可重命名但不可删除。</p>
+        <div class="space-y-2 max-h-64 overflow-y-auto">
+          <div v-for="cat in mallCategories" :key="cat.key" class="flex items-center gap-2 p-2 rounded-lg border border-slate-100">
+            <NInput :value="cat.label" size="tiny" class="flex-1" @update:value="(v: string) => { editingCategoryKey = cat.key; newCategoryLabel = v }" />
+            <NButton size="tiny" type="primary" secondary @click="handleSaveCategory">保存</NButton>
+            <NButton size="tiny" quaternary type="error" :disabled="cat.builtin" @click="handleDeleteCategory(cat.key)">
+              <template #icon><Trash2 class="w-3.5 h-3.5" /></template>
+            </NButton>
+          </div>
+        </div>
+        <div class="border-t border-slate-100 pt-3">
+          <label class="font-semibold text-slate-700 block mb-1.5">新增分类</label>
+          <div class="flex gap-2">
+            <NInput v-model:value="newCategoryLabel" size="small" placeholder="如：节日限定礼盒" class="flex-1" />
+            <NButton size="small" type="primary" @click="editingCategoryKey = ''; handleSaveCategory()">添加</NButton>
+          </div>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 库存操作流水弹窗 -->
+    <NModal v-model:show="isStockLogModalOpen" preset="card" title="库存操作流水" style="width: 680px; max-width: 94vw;" :bordered="false">
+      <div class="space-y-2 max-h-[60vh] overflow-y-auto text-xs">
+        <div v-if="!stockLogs.length" class="text-center text-slate-400 py-8">暂无流水记录</div>
+        <div v-for="lg in stockLogs" :key="lg.id" class="p-2.5 rounded-lg border border-slate-100 flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900">{{ lg.itemTitle }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ lg.operatorName }} · {{ lg.reason }}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-bold" :class="lg.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'">
+              {{ lg.oldStock }} → {{ lg.newStock }}（{{ lg.delta >= 0 ? '+' : '' }}{{ lg.delta }}）
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5">{{ new Date(lg.createdAt).toLocaleString('zh-CN', { hour12: false }) }}</div>
+          </div>
         </div>
       </div>
     </NModal>

@@ -1,0 +1,192 @@
+[
+  {
+    "id": "gift_01",
+    "title": "周边开瓶器",
+    "points": 1680,
+    "stock": 58,
+    "category": "CULTURE_GIFT",
+    "image": "",
+    "salesCount": 86,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_02",
+    "title": "自动闭合收纳袋",
+    "points": 1950,
+    "stock": 56,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 82,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_03",
+    "title": "手提袋",
+    "points": 2180,
+    "stock": 54,
+    "category": "CULTURE_GIFT",
+    "image": "",
+    "salesCount": 78,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_04",
+    "title": "精品笔记本",
+    "points": 2680,
+    "stock": 52,
+    "category": "CULTURE_GIFT",
+    "image": "",
+    "salesCount": 74,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_05",
+    "title": "手工咖啡",
+    "points": 2980,
+    "stock": 50,
+    "category": "COUPON",
+    "image": "",
+    "salesCount": 70,
+    "deliveryType": "INSTANT_COUPON"
+  },
+  {
+    "id": "gift_06",
+    "title": "折叠伞",
+    "points": 3480,
+    "stock": 48,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 66,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_07",
+    "title": "艾灸锤",
+    "points": 3750,
+    "stock": 46,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 62,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_08",
+    "title": "午休 U 型枕",
+    "points": 4080,
+    "stock": 44,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 58,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_09",
+    "title": "桌面小风扇",
+    "points": 4560,
+    "stock": 42,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 54,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_10",
+    "title": "雨伞",
+    "points": 4880,
+    "stock": 40,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 50,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_11",
+    "title": "洗浴旅行套装",
+    "points": 5570,
+    "stock": 38,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 46,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_12",
+    "title": "玻璃餐具 6 件套",
+    "points": 5890,
+    "stock": 36,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 42,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_13",
+    "title": "专属文化纪念品",
+    "points": 7880,
+    "stock": 34,
+    "category": "BENEFIT",
+    "image": "",
+    "salesCount": 38,
+    "deliveryType": "HR_APPROVAL"
+  },
+  {
+    "id": "gift_14",
+    "title": "保温杯",
+    "points": 9800,
+    "stock": 32,
+    "category": "CULTURE_GIFT",
+    "image": "",
+    "salesCount": 34,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_15",
+    "title": "充电宝",
+    "points": 13800,
+    "stock": 30,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 30,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_16",
+    "title": "公司月卡停车券",
+    "points": 14800,
+    "stock": 28,
+    "category": "BENEFIT",
+    "image": "",
+    "salesCount": 26,
+    "deliveryType": "HR_APPROVAL"
+  },
+  {
+    "id": "gift_17",
+    "title": "智能手环",
+    "points": 17800,
+    "stock": 26,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 22,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_18",
+    "title": "筋膜枪",
+    "points": 19800,
+    "stock": 24,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 18,
+    "deliveryType": "PICKUP"
+  },
+  {
+    "id": "gift_19",
+    "title": "品牌拉杆箱",
+    "points": 29800,
+    "stock": 22,
+    "category": "OFFICE",
+    "image": "",
+    "salesCount": 14,
+    "deliveryType": "PICKUP"
+  }
+]

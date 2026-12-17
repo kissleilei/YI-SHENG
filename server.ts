@@ -11,6 +11,10 @@ import {
   makeFeedbackNo, saveFeedbackImage, UPLOAD_DIR, FEEDBACK_STATUSES, STATUS_LABELS,
   type Feedback, type FeedbackStatus
 } from './src/server/feedbackCore.ts';
+import {
+  loadMall, saveMall, ensureMallSeed, loadCategories, saveCategories, deleteCategory,
+  createMallItem, setMallStock, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
+} from './src/server/mallAdminCore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -789,6 +793,18 @@ function signSessionToken(payload: TokenPayload): string {
     .update(encodedPayload)
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
+}
+
+/** 从请求头取登录主体（商城管理审计用） */
+function claimsSub(req: any): string {
+  const h = String(req.headers.authorization || '');
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  return verifySessionToken(token)?.sub || 'unknown';
+}
+function claimsName(req: any): string {
+  const sub = claimsSub(req);
+  const m = findMember(sub);
+  return (m as any)?.name || sub;
 }
 
 function verifySessionToken(token: string): TokenPayload | null {
@@ -1759,6 +1775,118 @@ async function startServer() {
   app.get('/api/admin/ops/audit', opsGuard, (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 100, 500);
     res.json({ entries: loadAuditLog().slice(0, limit) });
+  });
+
+  // ===== 积分商城管理（2026-12-17）=====
+  // 商品权威数据：服务端 mallStore.json（首次从种子初始化），所有用户/浏览器一致
+  app.get('/api/mall/state', (_req, res) => {
+    const seedPath = path.resolve(__dirname, 'src/data/mallSeed.json');
+    const seed = JSON.parse(fs.readFileSync(seedPath, 'utf8')) as any[];
+    res.json({ items: ensureMallSeed(seed), categories: loadCategories() });
+  });
+
+  // 前台兑换后同步库存/销量（登录用户，只改这两个字段，防止覆盖后台元数据）
+  app.put('/api/mall/stock', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) { res.status(401).json({ error: '会话未认证' }); return; }
+    const incoming = Array.isArray((req.body || {}).items) ? (req.body as any).items : [];
+    const list = loadMall();
+    for (const inc of incoming) {
+      const target = list.find(i => i.id === inc.id);
+      if (!target) continue;
+      // 只接受减少（兑换消费），不允许通过此接口增加库存
+      if (Number.isFinite(Number(inc.stock)) && Number(inc.stock) <= target.stock) target.stock = Math.max(0, Number(inc.stock));
+      if (Number.isFinite(Number(inc.salesCount)) && Number(inc.salesCount) >= target.salesCount) target.salesCount = Number(inc.salesCount);
+    }
+    saveMall(list);
+    res.json({ ok: true, items: list });
+  });
+
+  // 分类：读取（登录用户）+ 新增/重命名/删除（管理员）
+  app.post('/api/admin/mall/categories', opsGuard, (req, res) => {
+    const b = req.body || {};
+    const label = typeof b.label === 'string' ? b.label.trim() : '';
+    const key = typeof b.key === 'string' ? b.key.trim() : '';
+    if (!label) { res.status(400).json({ error: '分类名称不能为空' }); return; }
+    const cats = loadCategories();
+    if (key) {
+      const target = cats.find(c => c.key === key);
+      if (!target) { res.status(404).json({ error: '分类不存在' }); return; }
+      target.label = label.slice(0, 30);
+    } else {
+      const newKey = `CUSTOM_${Date.now().toString(36).toUpperCase()}`;
+      if (cats.some(c => c.label === label)) { res.status(400).json({ error: '分类名称已存在' }); return; }
+      cats.push({ key: newKey, label: label.slice(0, 30) });
+    }
+    saveCategories(cats);
+    appendAudit({ operator: claimsSub(req), action: '商品分类变更', targetLabel: label });
+    res.json({ ok: true, categories: cats });
+  });
+
+  app.delete('/api/admin/mall/categories/:key', opsGuard, (req, res) => {
+    const result = deleteCategory(String(req.params.key));
+    if (!result.ok) { res.status(400).json({ error: result.error }); return; }
+    appendAudit({ operator: claimsSub(req), action: '删除商品分类', targetLabel: String(req.params.key) });
+    res.json({ ok: true, categories: loadCategories() });
+  });
+
+  // 图片上传（管理员）：base64 落盘 + 三重校验
+  app.post('/api/admin/mall/image', opsGuard, (req, res) => {
+    try {
+      const url = saveMallImage((req.body || {}).dataUrl || '');
+      res.status(201).json({ ok: true, url });
+    } catch (e: any) { res.status(400).json({ error: e?.message || '图片上传失败' }); return; }
+  });
+
+  // 图片读取（公开可读：<img> 标签无法带 Authorization header；文件名随机不可枚举）
+  app.get('/api/admin/mall/image/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!/^mall_[a-z0-9_]+\.(png|jpg|webp)$/i.test(name)) { res.status(400).end(); return; }
+    const file = path.join(MALL_UPLOAD_DIR, name);
+    if (!fs.existsSync(file)) { res.status(404).end(); return; }
+    const ext = path.extname(name).toLowerCase();
+    res.setHeader('Content-Type', ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    fs.createReadStream(file).pipe(res);
+  });
+
+  // 上架新商品（管理员）
+  app.post('/api/admin/mall/items', opsGuard, (req, res) => {
+    const b = req.body || {};
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    const points = Number(b.points), stock = Number(b.stock);
+    if (!title || !Number.isFinite(points) || points < 1 || !Number.isFinite(stock) || stock < 0) {
+      res.status(400).json({ error: '请填写商品名称、积分和库存' }); return;
+    }
+    const operator = { id: claimsSub(req), name: claimsName(req) };
+    const created = createMallItem({
+      title, points, stock: Math.round(stock),
+      category: typeof b.category === 'string' ? b.category : 'CUSTOM',
+      image: typeof b.image === 'string' ? b.image : '',
+      deliveryType: typeof b.deliveryType === 'string' ? b.deliveryType : 'PICKUP',
+      highlight: typeof b.highlight === 'string' ? b.highlight.slice(0, 60) : '',
+      desc: typeof b.desc === 'string' ? b.desc.slice(0, 500) : ''
+    }, operator);
+    appendAudit({ operator: operator.id, action: '上架商城商品', targetLabel: title });
+    res.status(201).json({ ok: true, item: created, items: loadMall() });
+  });
+
+  // 库存直接设值（管理员）：带原因 + 流水
+  app.patch('/api/admin/mall/items/:id/stock', opsGuard, (req, res) => {
+    const b = req.body || {};
+    const stock = Number(b.stock);
+    if (!Number.isFinite(stock) || stock < 0) { res.status(400).json({ error: '库存必须是非负数字' }); return; }
+    const operator = { id: claimsSub(req), name: claimsName(req) };
+    const item = setMallStock(String(req.params.id), stock, typeof b.reason === 'string' ? b.reason.slice(0, 200) : '', operator);
+    if (!item) { res.status(404).json({ error: '商品不存在' }); return; }
+    appendAudit({ operator: operator.id, action: '调整商城库存', targetLabel: `${item.title} → ${item.stock}` });
+    res.json({ ok: true, item, items: loadMall() });
+  });
+
+  // 库存操作流水（管理员）
+  app.get('/api/admin/mall/stock-logs', opsGuard, (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 100, 500);
+    res.json({ logs: loadStockLogs().slice(0, limit) });
   });
 
   // ===== 平台意见反馈（2026-12-16 临时增量功能）=====

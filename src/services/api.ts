@@ -27,6 +27,8 @@ import { decideAward } from '@/services/activityPoints';
 import { schedulePointsPush } from '@/services/pointsSync';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import { normalizeCreatedAt } from '@/utils/timeNormalize';
+import { pullMall, pushMallStock } from '@/services/mallSync';
+import { useUserStore } from '@/stores/user';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
 import sceneNightRunImg from '@/assets/images/scene_night_run_1795607120800.webp';
@@ -1810,7 +1812,79 @@ export const cultureApi = {
 
   // 9. 积分商城与企业内部福利兑换体系
   async getMallItems(): Promise<MallItem[]> {
-    return getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+    const serverItems = await pullMall();
+    return serverItems || getStored<MallItem[]>(SHARED_KEYS.MALL, INITIAL_MALL_ITEMS);
+  },
+
+  // ===== 商城后台管理（2026-12-17）=====
+  async getMallCategories(): Promise<Array<{ key: string; label: string; builtin?: boolean }>> {
+    try {
+      const res = await fetch('/api/mall/state', { headers: { Authorization: `Bearer ${useUserStore().accessToken || ''}` } });
+      if (res.ok) return (await res.json()).categories || [];
+    } catch { /* 静态站降级 */ }
+    return [
+      { key: 'BENEFIT', label: '带薪与弹性特权' }, { key: 'OFFICE', label: '效率办公装备' },
+      { key: 'CULTURE_GIFT', label: '文化定制周边' }, { key: 'COUPON', label: '园区消费券' }
+    ];
+  },
+
+  async uploadMallImage(dataUrl: string): Promise<string> {
+    const res = await fetch('/api/admin/mall/image', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify({ dataUrl })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '图片上传失败');
+    return data.url;
+  },
+
+  async createMallItemServer(payload: Record<string, any>): Promise<MallItem[]> {
+    const res = await fetch('/api/admin/mall/items', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '上架失败');
+    setStored(SHARED_KEYS.MALL, data.items);
+    return data.items;
+  },
+
+  async setMallStockServer(itemId: string, stock: number, reason: string): Promise<MallItem[]> {
+    const res = await fetch(`/api/admin/mall/items/${encodeURIComponent(itemId)}/stock`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify({ stock, reason })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '库存调整失败');
+    setStored(SHARED_KEYS.MALL, data.items);
+    return data.items;
+  },
+
+  async getMallStockLogs(): Promise<any[]> {
+    try {
+      const res = await fetch('/api/admin/mall/stock-logs?limit=100', { headers: { Authorization: `Bearer ${useUserStore().accessToken || ''}` } });
+      if (res.ok) return (await res.json()).logs || [];
+    } catch { /* 静态站降级 */ }
+    return [];
+  },
+
+  async saveMallCategory(label: string, key?: string): Promise<any[]> {
+    const res = await fetch('/api/admin/mall/categories', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify({ label, key })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '分类保存失败');
+    return data.categories;
+  },
+
+  async deleteMallCategory(key: string): Promise<any[]> {
+    const res = await fetch(`/api/admin/mall/categories/${encodeURIComponent(key)}`, {
+      method: 'DELETE', headers: { Authorization: `Bearer ${useUserStore().accessToken || ''}` }
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '分类删除失败');
+    return data.categories;
   },
 
   async getMallOrders(uid = activeUserId): Promise<MallOrder[]> {
@@ -1944,6 +2018,7 @@ export const cultureApi = {
     });
 
     setStored(SHARED_KEYS.MALL, mall);
+    void pushMallStock(mall);
     setStored(userKey('orders', uid), orders);
     setStored(userKey('point_v2', uid), point);
     setStored(userKey('flows', uid), flows);
