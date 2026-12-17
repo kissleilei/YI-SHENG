@@ -32,7 +32,8 @@ import {
   ShieldCheck,
   Search,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  MessageSquare
 } from 'lucide-vue-next';
 
 const route = useRoute();
