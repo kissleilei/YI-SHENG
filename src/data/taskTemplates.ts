@@ -45,19 +45,6 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     progress: 0, target: 2, status: 'TODO', icon: 'BookOpen', trigger: 'POST'
   },
   {
-    id: 'tsk_04',
-    title: '本周报名参与任意1项文化活动',
-    description: '走出会位与跨部门伙伴面对面交流，激发跨界灵感',
-    type: 'WEEKLY',
-    expReward: 100,
-    pointReward: 50,
-    progress: 0,
-    target: 1,
-    status: 'TODO',
-    icon: 'CalendarCheck',
-    trigger: 'ACTIVITY'
-  },
-  {
     id: 'tsk_05',
     title: '累计获得同事赞誉感谢达 50 次',
     description: '践行客户第一与坦诚合作，赢得同侪深度信赖',
@@ -78,6 +65,12 @@ export function loadTaskTemplates(): Task[] {
   // 已改为额度账本 4 项(签到/点赞/评论/发布)。检测到旧模板自动替换为新默认，
   // 避免老员工 localStorage 里还留着会导致进度映射错误的旧任务。
   const isOld = Array.isArray(saved) && saved.some(t => ['tsk_01', 'tsk_02', 'tsk_03'].includes(t.id));
+  // 2026-12-18 管理层取消「本周报名参与任意1项文化活动」(tsk_04)，从已存模板中剔除
+  if (Array.isArray(saved) && saved.some(t => t.id === 'tsk_04')) {
+    const cleaned = saved.filter(t => t.id !== 'tsk_04');
+    writeJSON(STORAGE_KEY, cleaned);
+    return cleaned;
+  }
   if (!Array.isArray(saved) || !saved.length || isOld) {
     const fresh = DEFAULT_TASK_TEMPLATES.map(t => ({ ...t }));
     writeJSON(STORAGE_KEY, fresh);

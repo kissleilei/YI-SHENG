@@ -265,9 +265,7 @@ const advancedQuotaTasks = computed<Task[]>(() => {
     { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张',
       exp: 10, points: 2, target: 4, progress: sentCount, cumulative: false, icon: 'HeartHandshake' },
     { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制',
-      exp: 120, points: 50, target: UNLIMITED, progress: 0, cumulative: true, icon: 'BookOpen' },
-    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次',
-      exp: 20, points: 0, target: 3, progress: 0, cumulative: false, icon: 'CalendarCheck' }
+      exp: 120, points: 50, target: UNLIMITED, progress: 0, cumulative: true, icon: 'BookOpen' }
   ];
   return defs.map(d => {
     const full = !d.cumulative && d.progress >= d.target;
@@ -304,7 +302,8 @@ const achievementTasks = computed<Task[]>(() =>
 );
 
 // 非每日/非成就任务（仅每周）沿用旧模板
-const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type === 'WEEKLY'));
+// 2026-12-18 管理层取消「本周报名参与任意1项文化活动」(tsk_04)：过滤掉老用户已存的任务
+const nonDailyTasks = computed(() => growthStore.tasks.filter(t => t.type === 'WEEKLY' && t.id !== 'tsk_04'));
 
 // 任务筛选与今日进度统计
 const filteredTasks = computed<Task[]>(() => {
@@ -327,6 +326,17 @@ const pagedTasks = computed(() => {
   const start = (taskPage.value - 1) * TASK_PAGE_SIZE;
   return filteredTasks.value.slice(start, start + TASK_PAGE_SIZE);
 });
+// 2026-12-18：周任务全取消后，「每周挑战」页签自动隐藏，避免空页
+const taskTabs = computed(() => {
+  const tabs: { key: string; label: string }[] = [
+    { key: 'DAILY', label: '每日任务' },
+    { key: 'ADVANCED', label: '进阶任务' }
+  ];
+  if (nonDailyTasks.value.length > 0) tabs.push({ key: 'WEEKLY', label: '每周挑战' });
+  tabs.push({ key: 'ACHIEVEMENT', label: '成就里程碑' });
+  return tabs;
+});
+
 function switchTaskTab(key: string) {
   activeTaskTab.value = key as any;
   taskPage.value = 1; // 切换 tab 回到第 1 页
@@ -854,12 +864,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <button
-                v-for="tab in [
-                  { key: 'DAILY', label: '每日任务' },
-                  { key: 'ADVANCED', label: '进阶任务' },
-                  { key: 'WEEKLY', label: '每周挑战' },
-                  { key: 'ACHIEVEMENT', label: '成就里程碑' }
-                ]"
+                v-for="tab in taskTabs"
                 :key="tab.key"
                 @click="switchTaskTab(tab.key)"
                 class="px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"

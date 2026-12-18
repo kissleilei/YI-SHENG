@@ -263,18 +263,6 @@ export const INITIAL_TASKS: Task[] = [
     icon: 'MessageSquarePlus'
   },
   {
-    id: 'tsk_04',
-    title: '本周报名参与任意1项文化活动',
-    description: '走出会位与跨部门伙伴面对面交流，激发跨界灵感',
-    type: 'WEEKLY',
-    expReward: 100,
-    pointReward: 50,
-    progress: 0,
-    target: 1,
-    status: 'TODO',
-    icon: 'CalendarCheck'
-  },
-  {
     id: 'tsk_05',
     title: '累计获得同事赞誉感谢达 50 次',
     description: '践行客户第一与坦诚合作，赢得同侪深度信赖',
