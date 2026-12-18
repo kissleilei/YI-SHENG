@@ -35,3 +35,7 @@ service.log
 
 # 验收脚本临时截图（不入库，交付用截图统一归档到 Vxx-* 目录）
 shots-*/
+
+# 企业故事投稿运行时数据（不入库）
+src/data/storyStore.json
+src/data/storyUploads/

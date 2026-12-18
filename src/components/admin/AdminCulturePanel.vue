@@ -4,8 +4,10 @@
  * 可视化编辑：直接改文字、上传图片/视频，不再有 JSON 代码。
  * 文字存 localStorage，图片/视频 Blob 存 IndexedDB。
  */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { NButton, NInput, NModal, useMessage } from 'naive-ui';
+import { RefreshCw } from 'lucide-vue-next';
+import { useUserStore } from '@/stores/user';
 import {
   loadCultureContent,
   saveCultureSection,
@@ -18,6 +20,7 @@ import { saveMedia, deleteMedia, mediaUrl, hasMedia, compressImage } from '@/ser
 import { cultureApi } from '@/services/api';
 
 const message = useMessage();
+const userStore = useUserStore();
 
 const sections: Array<{ key: CultureContentKey; label: string; icon: string }> = [
   { key: 'stories', label: CULTURE_SECTION_LABELS.stories, icon: '📖' },
@@ -53,7 +56,89 @@ function itemSummary(item: Record<string, any>): string {
   return String(item.tagline || item.desc || item.summary || item.author || item.category || '');
 }
 
-onMounted(() => { /* 媒体由 App 启动时加载，这里只用缓存 */ });
+// ===== 企业故事投稿审核（2026-12-18 新增）=====
+const submissions = ref<any[]>([]);
+const submissionCounts = ref({ PENDING: 0, APPROVED: 0, REJECTED: 0 });
+const subLoading = ref(false);
+const subFilter = ref('');
+const activeSubmission = ref<any | null>(null);
+const showReviewModal = ref(false);
+const reviewRemark = ref('');
+const reviewSaving = ref(false);
+
+const SUBMISSION_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PENDING: { label: '待审核', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  APPROVED: { label: '已通过', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  REJECTED: { label: '已驳回', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+};
+function subStatusMeta(status: string) {
+  return SUBMISSION_STATUS_META[status] || { label: status, cls: 'bg-slate-50 text-slate-600 border-slate-200' };
+}
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso || '');
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+async function loadSubmissions() {
+  if (!userStore.accessToken) return;
+  subLoading.value = true;
+  try {
+    const q = subFilter.value ? `?status=${subFilter.value}` : '';
+    const res = await fetch(`/api/admin/culture/story-submissions${q}`, {
+      headers: { Authorization: `Bearer ${userStore.accessToken}` }
+    });
+    if (res.status === 403) { message.error('当前账号无故事投稿审核权限'); return; }
+    if (!res.ok) throw new Error('加载投稿失败');
+    const data = await res.json();
+    submissions.value = data.items || [];
+    submissionCounts.value = data.counts || { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+  } catch (e: any) {
+    message.error(e?.message || '加载投稿失败');
+  } finally {
+    subLoading.value = false;
+  }
+}
+
+function openReview(sub: any) {
+  activeSubmission.value = sub;
+  reviewRemark.value = '';
+  showReviewModal.value = true;
+}
+
+async function reviewSubmission(status: 'APPROVED' | 'REJECTED') {
+  if (!activeSubmission.value) return;
+  if (status === 'REJECTED' && !reviewRemark.value.trim()) {
+    message.warning('驳回需填写原因，便于作者修改后重新投稿');
+    return;
+  }
+  reviewSaving.value = true;
+  try {
+    const res = await fetch(`/api/admin/culture/story-submissions/${activeSubmission.value.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userStore.accessToken || ''}`
+      },
+      body: JSON.stringify({ status, remark: reviewRemark.value.trim() })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || '审核失败');
+    showReviewModal.value = false;
+    message.success(status === 'APPROVED' ? '已通过并发布到前台企业故事，作者将获得 +120 经验 / +50 积分' : '已驳回该投稿');
+    await loadSubmissions();
+  } catch (e: any) {
+    message.error(e?.message || '审核失败');
+  } finally {
+    reviewSaving.value = false;
+  }
+}
+
+onMounted(() => {
+  /* 媒体由 App 启动时加载，这里只用缓存 */
+  void loadSubmissions();
+});
+watch(activeKey, (k) => { if (k === 'stories') void loadSubmissions(); });
 
 function selectSection(key: CultureContentKey) { activeKey.value = key; editingIndex.value = null; }
 
@@ -214,6 +299,60 @@ function handleReset() {
       >{{ s.icon }} {{ s.label }}</button>
     </div>
 
+    <!-- 故事投稿审核（仅企业故事分类显示） -->
+    <div v-if="activeKey === 'stories'" class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">故事投稿审核</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">员工在文化中心提交的稿件；通过后自动发布到前台「企业故事」，作者可得 +120 经验 / +50 积分</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button
+            v-for="f in [
+              { k: '', l: `全部 ${submissionCounts.PENDING + submissionCounts.APPROVED + submissionCounts.REJECTED}` },
+              { k: 'PENDING', l: `待审核 ${submissionCounts.PENDING}` },
+              { k: 'APPROVED', l: `已通过 ${submissionCounts.APPROVED}` },
+              { k: 'REJECTED', l: `已驳回 ${submissionCounts.REJECTED}` }
+            ]"
+            :key="f.k"
+            type="button"
+            @click="subFilter = f.k; loadSubmissions()"
+            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer"
+            :class="subFilter === f.k
+              ? 'bg-blue-600 text-white border-blue-600'
+              : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'"
+          >{{ f.l }}</button>
+          <button
+            type="button"
+            @click="loadSubmissions()"
+            class="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] text-slate-600 hover:border-blue-300 hover:text-blue-600 cursor-pointer"
+          >
+            <RefreshCw class="w-3 h-3" :class="subLoading ? 'animate-spin' : ''" />
+            刷新
+          </button>
+        </div>
+      </div>
+      <div v-if="subLoading && !submissions.length" class="py-8 text-center text-xs text-slate-400">正在加载投稿…</div>
+      <div v-else-if="!submissions.length" class="py-8 text-center text-xs text-slate-400">暂无投稿记录</div>
+      <div
+        v-for="sub in submissions"
+        :key="sub.id"
+        @click="openReview(sub)"
+        class="px-4 py-3 flex items-center gap-3 cursor-pointer transition-colors hover:bg-slate-50/80 border-t border-slate-100"
+      >
+        <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-bold" :class="subStatusMeta(sub.status).cls">
+          {{ subStatusMeta(sub.status).label }}
+        </span>
+        <div class="min-w-0 flex-1">
+          <div class="text-xs font-semibold text-slate-900 truncate">{{ sub.title }}</div>
+          <div class="text-[11px] text-slate-500 truncate mt-0.5">
+            {{ sub.authorName }}<span v-if="sub.department"> · {{ sub.department }}</span> · {{ formatTime(sub.createdAt) }}
+          </div>
+        </div>
+        <span class="text-[11px] text-blue-600 font-semibold shrink-0">{{ sub.status === 'PENDING' ? '点击审核' : '查看' }}</span>
+      </div>
+    </div>
+
     <!-- 条目列表：紧凑摘要一眼看全，点击弹窗编辑 -->
     <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div
@@ -315,6 +454,58 @@ function handleReset() {
         <div class="pt-3 border-t border-slate-200 flex justify-end gap-2 sticky bottom-0 bg-white">
           <NButton size="small" @click="isEditModalOpen = false">关闭</NButton>
           <NButton size="small" type="primary" @click="saveCurrent(); isEditModalOpen = false">保存修改</NButton>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 投稿详情与审核弹窗 -->
+    <NModal
+      v-model:show="showReviewModal"
+      preset="card"
+      :title="activeSubmission ? `投稿审核 · ${activeSubmission.title}` : '投稿审核'"
+      style="width: 680px; max-width: 94vw; max-height: 88vh; overflow-y: auto;"
+    >
+      <div v-if="activeSubmission" class="space-y-4 text-xs">
+        <div class="flex items-center justify-between gap-3 text-[11px] text-slate-500 pb-2 border-b border-slate-100 flex-wrap">
+          <span>作者：{{ activeSubmission.authorName }}<span v-if="activeSubmission.department">（{{ activeSubmission.department }}）</span></span>
+          <span>提交时间：{{ formatTime(activeSubmission.createdAt) }}</span>
+        </div>
+        <div v-if="activeSubmission.coverUrl" class="h-40 rounded-xl overflow-hidden border border-slate-200">
+          <img :src="resolveMedia(activeSubmission.coverUrl)" alt="投稿封面" class="w-full h-full object-cover" />
+        </div>
+        <div v-if="activeSubmission.summary" class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed">
+          摘要：{{ activeSubmission.summary }}
+        </div>
+        <div class="whitespace-pre-line leading-relaxed text-slate-700 max-h-64 overflow-y-auto pr-1">{{ activeSubmission.content }}</div>
+
+        <div v-if="activeSubmission.status === 'PENDING'" class="space-y-2 pt-3 border-t border-slate-100">
+          <label class="block text-[11px] font-semibold text-slate-600">审核意见（驳回必填，将展示给作者）</label>
+          <NInput
+            v-model:value="reviewRemark"
+            type="textarea"
+            size="small"
+            :autosize="{ minRows: 2, maxRows: 4 }"
+            maxlength="200"
+            placeholder="通过可留空；驳回请写明原因，便于作者修改后重新投稿"
+          />
+          <div class="flex justify-end gap-2 pt-1">
+            <NButton size="small" :loading="reviewSaving" @click="reviewSubmission('REJECTED')">驳回</NButton>
+            <NButton size="small" type="primary" :loading="reviewSaving" @click="reviewSubmission('APPROVED')">通过并发布</NButton>
+          </div>
+        </div>
+        <div v-else class="space-y-2 pt-3 border-t border-slate-100 text-[11px]">
+          <div class="text-slate-600">
+            审核结果：
+            <b :class="activeSubmission.status === 'APPROVED' ? 'text-emerald-600' : 'text-rose-600'">
+              {{ activeSubmission.status === 'APPROVED' ? '已通过并发布' : '已驳回' }}
+            </b>
+            <span v-if="activeSubmission.reviewerName"> · {{ activeSubmission.reviewerName }}</span>
+            <span v-if="activeSubmission.reviewedAt" class="text-slate-400"> · {{ formatTime(activeSubmission.reviewedAt) }}</span>
+          </div>
+          <div v-if="activeSubmission.reviewRemark" class="text-slate-600">审核意见：{{ activeSubmission.reviewRemark }}</div>
+          <div class="flex justify-end">
+            <NButton size="small" @click="showReviewModal = false">关闭</NButton>
+          </div>
         </div>
       </div>
     </NModal>

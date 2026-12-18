@@ -43,6 +43,30 @@ let version = -1;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * 首次快照同步就绪信号（2026-12-18）：
+ * 启动时 AppLayout 会拉服务端快照覆盖本地，任何「本地发奖/发分」都要等这次覆盖结束，
+ * 否则刚发到本地的奖励会被远端旧快照盖掉（如投稿审核通过后的作者奖励补发）。
+ */
+let initialSyncDone = false;
+let readyResolvers: Array<() => void> = [];
+function markInitialSyncDone(): void {
+  if (initialSyncDone) return;
+  initialSyncDone = true;
+  const fns = readyResolvers; readyResolvers = [];
+  fns.forEach(fn => { try { fn(); } catch { /* 忽略 */ } });
+}
+/** 等待启动快照同步完成（最多等 4 秒；无后端/未调用同步时兜底放行） */
+export function whenPointsReady(timeoutMs = 4000): Promise<void> {
+  if (initialSyncDone) return Promise.resolve();
+  return new Promise(resolve => {
+    let settled = false;
+    const done = () => { if (!settled) { settled = true; resolve(); } };
+    readyResolvers.push(done);
+    setTimeout(done, timeoutMs);
+  });
+}
+
 function currentToken(): string {
   try { return useUserStore().accessToken || ''; } catch { return ''; }
 }
@@ -112,20 +136,24 @@ async function fetchState(): Promise<PointsSnapshot | null> {
  * 登录进入时调用：服务端有快照 → 覆盖本地；服务端为空 → 把本地首次上传（迁移老用户）。
  */
 export async function syncPointsOnStart(): Promise<'offline' | 'seeded' | 'synced'> {
-  const remote = await fetchState();
-  if (!remote) return 'offline';
-  const localHasData = Object.keys(readLocalSnapshot().point || {}).length > 0;
-  if (!remote.point || Object.keys(remote.point).length === 0) {
-    if (localHasData) {
-      await pushPoints(true);
-      return 'seeded';
+  try {
+    const remote = await fetchState();
+    if (!remote) return 'offline';
+    const localHasData = Object.keys(readLocalSnapshot().point || {}).length > 0;
+    if (!remote.point || Object.keys(remote.point).length === 0) {
+      if (localHasData) {
+        await pushPoints(true);
+        return 'seeded';
+      }
+      return 'synced';
     }
+    version = Number(remote.version) || 0;
+    writeLocalSnapshot(remote);
+    notify();
     return 'synced';
+  } finally {
+    markInitialSyncDone();
   }
-  version = Number(remote.version) || 0;
-  writeLocalSnapshot(remote);
-  notify();
-  return 'synced';
 }
 
 export async function pushPoints(force = false): Promise<'ok' | 'conflict' | 'offline' | 'rejected'> {

@@ -15,6 +15,11 @@ import {
   loadMall, saveMall, ensureMallSeed, loadCategories, saveCategories, deleteCategory,
   createMallItem, setMallStock, setMallPoints, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
 } from './src/server/mallAdminCore.ts';
+import {
+  loadStoryStore, saveStoryStore, saveStoryCover, buildPublishedStory,
+  STORY_SUBMISSION_STATUSES, STORY_STATUS_LABELS, STORY_UPLOAD_DIR,
+  type StorySubmission, type StorySubmissionStatus
+} from './src/server/storyCore.ts';
 import { saveActivityImage, ACTIVITY_UPLOAD_DIR } from './src/server/activityImageCore.ts';
 import { loadWords, saveWords, filterText, DEFAULT_WORDS } from './src/server/sensitiveFilter.ts';
 
@@ -2138,6 +2143,148 @@ async function startServer() {
     appendAudit({ operator: item.handlerId, action: '意见反馈处理', targetId: item.feedbackNo,
       targetLabel: `${STATUS_LABELS[oldStatus] || oldStatus} → ${STATUS_LABELS[item.status]}` });
     res.json({ ok: true, item });
+  });
+
+  // ===== 企业故事投稿与发布（2026-12-18 增量功能）=====
+  // 投稿：任何登录用户；校验标题/正文长度；同人同标题 30 秒内防重复；封面可选（base64 服务端校验后落盘）
+  app.post('/api/culture/stories/submissions', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const b = req.body || {};
+    const title = typeof b.title === 'string' ? b.title.trim() : '';
+    const summary = typeof b.summary === 'string' ? b.summary.trim() : '';
+    const content = typeof b.content === 'string' ? b.content.trim() : '';
+    if (!title || !content) { res.status(400).json({ error: '请填写故事标题和正文' }); return; }
+    if (title.length < 4 || title.length > 40) { res.status(400).json({ error: '标题需 4–40 个字' }); return; }
+    if (content.length < 80 || content.length > 8000) { res.status(400).json({ error: '正文需 80–8000 字，讲清一件真实小事即可' }); return; }
+    if (summary.length > 100) { res.status(400).json({ error: '摘要不超过 100 字' }); return; }
+
+    const store = loadStoryStore();
+    const nowMs = Date.now();
+    const dup = store.submissions.find(s =>
+      s.authorId === claims.sub && s.title === title && (nowMs - Date.parse(s.createdAt)) < 30_000);
+    if (dup) { res.status(409).json({ error: '请勿重复提交同一篇故事', submissionId: dup.id }); return; }
+
+    let coverUrl = '';
+    if (typeof b.coverDataUrl === 'string' && b.coverDataUrl.startsWith('data:')) {
+      try { coverUrl = saveStoryCover(b.coverDataUrl); }
+      catch (e: any) { res.status(400).json({ error: e?.message || '封面图片上传失败' }); return; }
+    }
+
+    const member = findMember(claims.sub) || loadDirectory().find((m: any) => m.id === claims.sub) || null;
+    const now = new Date().toISOString();
+    const item: StorySubmission = {
+      id: `stsub_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+      title,
+      summary,
+      content,
+      coverUrl,
+      authorId: claims.sub,
+      authorName: (member as any)?.name || claims.sub,
+      department: (member as any)?.department || '',
+      status: 'PENDING',
+      reviewRemark: '',
+      reviewerId: '',
+      reviewerName: '',
+      createdAt: now,
+      reviewedAt: '',
+      publishedStoryId: ''
+    };
+    store.submissions.unshift(item);
+    saveStoryStore(store);
+    appendAudit({ operator: item.authorId, action: '提交企业故事投稿', targetId: item.id, targetLabel: item.title });
+    res.status(201).json({ ok: true, item });
+  });
+
+  // 我的投稿记录（含审核状态与驳回原因）
+  app.get('/api/culture/stories/submissions/mine', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return; }
+    const items = loadStoryStore().submissions
+      .filter(s => s.authorId === claims.sub)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({ items });
+  });
+
+  // 已发布故事（前台「企业故事」栏目并入展示；公开内容不做鉴权）
+  app.get('/api/culture/stories', (_req, res) => {
+    const items = [...loadStoryStore().published]
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items });
+  });
+
+  // 故事封面图（公开展示内容；文件名白名单校验防穿越）
+  app.get('/api/culture/story-image/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!/^st_[a-z0-9_]+\.(png|jpg|webp)$/i.test(name)) { res.status(400).end(); return; }
+    const file = path.join(STORY_UPLOAD_DIR, name);
+    if (!fs.existsSync(file)) { res.status(404).end(); return; }
+    const ext = path.extname(name).toLowerCase();
+    res.setHeader('Content-Type', ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    fs.createReadStream(file).pipe(res);
+  });
+
+  // 后台投稿列表：仅 opsGuard 授权管理员；按状态/关键词筛选
+  app.get('/api/admin/culture/story-submissions', opsGuard, (req, res) => {
+    const q = req.query;
+    let items = loadStoryStore().submissions;
+    const counts = { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+    for (const s of items) { if (s.status in counts) counts[s.status as keyof typeof counts] += 1; }
+    if (q.status) items = items.filter(s => s.status === q.status);
+    if (q.keyword) items = items.filter(s => s.title.includes(String(q.keyword)) || s.authorName.includes(String(q.keyword)));
+    items = [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({ items, counts, statuses: STORY_SUBMISSION_STATUSES, statusLabels: STORY_STATUS_LABELS });
+  });
+
+  // 后台审核：通过（生成并发布故事）/ 驳回（必须填写原因）
+  app.patch('/api/admin/culture/story-submissions/:id', opsGuard, (req, res) => {
+    const store = loadStoryStore();
+    const item = store.submissions.find(s => s.id === req.params.id);
+    if (!item) { res.status(404).json({ error: '投稿不存在' }); return; }
+    const b = req.body || {};
+    const nextStatus = b.status as StorySubmissionStatus;
+    const remark = typeof b.remark === 'string' ? b.remark.trim().slice(0, 500) : '';
+    if (nextStatus !== 'APPROVED' && nextStatus !== 'REJECTED') {
+      res.status(400).json({ error: '审核结果只能是「通过」或「驳回」' }); return;
+    }
+    if (item.status === 'APPROVED') {
+      res.status(409).json({ error: '该投稿已通过并发布，无需重复审核' }); return;
+    }
+    if (nextStatus === 'REJECTED' && !remark) {
+      res.status(400).json({ error: '驳回需填写原因，便于作者修改后重新投稿' }); return;
+    }
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const claims = token ? verifySessionToken(token) : null;
+    const adminMember = claims ? (findMember(claims.sub) || loadDirectory().find((m: any) => m.id === claims.sub)) : null;
+    const nowIso = new Date().toISOString();
+    item.reviewerId = claims?.sub || '';
+    item.reviewerName = (adminMember as any)?.name || claims?.sub || '';
+    item.reviewRemark = remark;
+    item.reviewedAt = nowIso;
+    item.status = nextStatus;
+
+    let story = null;
+    if (nextStatus === 'APPROVED') {
+      story = buildPublishedStory(item);
+      item.publishedStoryId = story.id;
+      store.published.unshift(story);
+    }
+    saveStoryStore(store);
+    appendAudit({
+      operator: item.reviewerId,
+      action: nextStatus === 'APPROVED' ? '企业故事投稿通过并发布' : '企业故事投稿驳回',
+      targetId: item.id,
+      targetLabel: `${item.title}（${item.authorName}）`,
+      reason: remark
+    });
+    res.json({ ok: true, item, story });
   });
 
   app.get('/api/auth/me', (req, res) => {

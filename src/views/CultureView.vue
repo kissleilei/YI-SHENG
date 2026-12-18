@@ -7,6 +7,7 @@ import {
   NDrawer, 
   NDrawerContent,
   NModal,
+  NInput,
   useMessage 
 } from 'naive-ui';
 import { 
@@ -28,12 +29,18 @@ import {
   Target,
   Trophy,
   Award,
-  BarChart3
+  BarChart3,
+  PenLine,
+  Sparkles,
+  Send,
+  ImagePlus,
+  Clock,
+  X
 } from 'lucide-vue-next';
 import valuesBannerImg from '@/assets/images/文化价值观横幅.png';
 import { useUserStore } from '@/stores/user';
 import { useGrowthStore } from '@/stores/growth';
-import { getStored, setStored } from '@/services/api';
+import { getStored, setStored, cultureApi } from '@/services/api';
 import { loadCultureContent, CULTURE_SECTION_LABELS } from '@/data/cultureContent';
 import { mediaUrl, loadAllMedia } from '@/services/mediaStore';
 import { PERSON_AVATARS } from '@/utils/avatars';
@@ -41,6 +48,7 @@ import sceneHackathonImg from '@/assets/images/scene_hackathon_team_179560711993
 import sceneVolunteerReadingImg from '@/assets/images/scene_volunteer_reading_1795607120055.webp';
 import sceneCultureCollabImg from '@/assets/images/scene_culture_collaboration_1795607121820.webp';
 import { findTaskByTrigger } from '@/utils/taskUtils';
+import { whenPointsReady } from '@/services/pointsSync';
 
 const message = useMessage();
 const userStore = useUserStore();
@@ -48,7 +56,11 @@ const growthStore = useGrowthStore();
 
 const activeTab = ref('stories');
 
-onMounted(() => { loadAllMedia(); });
+onMounted(() => {
+  loadAllMedia();
+  void loadPublishedStories();
+  void loadMySubmissions(true);
+});
 
 const STORY_STATE_KEY = 'yisheng_culture_stories_state_v1';
 
@@ -108,6 +120,179 @@ function persistStoriesState() {
     next[s.id] = { likes: s.likes, isLiked: s.isLiked, isCollected: s.isCollected };
   }
   setStored(STORY_STATE_KEY, next);
+}
+
+// ===== 企业故事投稿（2026-12-18 新增：员工投稿 → 审核 → 发布上架 → 作者奖励）=====
+const showStorySubmitModal = ref(false);
+const showMySubmissionsModal = ref(false);
+const submittingStory = ref(false);
+const storyForm = ref({ title: '', summary: '', content: '' });
+const storyCoverDataUrl = ref('');
+const storyCoverError = ref('');
+const mySubmissions = ref<any[]>([]);
+const mySubmissionsLoading = ref(false);
+
+const pendingSubmissionCount = computed(() => mySubmissions.value.filter((s: any) => s.status === 'PENDING').length);
+const canSubmitStory = computed(() => {
+  const f = storyForm.value;
+  const t = f.title.trim();
+  const c = f.content.trim();
+  return t.length >= 4 && t.length <= 40 && c.length >= 80 && c.length <= 8000
+    && f.summary.trim().length <= 100 && !submittingStory.value;
+});
+
+const SUBMISSION_STATUS_META: Record<string, { label: string; cls: string }> = {
+  PENDING: { label: '待审核', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  APPROVED: { label: '已通过', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  REJECTED: { label: '已驳回', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+};
+function submissionStatusMeta(status: string) {
+  return SUBMISSION_STATUS_META[status] || { label: status, cls: 'bg-slate-50 text-slate-600 border-slate-200' };
+}
+function formatStoryTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso || '');
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 并入服务端已发布（投稿审核通过）的故事：按 id 去重，新故事排在最前 */
+async function loadPublishedStories() {
+  try {
+    const res = await fetch('/api/culture/stories');
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const remote: any[] = Array.isArray(data?.items) ? data.items : [];
+    if (!remote.length) return;
+    const existing = new Set(stories.value.map((s: any) => s.id));
+    const incoming = remote
+      .filter(r => r && r.id && !existing.has(r.id))
+      .map(r => ({
+        ...r,
+        cover: r.cover || sceneCultureCollabImg,
+        summary: r.summary || String(r.content || '').replace(/\s+/g, ' ').slice(0, 70),
+        likes: Number(r.likes) || 0,
+        reads: Number(r.reads) || 0,
+        isLiked: false,
+        isCollected: false,
+        ...(savedStoryStates[r.id] || {})
+      }));
+    if (!incoming.length) return;
+    stories.value = [...incoming, ...stories.value];
+    storyPage.value = 0;
+  } catch { /* 公开演示站无后端时静默降级 */ }
+}
+
+/** 拉取我的投稿；claimRewards=true 时对已通过的投稿补发作者奖励（账本 refId 幂等） */
+async function loadMySubmissions(claimRewards = false) {
+  const token = userStore.accessToken || '';
+  if (!token) return;
+  mySubmissionsLoading.value = true;
+  try {
+    const res = await fetch('/api/culture/stories/submissions/mine', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    mySubmissions.value = Array.isArray(data?.items) ? data.items : [];
+    if (claimRewards) await settleApprovedRewards();
+  } catch { /* 无后端时静默降级 */ } finally {
+    mySubmissionsLoading.value = false;
+  }
+}
+
+/** 投稿审核通过 → 作者 +120 EXP / +50 积分（与「故事入库」同一规则、同一 refId 幂等） */
+async function settleApprovedRewards() {
+  // 等启动时服务端快照同步完成再发奖，避免刚写入本地的奖励被远端旧快照覆盖
+  await whenPointsReady();
+  const approved = mySubmissions.value.filter((s: any) => s.status === 'APPROVED' && s.publishedStoryId);
+  for (const s of approved) {
+    try {
+      const r = await cultureApi.awardStoryExp(userStore.user?.id || s.authorId, s.publishedStoryId, s.title);
+      const gainedExp = r.grantedExp || 0;
+      const gainedPoints = r.grantedPoints || 0;
+      // 注意：故事 +120 经验仍受经验日上限约束，实际到账以账本为准，提示按实际值显示
+      if (gainedExp > 0 || gainedPoints > 0) {
+        message.success(`投稿《${s.title}》已通过审核，+${gainedExp} 经验 / +${gainedPoints} 积分已到账`);
+        await growthStore.loadGrowthData();
+      }
+    } catch { /* 忽略单条失败 */ }
+  }
+}
+
+function openStorySubmit() {
+  storyForm.value = { title: '', summary: '', content: '' };
+  storyCoverDataUrl.value = '';
+  storyCoverError.value = '';
+  showStorySubmitModal.value = true;
+}
+
+function openMySubmissions() {
+  showMySubmissionsModal.value = true;
+  void loadMySubmissions(true);
+}
+
+function resubmitStory(sub: any) {
+  storyForm.value = {
+    title: String(sub.title || ''),
+    summary: String(sub.summary || ''),
+    content: String(sub.content || '')
+  };
+  storyCoverDataUrl.value = '';
+  storyCoverError.value = '';
+  showMySubmissionsModal.value = false;
+  showStorySubmitModal.value = true;
+}
+
+function onPickStoryCover(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  storyCoverError.value = '';
+  if (!file) return;
+  if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+    storyCoverError.value = '仅支持 PNG / JPG / WEBP 图片';
+    input.value = '';
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    storyCoverError.value = '封面图片不能超过 2MB';
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => { storyCoverDataUrl.value = String(reader.result || ''); };
+  reader.readAsDataURL(file);
+  input.value = '';
+}
+
+async function submitStory() {
+  if (!canSubmitStory.value) return;
+  submittingStory.value = true;
+  try {
+    const res = await fetch('/api/culture/stories/submissions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userStore.accessToken || ''}`
+      },
+      body: JSON.stringify({
+        title: storyForm.value.title.trim(),
+        summary: storyForm.value.summary.trim(),
+        content: storyForm.value.content.trim(),
+        coverDataUrl: storyCoverDataUrl.value || ''
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) throw new Error('登录状态已失效，请重新登录后再投稿');
+    if (!res.ok) throw new Error(data?.error || '投稿提交失败，请稍后重试');
+    showStorySubmitModal.value = false;
+    message.success('投稿已提交，等待文化委员会审核');
+    await loadMySubmissions();
+    showMySubmissionsModal.value = true;
+  } catch (e: any) {
+    message.error(e?.message || '投稿提交失败，请稍后重试');
+  } finally {
+    submittingStory.value = false;
+  }
 }
 
 // 3. 公司历程
@@ -265,7 +450,29 @@ function playVideo(video: any) {
           </h3>
           <p class="text-xs text-slate-500 mt-1">每一期，记录一位值得被看见的贡献者。点击封面阅读完整故事</p>
         </div>
-        <span class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">共 {{ stories.length }} 篇 · {{ storyPage + 1 }} / {{ storyPageCount }}</span>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap mr-1">共 {{ stories.length }} 篇 · {{ storyPage + 1 }} / {{ storyPageCount }}</span>
+          <button
+            type="button"
+            @click="openMySubmissions"
+            class="relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50/40 transition-all cursor-pointer"
+          >
+            <FileText class="w-3.5 h-3.5" />
+            <span>我的投稿</span>
+            <span
+              v-if="pendingSubmissionCount > 0"
+              class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center"
+            >{{ pendingSubmissionCount }}</span>
+          </button>
+          <button
+            type="button"
+            @click="openStorySubmit"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-500 text-white text-xs font-bold shadow-md shadow-blue-600/20 hover:from-blue-700 hover:to-indigo-600 transition-all cursor-pointer"
+          >
+            <PenLine class="w-3.5 h-3.5" />
+            <span>我要投稿</span>
+          </button>
+        </div>
       </div>
       <div class="relative">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -324,6 +531,22 @@ function playVideo(video: any) {
       >
         <ChevronRight class="w-6 h-6" />
       </button>
+      </div>
+
+      <!-- 投稿引导条 -->
+      <div class="mt-4 rounded-xl border border-dashed border-blue-200 bg-blue-50/50 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2 text-xs text-slate-600 min-w-0">
+          <Sparkles class="w-4 h-4 text-blue-500 shrink-0" />
+          <span>你身边也有值得被看见的伙伴？投稿入选官方故事库，作者可得 <b class="text-blue-700">+120 经验 / +50 积分</b></span>
+        </div>
+        <button
+          type="button"
+          @click="openStorySubmit"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-blue-200 text-[11px] font-bold text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-colors cursor-pointer"
+        >
+          <PenLine class="w-3.5 h-3.5" />
+          <span>写一篇故事</span>
+        </button>
       </div>
     </div>
 
@@ -628,6 +851,139 @@ function playVideo(video: any) {
             {{ readRegulations.includes(activeRegulation.id) ? '已签阅存档' : '我已阅读并遵守' }}
           </NButton>
         </div>
+      </div>
+    </NModal>
+
+    <!-- 企业故事投稿弹窗 -->
+    <NModal
+      v-model:show="showStorySubmitModal"
+      preset="card"
+      title="投稿企业故事"
+      style="width: 620px; max-width: 94vw;"
+      :bordered="false"
+    >
+      <div class="space-y-4">
+        <p class="text-xs text-slate-500 leading-relaxed -mt-1">
+          记录身边真实的协作、担当与温暖瞬间。审核通过后故事将发布到「企业故事 · 贡献者联盟」，作者获得
+          <b class="text-blue-700">+120 经验 / +50 积分</b>。
+        </p>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-800 mb-1.5">故事标题 <span class="text-rose-500">*</span></label>
+          <NInput v-model:value="storyForm.title" placeholder="一句话概括这件事，4–40 字" size="small" maxlength="40" show-count />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-800 mb-1.5">封面图（选填，建议横图，不超过 2MB）</label>
+          <div class="flex items-center gap-3">
+            <div v-if="storyCoverDataUrl" class="relative w-32 h-20 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+              <img :src="storyCoverDataUrl" alt="封面预览" class="w-full h-full object-cover" />
+              <button
+                type="button"
+                class="absolute top-0 right-0 bg-slate-900/70 text-white rounded-bl cursor-pointer p-0.5"
+                aria-label="移除封面"
+                @click="storyCoverDataUrl = ''"
+              >
+                <X class="w-3 h-3" />
+              </button>
+            </div>
+            <label
+              v-else
+              class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-slate-300 text-[11px] font-semibold text-slate-600 hover:border-blue-400 hover:text-blue-700 transition-colors"
+            >
+              <ImagePlus class="w-4 h-4" />
+              <span>上传封面</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onPickStoryCover" />
+            </label>
+            <span class="text-[11px] text-slate-400">不传则使用默认插画封面</span>
+          </div>
+          <p v-if="storyCoverError" class="text-[11px] text-rose-600 mt-1">{{ storyCoverError }}</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-800 mb-1.5">摘要（选填，展示在卡片上）</label>
+          <NInput v-model:value="storyForm.summary" placeholder="一句话讲清故事看点，不超过 100 字" size="small" maxlength="100" show-count />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-800 mb-1.5">故事正文 <span class="text-rose-500">*</span></label>
+          <NInput
+            v-model:value="storyForm.content"
+            type="textarea"
+            placeholder="写下事情经过、你看到的行动与感受，80–8000 字。真实、具体的故事最打动人。"
+            :autosize="{ minRows: 8, maxRows: 14 }"
+            maxlength="8000"
+          />
+          <p class="text-right text-[10px] text-slate-400 mt-1">{{ storyForm.content.length }} / 8000（至少 80 字）</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div class="text-[11px] text-slate-500">
+            投稿人：<span class="font-semibold text-slate-700">{{ userStore.user?.name || '当前账号' }}</span>
+            <span v-if="userStore.user?.department" class="text-slate-400"> · {{ userStore.user?.department }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <NButton size="small" @click="showStorySubmitModal = false">取消</NButton>
+            <NButton type="primary" size="small" :loading="submittingStory" :disabled="!canSubmitStory" @click="submitStory">
+              <template #icon><Send class="w-3.5 h-3.5" /></template>
+              {{ submittingStory ? '提交中' : '提交投稿' }}
+            </NButton>
+          </div>
+        </div>
+      </div>
+    </NModal>
+
+    <!-- 我的投稿记录弹窗 -->
+    <NModal
+      v-model:show="showMySubmissionsModal"
+      preset="card"
+      title="我的投稿"
+      style="width: 560px; max-width: 94vw; max-height: 86vh; overflow-y: auto;"
+      :bordered="false"
+    >
+      <div class="space-y-3">
+        <div v-if="mySubmissionsLoading" class="py-10 text-center text-xs text-slate-400">正在加载投稿记录…</div>
+        <template v-else>
+          <div v-if="!mySubmissions.length" class="py-8 text-center space-y-3">
+            <PenLine class="w-10 h-10 text-slate-300 mx-auto" />
+            <p class="text-xs text-slate-500">还没有投稿记录，写下你身边的第一篇企业故事吧</p>
+            <NButton size="small" type="primary" @click="showMySubmissionsModal = false; openStorySubmit()">我要投稿</NButton>
+          </div>
+          <div
+            v-for="sub in mySubmissions"
+            :key="sub.id"
+            class="rounded-xl border border-slate-200 p-3.5 space-y-2"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <h4 class="text-xs font-bold text-slate-900 leading-snug">{{ sub.title }}</h4>
+              <span class="shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-bold" :class="submissionStatusMeta(sub.status).cls">
+                {{ submissionStatusMeta(sub.status).label }}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 leading-relaxed line-clamp-2">{{ sub.summary || sub.content }}</p>
+            <div class="flex items-center justify-between gap-2 text-[11px] flex-wrap">
+              <span class="text-slate-400 inline-flex items-center gap-1">
+                <Clock class="w-3 h-3" />
+                {{ formatStoryTime(sub.createdAt) }}
+              </span>
+              <span v-if="sub.status === 'APPROVED'" class="text-emerald-600 font-semibold">已发布 · 奖励已到账</span>
+              <span v-else-if="sub.status === 'PENDING'" class="text-amber-600">审核中 · 通过后 +120 经验 / +50 积分</span>
+            </div>
+            <div
+              v-if="sub.status === 'REJECTED' && sub.reviewRemark"
+              class="text-[11px] text-rose-600 bg-rose-50 border border-rose-100 rounded-lg px-2.5 py-1.5 leading-relaxed"
+            >
+              驳回原因：{{ sub.reviewRemark }}
+            </div>
+            <div v-if="sub.status === 'REJECTED'" class="flex justify-end">
+              <button
+                type="button"
+                class="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                @click="resubmitStory(sub)"
+              >修改后重新投稿</button>
+            </div>
+          </div>
+        </template>
       </div>
     </NModal>
 
