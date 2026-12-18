@@ -463,7 +463,7 @@ function openNotice(id: string, url?: string) {
               class="w-3.5 h-3.5 shrink-0"
               :class="growthStore.growth?.isCheckedInToday ? 'text-emerald-600' : ''"
             />
-            <span>{{ growthStore.growth?.isCheckedInToday ? '已签到' : '每日签到 +15' }}</span>
+            <span>{{ growthStore.growth?.isCheckedInToday ? '已签到' : '每日签到 +5 经验 / +10 积分' }}</span>
           </button>
 
           <button

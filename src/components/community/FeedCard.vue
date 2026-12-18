@@ -95,8 +95,12 @@ async function handleToggleLike() {
   }
   const res = await feedStore.toggleLikePost(props.post.id);
   // 2026-12-17：点赞实时反馈——拿到真实发放的积分即时提示并刷新成长数据
-  if (res.gainedPoints && res.gainedPoints > 0) {
-    message.success(`点赞成功，+${res.gainedPoints} 积分`);
+  // 2026-12-18：当日满 5 个赞额外 +10 经验，一并提示
+  const parts: string[] = [];
+  if (res.gainedPoints && res.gainedPoints > 0) parts.push(`+${res.gainedPoints} 积分`);
+  if ((res as any).gainedExp && (res as any).gainedExp > 0) parts.push(`+${(res as any).gainedExp} 经验`);
+  if (parts.length) {
+    message.success(`点赞成功，${parts.join(' · ')}`);
     void growthStore.loadGrowthData();
   }
 }

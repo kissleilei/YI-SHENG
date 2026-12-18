@@ -19,21 +19,21 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
   {
     id: 'tsk_checkin',
     title: '每日签到',
-    description: '每日签到一次，即可获得 10 积分',
-    type: 'DAILY', expReward: 20, pointReward: 10,
+    description: '每日签到一次，获得 5 经验 + 10 积分',
+    type: 'DAILY', expReward: 5, pointReward: 10,
     progress: 0, target: 1, status: 'TODO', icon: 'Sparkles', trigger: 'CHECKIN'
   },
   {
     id: 'tsk_like',
     title: '点赞互动',
-    description: '为同事的动态点赞，每次 2 积分，每日最多 10 分',
-    type: 'DAILY', expReward: 4, pointReward: 2,
+    description: '为同事的动态点赞，每次 2 积分；当日满 5 次再得 10 经验',
+    type: 'DAILY', expReward: 10, pointReward: 2,
     progress: 0, target: 5, status: 'TODO', icon: 'HeartHandshake', trigger: 'LIKE'
   },
   {
     id: 'tsk_comment',
     title: '评论互动',
-    description: '评论同事的动态，每条 5 积分，每日最多 10 分',
+    description: '评论同事的动态，每条 5 积分；当日满 2 条再得 10 经验',
     type: 'DAILY', expReward: 10, pointReward: 5,
     progress: 0, target: 2, status: 'TODO', icon: 'MessageSquarePlus', trigger: 'COMMENT'
   },
@@ -41,7 +41,7 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
     id: 'tsk_post',
     title: '发布动态',
     description: '发布工作心得动态，每条 10 积分，每日最多 20 分',
-    type: 'DAILY', expReward: 20, pointReward: 10,
+    type: 'DAILY', expReward: 0, pointReward: 10,
     progress: 0, target: 2, status: 'TODO', icon: 'BookOpen', trigger: 'POST'
   },
   {
@@ -59,24 +59,49 @@ export const DEFAULT_TASK_TEMPLATES: Task[] = [
   }
 ];
 
+// 2026-12-18：每日任务经验规则调整（签到 +5 / 点赞满5次 +10 / 评论满2条 +10 / 发布不设经验）
+const DAILY_EXP_RULE_VER_KEY = 'yisheng_daily_exp_rule_ver';
+const DAILY_EXP_RULE_VER = '2026-12-18';
+function dailyExpPatch(task: Task): Task {
+  const tpl = DEFAULT_TASK_TEMPLATES.find(d => d.id === task.id);
+  if (!tpl) return task;
+  return { ...task, expReward: tpl.expReward, description: tpl.description };
+}
+
 export function loadTaskTemplates(): Task[] {
   const saved = readJSON<Task[]>(STORAGE_KEY, []);
   // 2026-12-17 迁移：旧的「内容型」每日模板(tsk_01/02/03: 阅读早报/夸夸致谢/发动态)
   // 已改为额度账本 4 项(签到/点赞/评论/发布)。检测到旧模板自动替换为新默认，
   // 避免老员工 localStorage 里还留着会导致进度映射错误的旧任务。
   const isOld = Array.isArray(saved) && saved.some(t => ['tsk_01', 'tsk_02', 'tsk_03'].includes(t.id));
-  // 2026-12-18 管理层取消「本周报名参与任意1项文化活动」(tsk_04)，从已存模板中剔除
-  if (Array.isArray(saved) && saved.some(t => t.id === 'tsk_04')) {
-    const cleaned = saved.filter(t => t.id !== 'tsk_04');
-    writeJSON(STORAGE_KEY, cleaned);
-    return cleaned;
-  }
+  let templates: Task[];
   if (!Array.isArray(saved) || !saved.length || isOld) {
-    const fresh = DEFAULT_TASK_TEMPLATES.map(t => ({ ...t }));
-    writeJSON(STORAGE_KEY, fresh);
-    return fresh;
+    templates = DEFAULT_TASK_TEMPLATES.map(t => ({ ...t }));
+  } else {
+    templates = saved;
   }
-  return saved;
+  // 2026-12-18 管理层取消「本周报名参与任意1项文化活动」(tsk_04)，从已存模板中剔除
+  if (templates.some(t => t.id === 'tsk_04')) {
+    templates = templates.filter(t => t.id !== 'tsk_04');
+  }
+  // 2026-12-18 每日任务经验口径迁移：同步刷新模板与所有已存用户任务的 expReward/description
+  if (readJSON<string>(DAILY_EXP_RULE_VER_KEY, '') !== DAILY_EXP_RULE_VER) {
+    templates = templates.map(dailyExpPatch);
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('yisheng_tasks_v2')) continue;
+      try {
+        const userTasks: Task[] = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(userTasks)) {
+          const patched = userTasks.map(dailyExpPatch);
+          localStorage.setItem(key, JSON.stringify(patched));
+        }
+      } catch { /* 跳过损坏数据 */ }
+    }
+    writeJSON(DAILY_EXP_RULE_VER_KEY, DAILY_EXP_RULE_VER);
+  }
+  writeJSON(STORAGE_KEY, templates);
+  return templates;
 }
 
 export function saveTaskTemplates(templates: Task[]): void {

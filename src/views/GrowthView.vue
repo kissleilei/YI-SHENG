@@ -374,6 +374,21 @@ function isAdvancedTask(task: Task): boolean {
   return task.id.startsWith('adv_');
 }
 
+// 2026-12-18 任务奖励展示文案（每日任务经验口径：签到 +5 / 点赞满5次 +10 / 评论满2条 +10）
+function taskRewardText(task: Task): string {
+  if (isAdvancedTask(task)) return `被动获得 · 上限 ${task.target} 分`;
+  if (task.type === 'DAILY') {
+    const map: Record<string, string> = {
+      CHECKIN: '完成即得 +5 经验 / +10 积分',
+      LIKE: '每次 +2 积分 · 当日满 5 次 +10 经验',
+      COMMENT: '每条 +5 积分 · 当日满 2 条 +10 经验',
+      POST: '每条 +10 积分 · 每日上限 20 分'
+    };
+    return map[task.trigger || ''] || '完成即得 · 随行为自动发放';
+  }
+  return `+${task.expReward} EXP / +${task.pointReward} 积分`;
+}
+
 // ===== V29 任务分类视觉标识（每日基础=蓝 / 互动成长=青 / 每周挑战=橙 / 成就=紫）=====
 type TaskCategoryKey = 'basic' | 'advanced' | 'weekly' | 'achievement';
 function getTaskCategory(task: Task): TaskCategoryKey {
@@ -856,7 +871,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <span>
               {{ growthStore.growth?.isCheckedInToday
                 ? `已连签 ${growthStore.growth?.continuousCheckInDays} 天`
-                : '每日签到 +10 积分' }}
+                : '每日签到 +5 经验 / +10 积分' }}
             </span>
           </button>
         </div>
@@ -983,7 +998,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                   </span>
                 </div>
                 <div class="text-[11px] font-semibold text-amber-700 tabular-nums">
-                  {{ isAdvancedTask(task) ? `被动获得 · 上限 ${task.target} 分` : (task.type === 'DAILY' ? '完成即得 · 随行为自动发放' : `+${task.expReward} EXP / +${task.pointReward} 积分`) }}
+                  {{ taskRewardText(task) }}
                 </div>
                 <p class="text-xs text-slate-500 leading-relaxed">{{ task.description }}</p>
               </div>

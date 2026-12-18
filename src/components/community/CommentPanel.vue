@@ -66,7 +66,10 @@ async function handleSendComment() {
     // 评论在共享 COMMENTS key 里，必须推送服务端，其他人才看得到（此前遗漏）
     scheduleCommunityPush();
     if (res.gainedPoints && res.gainedPoints > 0) {
-      message.success(`评论发布成功，+${res.gainedPoints} 积分`);
+      message.success(`评论发布成功，+${res.gainedPoints} 积分${res.gainedExp ? ` · +${res.gainedExp} 经验` : ''}`);
+      void growthStore.loadGrowthData();
+    } else if (res.gainedExp && res.gainedExp > 0) {
+      message.success(`评论发布成功，+${res.gainedExp} 经验`);
       void growthStore.loadGrowthData();
     } else {
       message.success('评论探讨已发布');

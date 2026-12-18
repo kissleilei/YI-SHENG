@@ -479,7 +479,7 @@ async function handleLogout() {
               <Check v-if="growthStore.growth?.isCheckedInToday" class="w-3.5 h-3.5 text-emerald-600" />
               <Sparkles v-else class="w-3.5 h-3.5 text-amber-200" />
             </template>
-            {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到 +15' }}
+            {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到 +5 经验 / +10 积分' }}
           </NButton>
 
           <!-- 跳转运营后台入口 (仅授权管理员可见) -->

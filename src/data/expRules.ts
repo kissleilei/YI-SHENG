@@ -7,7 +7,8 @@
  * 核心口径：
  *  - 经验只增不减，决定等级（8 级，永久保留）
  *  - 经验独立上限：日 80 / 月 400 / 年 3600（与积分上限互不传导）
- *  - 经验来源仅 4 类质量行为，配套积分按管理层最终数值（次数任务可突破积分日上限）
+ *  - 经验来源：4 类质量行为（加精/收夸/送夸/故事入库）+ 每日任务 3 项（签到 +5 / 点赞满5次 +10 / 评论满2条 +10）
+ *    配套积分按管理层最终数值（次数任务可突破积分日上限）
  */
 
 export interface ExpLevelRule {
@@ -82,7 +83,9 @@ export const EXP_LEVELS: ExpLevelRule[] = [
 /** 经验独立上限（与积分上限互不传导） */
 export const EXP_CAPS = { daily: 80, monthly: 400, yearly: 3600 } as const;
 
-export type ExpSourceKey = 'FEATURED' | 'PRAISE_RECEIVED' | 'PRAISE_SENT' | 'STORY';
+export type ExpSourceKey =
+  | 'FEATURED' | 'PRAISE_RECEIVED' | 'PRAISE_SENT' | 'STORY'
+  | 'DAILY_CHECKIN' | 'DAILY_LIKE' | 'DAILY_COMMENT';
 
 export interface ExpSourceRule {
   key: ExpSourceKey;
@@ -129,6 +132,19 @@ export const EXP_SOURCES: Record<ExpSourceKey, ExpSourceRule> = {
   STORY: {
     key: 'STORY', taskName: '故事入库·文化故事被收录',
     exp: 120, points: 50, note: '文化故事 / 案例收录官方故事库，次数不限制'
+  },
+  // 2026-12-18 用户拍板：每日任务可获经验（配套积分仍由每日额度账本独立发放，不重复给分）
+  DAILY_CHECKIN: {
+    key: 'DAILY_CHECKIN', taskName: '每日签到',
+    exp: 5, points: 0, note: '每日首次签到 +5 经验，每日 1 次'
+  },
+  DAILY_LIKE: {
+    key: 'DAILY_LIKE', taskName: '点赞互动达标',
+    exp: 10, points: 0, note: '当日点赞互动满 5 个一次性 +10 经验（不按次发经验）'
+  },
+  DAILY_COMMENT: {
+    key: 'DAILY_COMMENT', taskName: '评论互动达标',
+    exp: 10, points: 0, note: '当日评论互动满 2 条一次性 +10 经验（不按条发经验）'
   }
 };
 

@@ -24,7 +24,7 @@ import { loadTaskTemplates } from '@/data/taskTemplates';
 import { EXP_LEVELS, EXP_SOURCES, EXP_CAPS, levelRule, type ExpSourceKey } from '@/data/expRules';
 import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
-import { decideAward } from '@/services/activityPoints';
+import { decideAward, getTodayQuota } from '@/services/activityPoints';
 import { schedulePointsPush } from '@/services/pointsSync';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import { normalizeCreatedAt } from '@/utils/timeNormalize';
@@ -779,7 +779,7 @@ export function awardExp(uid: string, source: ExpSourceKey, opts: { refId?: stri
     records.unshift({
       id: `rec_${Date.now()}_exp`,
       title: `${reason} +${grantedExp} EXP${grantedPoints > 0 ? ` / +${grantedPoints} 积分` : ''}`,
-      desc: `质量行为经验入账：+${grantedExp} EXP${grantedPoints > 0 ? ` · +${grantedPoints} 心意积分` : ''}（经验只增不减）`,
+      desc: `经验入账：+${grantedExp} EXP${grantedPoints > 0 ? ` · +${grantedPoints} 心意积分` : ''}（经验只增不减）`,
       date: now.toISOString(), type: 'TASK', expChange: grantedExp
     });
   }
@@ -1066,10 +1066,9 @@ export const cultureApi = {
       return { growth, point, gainedExp: 0, gainedPoints: 0, records };
     }
 
-    // V2.5（2026-12-18）：签到只发积分，经验仅来自 4 类质量行为（不再 EXP=积分×2）
+    // V2.5（2026-12-18）：签到发积分 + 经验（2026-12-18 用户拍板：每日签到 +5 经验）
     const decision = decideAward(uid, 'CHECKIN');
     const gainedPoints = decision.granted;
-    const gainedExp = 0;
 
     growth.isCheckedInToday = true;
     // 防御：脏数据（如重置后空快照）导致连续天数为 undefined/NaN，兜底为 0 再 +1
@@ -1102,7 +1101,20 @@ export const cultureApi = {
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
 
-    return { growth, point, gainedExp, gainedPoints, records };
+    // 2026-12-18：每日签到经验 +5（按天幂等，走经验账本与升级结算）
+    const expRes = awardExp(uid, 'DAILY_CHECKIN', {
+      refId: `daily|checkin|${localDateStr()}`,
+      reason: '每日签到'
+    });
+    const gainedExp = expRes.grantedExp;
+
+    return {
+      growth: getGrowthFor(uid),
+      point: getPointFor(uid),
+      gainedExp,
+      gainedPoints,
+      records: getGrowthRecordsFor(uid)
+    };
   },
 
   // 3. 积分账户与流水
@@ -1310,7 +1322,7 @@ export const cultureApi = {
     return { post: newPost, growth, point, tasks, flows, records, award: { exp: gainedExp, points: gainedPoints, capped: postDecision.capped } };
   },
 
-  async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number; gainedPoints?: number }> {
+  async toggleLikePost(postId: string): Promise<{ isLiked: boolean; likesCount: number; gainedPoints?: number; gainedExp?: number }> {
     const uid = activeUserId;
     const posts = getStored<Post[]>(SHARED_KEYS.POSTS, INITIAL_POSTS);
     const post = posts.find(p => p.id === postId);
@@ -1324,6 +1336,7 @@ export const cultureApi = {
     // V13：点赞者得 2 分/次，每日上限 10（5 次）；取消点赞不扣分、不计分。
     // 去重键含日期，保证同一帖当天点赞只计一次（撤销再点不重复）。
     let gainedPoints = 0;
+    let gainedExp = 0;
     if (post.isLiked && !wasLiked) {
       const decision = decideAward(uid, 'LIKE', {
         dedupeKey: `like|${postId}|${localDateStr()}`
@@ -1332,6 +1345,15 @@ export const cultureApi = {
         gainedPoints = decision.granted;
         this.grantPoints(uid, decision.granted, '点赞互动');
       }
+      // 2026-12-18 用户拍板：点赞只按次发积分（2分/次），当日满 5 个才一次性 +10 经验
+      const likeCount = getTodayQuota(uid).counters.LIKE || 0;
+      if (likeCount >= 5) {
+        const expRes = awardExp(uid, 'DAILY_LIKE', {
+          refId: `daily|like|${localDateStr()}`,
+          reason: '点赞互动达标（5 次）'
+        });
+        gainedExp = expRes.grantedExp;
+      }
     }
 
     // V13 进阶：动态作者获得「被赞」积分（每 5 个有效赞 +2，日顶 6）
@@ -1339,7 +1361,7 @@ export const cultureApi = {
       this.awardQualityToAuthor(post.author.id, postId);
     }
 
-    return { isLiked: post.isLiked, likesCount: post.likesCount, gainedPoints };
+    return { isLiked: post.isLiked, likesCount: post.likesCount, gainedPoints, gainedExp };
   },
 
   async toggleCollectPost(postId: string): Promise<{ isCollected: boolean }> {
@@ -1422,7 +1444,7 @@ export const cultureApi = {
     postId: string;
     content: string;
     author?: Comment['author'];
-  }): Promise<{ comment: Comment; comments: Comment[]; commentsCount: number; gainedPoints?: number }> {
+  }): Promise<{ comment: Comment; comments: Comment[]; commentsCount: number; gainedPoints?: number; gainedExp?: number }> {
     const currentUser = await this.getUser(activeUserId);
     const commentsMap = getStored<Record<string, Comment[]>>(SHARED_KEYS.COMMENTS, {});
     const existing = commentsMap[payload.postId] || (await this.getComments(payload.postId));
@@ -1468,12 +1490,22 @@ export const cultureApi = {
     if (commentGained > 0) {
       this.grantPoints(commenterId, commentGained, '评论互动');
     }
+    // 2026-12-18 用户拍板：评论只按条发积分（5分/条），当日满 2 条才一次性 +10 经验
+    let commentGainedExp = 0;
+    const commentCount = getTodayQuota(commenterId).counters.COMMENT || 0;
+    if (commentCount >= 2) {
+      const expRes = awardExp(commenterId, 'DAILY_COMMENT', {
+        refId: `daily|comment|${localDateStr()}`,
+        reason: '评论互动达标（2 条）'
+      });
+      commentGainedExp = expRes.grantedExp;
+    }
     // 进阶：动态作者获得「被评」分（排除自评）
     if (targetPost?.author?.id && targetPost.author.id !== commenterId) {
       this.awardQualityCommentToAuthor(targetPost.author.id, payload.postId);
     }
 
-    return { comment: newComment, comments: nextList, commentsCount: nextCount, gainedPoints: commentGained };
+    return { comment: newComment, comments: nextList, commentsCount: nextCount, gainedPoints: commentGained, gainedExp: commentGainedExp };
   },
 
   /**
