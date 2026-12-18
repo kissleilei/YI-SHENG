@@ -14,6 +14,19 @@ import { useFeedStore } from '@/stores/feed';
 import { useHonorStore } from '@/stores/honor';
 import { useMessageStore } from '@/stores/message';
 import { LEVEL_PRIVILEGES } from '@/mock/data';
+// 2026-12-18 等级勋章图标（1-8级透明底高清图，256 webp）
+import lvBadge1 from '@/assets/images/levels/level-1.webp';
+import lvBadge2 from '@/assets/images/levels/level-2.webp';
+import lvBadge3 from '@/assets/images/levels/level-3.webp';
+import lvBadge4 from '@/assets/images/levels/level-4.webp';
+import lvBadge5 from '@/assets/images/levels/level-5.webp';
+import lvBadge6 from '@/assets/images/levels/level-6.webp';
+import lvBadge7 from '@/assets/images/levels/level-7.webp';
+import lvBadge8 from '@/assets/images/levels/level-8.webp';
+const LEVEL_BADGE_IMGS = [lvBadge1, lvBadge2, lvBadge3, lvBadge4, lvBadge5, lvBadge6, lvBadge7, lvBadge8];
+function levelBadgeImg(level: number): string {
+  return LEVEL_BADGE_IMGS[Math.min(8, Math.max(1, level)) - 1];
+}
 import { useTimeFormat } from '@/composables/useTimeFormat';
 import type { Task } from '@/types';
 import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
@@ -1033,10 +1046,12 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           <!-- 大徽章 + 等级信息 + 进度条（跟随选中等级联动） -->
           <div class="flex items-center gap-4">
             <div class="shrink-0">
-              <div class="level-hex flex flex-col items-center justify-center text-white shadow-md">
-                <span class="text-[9px] font-semibold opacity-80 leading-none">Lv.</span>
-                <span class="text-2xl font-extrabold leading-none tabular-nums mt-0.5">{{ selectedLevelInfo.level }}</span>
-              </div>
+              <img
+                :src="levelBadgeImg(selectedLevelInfo.level)"
+                :alt="`Lv.${selectedLevelInfo.level} ${selectedLevelInfo.title} 勋章`"
+                class="w-[76px] h-[76px] object-contain drop-shadow-[0_4px_10px_rgba(37,99,235,0.18)] select-none"
+                draggable="false"
+              />
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-base font-extrabold text-slate-900">{{ selectedLevelInfo.title }}</div>
@@ -1136,13 +1151,25 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
               type="button"
               @click="selectedLevelNum = lvl.level"
               :title="`Lv.${lvl.level} ${lvl.title} · ${lvl.requiredExp} EXP`"
-              class="py-1.5 rounded-lg border text-center text-[10px] font-bold tabular-nums transition-all cursor-pointer"
+              class="group py-1 rounded-lg border flex flex-col items-center gap-0.5 transition-all cursor-pointer"
               :class="selectedLevelNum === lvl.level
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/30 shadow-sm'
                 : (growthStore.growth?.level || 0) >= lvl.level
-                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-400'
-                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'"
-            >{{ lvl.level }}</button>
+                  ? 'bg-blue-50/50 border-blue-200 hover:border-blue-400'
+                  : 'bg-slate-50 border-slate-200 hover:border-slate-300'"
+            >
+              <img
+                :src="levelBadgeImg(lvl.level)"
+                :alt="`Lv.${lvl.level} ${lvl.title}`"
+                class="w-8 h-8 object-contain transition-transform group-hover:scale-110 select-none"
+                :class="((growthStore.growth?.level || 0) < lvl.level && selectedLevelNum !== lvl.level) ? 'opacity-60' : ''"
+                draggable="false"
+              />
+              <span
+                class="text-[9px] font-bold tabular-nums leading-none"
+                :class="selectedLevelNum === lvl.level ? 'text-blue-700' : ((growthStore.growth?.level || 0) >= lvl.level ? 'text-blue-600' : 'text-slate-400')"
+              >{{ lvl.level }}</span>
+            </button>
           </div>
           <div class="flex items-center justify-between gap-2">
             <button
