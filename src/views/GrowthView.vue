@@ -242,16 +242,16 @@ const passiveDailyTasks = computed<Task[]>(() => {
   });
 });
 
-// ===== 2026-12-18 进阶任务：6类质量行为（经验+积分双奖励，次数任务可突破日上限）=====
+// ===== 2026-12-18 进阶任务：5类质量行为（管理层最终数值，次数任务可突破日上限）=====
 const advancedQuotaTasks = computed<Task[]>(() => {
-  // 6类质量任务： EXP / 配套积分 / 频次上限（来自经验规则V2.3）
+  // 管理层最终口径：精选/故事入库不限制；收夸夸卡月最多500积分；送夸夸卡每周1张；方法沉淀取消
+  const UNLIMITED = 9999;
   const defs = [
-    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+8，月≤3次', exp: 40, points: 8, target: 3, period: '月', icon: 'Sparkles' },
-    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡（含具体事实），经验+30、积分+6，月≤3张', exp: 30, points: 6, target: 3, period: '月', icon: 'HeartHandshake' },
-    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡（含具体事实），经验+10、积分+2，月≤3张', exp: 10, points: 2, target: 3, period: '月', icon: 'HeartHandshake' },
-    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+24，年≤3次', exp: 120, points: 24, target: 3, period: '年', icon: 'BookOpen' },
-    { id: 'q方法', title: '方法沉淀·内容入选素材库', desc: '内容/方法被采纳进文化素材库，经验+80、积分+16，季≤2次', exp: 80, points: 16, target: 2, period: '季', icon: 'PenLine' },
-    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次', exp: 20, points: 0, target: 3, period: '月', icon: 'CalendarCheck' }
+    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+20，次数不限制', exp: 40, points: 20, target: UNLIMITED, icon: 'Sparkles' },
+    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月积分最多500分', exp: 30, points: 20, target: 25, icon: 'HeartHandshake' },
+    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张', exp: 10, points: 2, target: 4, icon: 'HeartHandshake' },
+    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制', exp: 120, points: 50, target: UNLIMITED, icon: 'BookOpen' },
+    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次', exp: 20, points: 0, target: 3, icon: 'CalendarCheck' }
   ];
   return defs.map(d => ({
     id: d.id, title: d.title, description: d.desc, type: 'ADVANCED' as const,
