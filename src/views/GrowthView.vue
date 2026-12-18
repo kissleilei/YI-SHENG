@@ -855,10 +855,10 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
       <!-- 1.1 任务中心 (核心动力引擎，置于页面最上方优先触达) -->
       <section id="task-center" class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden scroll-mt-20">
-        <!-- 蓝色渐变头部：标题+说明 | 任务分类tabs | 今日进度 -->
+        <!-- 蓝色渐变头部：标题+说明 | 今日进度 -->
         <div class="relative bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 px-6 py-5 text-white overflow-hidden">
           <div class="absolute -right-12 -top-20 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" aria-hidden="true"></div>
-          <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="relative flex items-center justify-between gap-4">
             <div class="flex items-center gap-3">
               <div class="w-11 h-11 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center shrink-0">
                 <Award class="w-6 h-6" />
@@ -872,24 +872,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 </div>
                 <p class="text-xs text-white/80 mt-0.5">完成任务获取积分，解锁更多成长权益</p>
               </div>
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button
-                v-for="tab in taskTabs"
-                :key="tab.key"
-                @click="switchTaskTab(tab.key)"
-                class="px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-                :class="activeTaskTab === tab.key ? 'bg-white text-blue-700 shadow-sm' : 'bg-white/15 text-white hover:bg-white/25'"
-              >
-                {{ tab.label }}
-              </button>
-              <button
-                v-if="claimableCount > 0"
-                @click="handleClaimAll"
-                class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                <Gift class="w-3.5 h-3.5" /> 一键领取 ({{ claimableCount }})
-              </button>
             </div>
           </div>
 
@@ -930,6 +912,28 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <span>前往福利商城</span>
             <ChevronRight class="w-3.5 h-3.5" />
           </router-link>
+        </div>
+
+        <!-- 任务分类切换栏（由头部右上角下移，紧贴任务列表） -->
+        <div class="px-4 sm:px-6 py-3 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="tab in taskTabs"
+              :key="tab.key"
+              @click="switchTaskTab(tab.key)"
+              class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              :class="activeTaskTab === tab.key ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800'"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <button
+            v-if="claimableCount > 0"
+            @click="handleClaimAll"
+            class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <Gift class="w-3.5 h-3.5" /> 一键领取 ({{ claimableCount }})
+          </button>
         </div>
 
         <!-- 任务列表（参照图3：图标 | 名称+规则+说明 | 进度 | 操作） -->
