@@ -32,7 +32,7 @@ export const EXP_LEVELS: ExpLevelRule[] = [
   {
     level: 1, title: '文化新芽', requiredExp: 0,
     discountRate: 1, discountLabel: '标准原价', upgradePoints: 0, gift: '',
-    privileges: ['完成注册入场，开启成长记录', '每日签到 / 点赞 / 评论 / 发布领取积分'],
+    privileges: ['完成注册入场，开启成长记录', '签到/点赞/评论/发布领积分'],
     badgeIcon: '🌱'
   },
   {
@@ -44,19 +44,19 @@ export const EXP_LEVELS: ExpLevelRule[] = [
   {
     level: 3, title: '内容共创者', requiredExp: 800,
     discountRate: 1, discountLabel: '标准原价', upgradePoints: 400, gift: '新手文化礼包',
-    privileges: ['升级奖励 +400 积分', '新手文化礼包', '内容优先进入精选池 / 文化墙展示位'],
+    privileges: ['升级奖励 +400 积分', '新手文化礼包', '内容优先进精选池/文化墙'],
     badgeIcon: '⚡'
   },
   {
     level: 4, title: '链接实践者', requiredExp: 1800,
     discountRate: 0.95, discountLabel: '95 折商城特权', upgradePoints: 1000, gift: '初级文化礼包',
-    privileges: ['升级奖励 +1000 积分', '初级文化礼包', '商城兑换 95 折', '培训 / 内部分享优先报名权'],
+    privileges: ['升级奖励 +1000 积分', '初级文化礼包', '商城兑换 95 折', '培训/内部分享优先报名权'],
     badgeIcon: '🏆'
   },
   {
     level: 5, title: '文化践行先锋', requiredExp: 5400,
     discountRate: 0.95, discountLabel: '95 折商城特权', upgradePoints: 2000, gift: '中级文化礼包',
-    privileges: ['升级奖励 +2000 积分', '中级文化礼包', '商城兑换 95 折', '文化大使社群 / 共创工作坊准入', '文化作品署名权'],
+    privileges: ['升级奖励 +2000 积分', '中级文化礼包', '商城兑换 95 折', '文化大使社群/工作坊准入', '文化作品署名权'],
     badgeIcon: '🔥'
   },
   {

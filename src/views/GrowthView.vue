@@ -1119,11 +1119,13 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 <div class="text-sm font-extrabold text-slate-900">
                   Lv.{{ selectedLevelInfo.level }} · {{ selectedLevelInfo.title }}
                 </div>
-                <div class="space-y-1">
+                <!-- 2026-12-18 固定高度：权益最多 5 条，预留 5 行高度 + 单行截断，
+                     切换等级时卡片高度不变，下方 8 级节点/下一级提示不再上下跳动 -->
+                <div class="space-y-1 min-h-[108px]">
                   <div
                     v-for="priv in selectedLevelInfo.privileges"
                     :key="priv"
-                    class="flex items-start gap-1.5 text-[11px]"
+                    class="flex items-start gap-1.5 text-[11px] min-w-0"
                     :class="(growthStore.growth?.level || 0) >= selectedLevelInfo.level ? 'text-slate-700' : 'text-slate-400'"
                   >
                     <span
@@ -1133,7 +1135,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                       <Check v-if="(growthStore.growth?.level || 0) >= selectedLevelInfo.level" class="w-2.5 h-2.5" />
                       <Lock v-else class="w-2 h-2" />
                     </span>
-                    <span>{{ priv }}</span>
+                    <span class="truncate" :title="priv">{{ priv }}</span>
                   </div>
                 </div>
               </div>
