@@ -242,22 +242,42 @@ const passiveDailyTasks = computed<Task[]>(() => {
   });
 });
 
-// ===== 2026-12-18 进阶任务：5类质量行为（管理层最终数值，次数任务可突破日上限）=====
+// ===== 2026-12-18 进阶任务：5类质量行为（真实行为计数 + 累计次数显示）=====
 const advancedQuotaTasks = computed<Task[]>(() => {
-  // 管理层最终口径：精选/故事入库不限制；收夸夸卡月最多500积分；送夸夸卡每周1张；方法沉淀取消
+  const uid = userStore.user?.id || '';
   const UNLIMITED = 9999;
+  // 真实行为计数
+  const myPosts = feedStore.posts || [];
+  const featuredCount = myPosts.filter(p => p.author?.id === uid && p.isTop).length;
+  let receivedCount = 0, sentCount = 0;
+  try {
+    const praises = JSON.parse(localStorage.getItem('yisheng_praises_v1') || '[]') as PraiseCard[];
+    receivedCount = praises.filter(p => p.recipient?.id === uid).length;
+    sentCount = praises.filter(p => p.sender?.id === uid).length;
+  } catch { /* 本地缓存损坏时为0 */ }
+
+  // cumulative=true → 显示"累计 N 次"，不显示进度条
   const defs = [
-    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+20，次数不限制', exp: 40, points: 20, target: UNLIMITED, icon: 'Sparkles' },
-    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月积分最多500分', exp: 30, points: 20, target: 25, icon: 'HeartHandshake' },
-    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张', exp: 10, points: 2, target: 4, icon: 'HeartHandshake' },
-    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制', exp: 120, points: 50, target: UNLIMITED, icon: 'BookOpen' },
-    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次', exp: 20, points: 0, target: 3, icon: 'CalendarCheck' }
+    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+20，次数不限制',
+      exp: 40, points: 20, target: UNLIMITED, progress: featuredCount, cumulative: true, icon: 'Sparkles' },
+    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月积分最多500分',
+      exp: 30, points: 20, target: 25, progress: receivedCount, cumulative: false, icon: 'HeartHandshake' },
+    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张',
+      exp: 10, points: 2, target: 4, progress: sentCount, cumulative: false, icon: 'HeartHandshake' },
+    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制',
+      exp: 120, points: 50, target: UNLIMITED, progress: 0, cumulative: true, icon: 'BookOpen' },
+    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次',
+      exp: 20, points: 0, target: 3, progress: 0, cumulative: false, icon: 'CalendarCheck' }
   ];
-  return defs.map(d => ({
-    id: d.id, title: d.title, description: d.desc, type: 'ADVANCED' as const,
-    expReward: d.exp, pointReward: d.points, progress: 0, target: d.target,
-    status: 'TODO' as Task['status'], icon: d.icon
-  } as Task));
+  return defs.map(d => {
+    const full = !d.cumulative && d.progress >= d.target;
+    return {
+      id: d.id, title: d.title, description: d.desc, type: 'ADVANCED' as const,
+      expReward: d.exp, pointReward: d.points, progress: d.progress, target: d.target,
+      status: (full ? 'DONE' : (d.progress > 0 ? 'DOING' : 'TODO')) as Task['status'],
+      icon: d.icon, cumulative: d.cumulative
+    } as Task & { cumulative: boolean };
+  });
 });
 
 // ===== V17 成就里程碑 = 勋章馆同源（badgesList 驱动），进度/解锁完全一致 =====
@@ -926,17 +946,26 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <!-- 右：任务进度 + 操作入口 -->
             <div class="flex items-center gap-4 shrink-0 w-full sm:w-auto">
               <div class="flex-1 sm:w-36 sm:flex-none">
-                <div class="flex items-center justify-between text-[11px] mb-1">
-                  <span class="text-slate-400">任务进度</span>
-                  <span class="font-bold tabular-nums" :class="task.status === 'DONE' ? 'text-emerald-600' : 'text-slate-700'">
-                    {{ task.progress }} / {{ task.target }}
-                  </span>
-                </div>
-                <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                  <div class="h-full rounded-full transition-all duration-300"
-                       :class="task.status === 'DONE' ? 'bg-emerald-500' : task.status === 'CLAIMABLE' ? 'bg-amber-500' : 'bg-blue-600'"
-                       :style="{ width: Math.min(100, Math.round((task.progress / task.target) * 100)) + '%' }"></div>
-                </div>
+                <template v-if="(task as any).cumulative">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-slate-400">累计次数</span>
+                    <span class="font-bold tabular-nums text-blue-700">{{ task.progress }} 次</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400 mt-1">不限次数 · 每次均发放</div>
+                </template>
+                <template v-else>
+                  <div class="flex items-center justify-between text-[11px] mb-1">
+                    <span class="text-slate-400">任务进度</span>
+                    <span class="font-bold tabular-nums" :class="task.status === 'DONE' ? 'text-emerald-600' : 'text-slate-700'">
+                      {{ task.progress }} / {{ task.target }}
+                    </span>
+                  </div>
+                  <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300"
+                         :class="task.status === 'DONE' ? 'bg-emerald-500' : task.status === 'CLAIMABLE' ? 'bg-amber-500' : 'bg-blue-600'"
+                         :style="{ width: Math.min(100, Math.round((task.progress / task.target) * 100)) + '%' }"></div>
+                  </div>
+                </template>
               </div>
               <div class="shrink-0">
                 <NButton v-if="task.status === 'CLAIMABLE' && task.type !== 'DAILY'" type="warning" size="small" @click="handleClaim(task)">
