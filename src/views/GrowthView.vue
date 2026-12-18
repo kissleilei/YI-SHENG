@@ -207,7 +207,10 @@ const dailyQuotaTasks = computed<Task[]>(() => {
     .filter(t => t.type === 'DAILY')
     .map(t => {
       const qk = t.trigger || '';
-      const raw = qk in c ? (c[qk] || 0) : (t.progress || 0);
+      // 签到进度以成长账户 isCheckedInToday 为准（权威、跨设备同步）；
+      // 额度账本 counters.CHECKIN 可能是本设备旧快照，会与「已签到」状态矛盾
+      let raw = qk in c ? (c[qk] || 0) : (t.progress || 0);
+      if (qk === 'CHECKIN' && growthStore.growth?.isCheckedInToday) raw = 1;
       const target = t.target || 1;
       const earned = Math.min(raw, target);
       const full = raw >= target;
