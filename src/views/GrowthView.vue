@@ -222,8 +222,8 @@ const dailyQuotaTasks = computed<Task[]>(() => {
     });
 });
 
-// ===== V13 每日进阶任务（被动获得：靠内容被赞/被评，非"去完成"）=====
-const advancedQuotaTasks = computed<Task[]>(() => {
+// 2026-12-18：被动成长任务（动态被赞/被评）归入「每日任务」（用户指定）
+const passiveDailyTasks = computed<Task[]>(() => {
   const detail = todayQuota.value.advancedDetail || {};
   const defs = [
     { id: 'adv_LIKE_RECEIVED', key: 'LIKE_RECEIVED', title: '动态被点赞', cap: 6,
@@ -240,6 +240,24 @@ const advancedQuotaTasks = computed<Task[]>(() => {
       icon: d.icon
     } as Task;
   });
+});
+
+// ===== 2026-12-18 进阶任务：6类质量行为（经验+积分双奖励，次数任务可突破日上限）=====
+const advancedQuotaTasks = computed<Task[]>(() => {
+  // 6类质量任务： EXP / 配套积分 / 频次上限（来自经验规则V2.3）
+  const defs = [
+    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+8，月≤3次', exp: 40, points: 8, target: 3, period: '月', icon: 'Sparkles' },
+    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡（含具体事实），经验+30、积分+6，月≤3张', exp: 30, points: 6, target: 3, period: '月', icon: 'HeartHandshake' },
+    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡（含具体事实），经验+10、积分+2，月≤3张', exp: 10, points: 2, target: 3, period: '月', icon: 'HeartHandshake' },
+    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+24，年≤3次', exp: 120, points: 24, target: 3, period: '年', icon: 'BookOpen' },
+    { id: 'q方法', title: '方法沉淀·内容入选素材库', desc: '内容/方法被采纳进文化素材库，经验+80、积分+16，季≤2次', exp: 80, points: 16, target: 2, period: '季', icon: 'PenLine' },
+    { id: 'q活动', title: '活动达人·参与社区线上活动', desc: '参加社区线上活动，经验+20，积分按活动规则发放，月≤3次', exp: 20, points: 0, target: 3, period: '月', icon: 'CalendarCheck' }
+  ];
+  return defs.map(d => ({
+    id: d.id, title: d.title, description: d.desc, type: 'ADVANCED' as const,
+    expReward: d.exp, pointReward: d.points, progress: 0, target: d.target,
+    status: 'TODO' as Task['status'], icon: d.icon
+  } as Task));
 });
 
 // ===== V17 成就里程碑 = 勋章馆同源（badgesList 驱动），进度/解锁完全一致 =====
@@ -275,7 +293,7 @@ const filteredTasks = computed<Task[]>(() => {
   if (activeTaskTab.value === 'DAILY') {
     // 2026-12-17 修复：进阶任务(adv_前缀)虽是每日额度，但专属「进阶任务」页签，
     // 不能因为 type==='DAILY' 就混进「每日任务」列表
-    return dailyQuotaTasks.value;
+    return [...dailyQuotaTasks.value, ...passiveDailyTasks.value];
   }
   const list = [...dailyQuotaTasks.value, ...nonDailyTasks.value, ...achievementTasks.value];
   return list.filter(t => t.type === activeTaskTab.value);
@@ -306,7 +324,8 @@ function isAdvancedTask(task: Task): boolean {
 // ===== V29 任务分类视觉标识（每日基础=蓝 / 互动成长=青 / 每周挑战=橙 / 成就=紫）=====
 type TaskCategoryKey = 'basic' | 'advanced' | 'weekly' | 'achievement';
 function getTaskCategory(task: Task): TaskCategoryKey {
-  if (task.id.startsWith('adv_')) return 'advanced';
+  // adv_=被动互动(现归每日), q*=6类质量任务(进阶任务), 均显示为进阶成长标签
+  if (task.id.startsWith('adv_') || task.id.startsWith('q')) return 'advanced';
   if (task.id.startsWith('ach_')) return 'achievement';
   if (task.type === 'WEEKLY') return 'weekly';
   return 'basic';
