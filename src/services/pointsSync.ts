@@ -22,7 +22,9 @@ const KEYS = {
   flows: 'yisheng_flows_v2',
   tasks: 'yisheng_tasks_v2_v2',
   records: 'yisheng_growth_records_v2',
-  quota: 'yisheng_daily_quota_v2'
+  quota: 'yisheng_daily_quota_v2',
+  // 2026-12-18 经验体系V2.5：经验账本随账号同步（去重/频次/上限依赖它，换设备不能丢）
+  ledger: 'yisheng_exp_ledger_v1'
 };
 
 export interface PointsSnapshot {
@@ -34,6 +36,7 @@ export interface PointsSnapshot {
   tasks: unknown[];
   records: unknown[];
   quota: Record<string, unknown>;
+  ledger: Record<string, unknown>;
 }
 
 let version = -1;
@@ -72,7 +75,8 @@ export function readLocalSnapshot(): Omit<PointsSnapshot, 'version' | 'updatedAt
     flows: readJSON<unknown[]>(KEYS.flows, []),
     tasks: readJSON<unknown[]>(KEYS.tasks, []),
     records: readJSON<unknown[]>(KEYS.records, []),
-    quota: readJSON<Record<string, unknown>>(KEYS.quota, {})
+    quota: readJSON<Record<string, unknown>>(KEYS.quota, {}),
+    ledger: readJSON<Record<string, unknown>>(KEYS.ledger, {})
   };
 }
 
@@ -83,6 +87,7 @@ export function writeLocalSnapshot(snap: Partial<PointsSnapshot>): void {
   if (snap.tasks) writeJSON(KEYS.tasks, snap.tasks);
   if (snap.records) writeJSON(KEYS.records, snap.records);
   if (snap.quota) writeJSON(KEYS.quota, snap.quota);
+  if (snap.ledger) writeJSON(KEYS.ledger, snap.ledger);
 }
 
 function notify(): void {

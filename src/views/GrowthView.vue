@@ -38,7 +38,7 @@ import {
 } from 'lucide-vue-next';
 import { findTaskByTrigger } from '@/utils/taskUtils';
 import { getTodayQuota } from '@/services/activityPoints';
-import { cultureApi } from '@/services/api';
+import { cultureApi, getExpLedgerSummary } from '@/services/api';
 import { loadTaskTemplates } from '@/data/taskTemplates';
 
 interface CultureBadgeItem {
@@ -242,30 +242,26 @@ const passiveDailyTasks = computed<Task[]>(() => {
   });
 });
 
-// ===== 2026-12-18 进阶任务：5类质量行为（真实行为计数 + 累计次数显示）=====
+// ===== 2026-12-18 进阶任务：4类质量行为（进度读经验账本，经验只增不减）=====
+// 账本变化时刷新：refreshQuota / 切页签时 bump
+const ledgerTick = ref(0);
+
 const advancedQuotaTasks = computed<Task[]>(() => {
   const uid = userStore.user?.id || '';
   const UNLIMITED = 9999;
-  // 真实行为计数
-  const myPosts = feedStore.posts || [];
-  const featuredCount = myPosts.filter(p => p.author?.id === uid && p.isTop).length;
-  let receivedCount = 0, sentCount = 0;
-  try {
-    const praises = JSON.parse(localStorage.getItem('yisheng_praises_v1') || '[]') as PraiseCard[];
-    receivedCount = praises.filter(p => p.recipient?.id === uid).length;
-    sentCount = praises.filter(p => p.sender?.id === uid).length;
-  } catch { /* 本地缓存损坏时为0 */ }
+  void ledgerTick.value; // 触发响应式刷新
+  const s = getExpLedgerSummary(uid);
 
   // cumulative=true → 显示"累计 N 次"，不显示进度条
   const defs = [
     { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+20，次数不限制',
-      exp: 40, points: 20, target: UNLIMITED, progress: featuredCount, cumulative: true, icon: 'Sparkles' },
-    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月积分最多500分',
-      exp: 30, points: 20, target: 25, progress: receivedCount, cumulative: false, icon: 'HeartHandshake' },
-    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张',
-      exp: 10, points: 2, target: 4, progress: sentCount, cumulative: false, icon: 'HeartHandshake' },
+      exp: 40, points: 20, target: UNLIMITED, progress: s.featuredTotal, cumulative: true, icon: 'Sparkles' },
+    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月最多25张 / 500积分，同配对90天内仅首张计分',
+      exp: 30, points: 20, target: 25, progress: s.receivedThisMonth, cumulative: false, icon: 'HeartHandshake' },
+    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张计分',
+      exp: 10, points: 2, target: 1, progress: s.sentThisWeek, cumulative: false, icon: 'HeartHandshake' },
     { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制',
-      exp: 120, points: 50, target: UNLIMITED, progress: 0, cumulative: true, icon: 'BookOpen' }
+      exp: 120, points: 50, target: UNLIMITED, progress: s.storyTotal, cumulative: true, icon: 'BookOpen' }
   ];
   return defs.map(d => {
     const full = !d.cumulative && d.progress >= d.target;
@@ -340,6 +336,7 @@ const taskTabs = computed(() => {
 function switchTaskTab(key: string) {
   activeTaskTab.value = key as any;
   taskPage.value = 1; // 切换 tab 回到第 1 页
+  refreshQuota(); // 刷新额度与经验账本进度
 }
 function goTaskPage(p: number) {
   if (p < 1 || p > totalTaskPages.value) return;
@@ -435,6 +432,7 @@ const todayQuota = ref<{ basic: number; advanced: number; advancedDetail?: Recor
 function refreshQuota() {
   const uid = userStore.user?.id || '';
   if (uid) todayQuota.value = getTodayQuota(uid);
+  ledgerTick.value += 1;
 }
 // 每项：label / 单次 / 上限 / 今日已获（按行为次数×单次，取额度内）
 const quotaItems = computed(() => {

@@ -676,6 +676,8 @@ interface UserPointsState {
   tasks: unknown[];
   records: unknown[];
   quota: unknown;
+  /** 2026-12-18 经验账本（4类质量行为去重/频次/上限 依赖它，必须随账号同步） */
+  ledger?: unknown;
 }
 
 interface PointsStore {
@@ -1744,7 +1746,17 @@ async function startServer() {
     if (prev) {
       const prevBalance = Number((prev.point as any)?.balance) || 0;
       const delta = balance - prevBalance;
+      // 2026-12-18 经验体系V2.5：升级积分奖励(Lv8 +30000/收夸月500等)是合法大额入账，
+      // 以「新增流水里 LEVEL_UP_REWARD / QUALITY_TASK 的 EARN 合计」为额外额度，其余仍按 260 拦截。
+      let bigRewardAllowance = 0;
       if (delta > MAX_SINGLE_DELTA) {
+        const prevIds = new Set(((prev.flows as any[]) || []).map((f: any) => f?.id));
+        bigRewardAllowance = ((s.flows as any[]) || [])
+          .filter((f: any) => f && !prevIds.has(f.id) && f.type === 'EARN'
+            && (f.source === 'LEVEL_UP_REWARD' || f.source === 'QUALITY_TASK'))
+          .reduce((n: number, f: any) => n + Math.max(0, Number(f.amount) || 0), 0);
+      }
+      if (delta > MAX_SINGLE_DELTA + bigRewardAllowance) {
         appendAudit({
           operator: uid,
           action: '积分异常增长被拦截',
@@ -1764,7 +1776,8 @@ async function startServer() {
       flows: s.flows,
       tasks: s.tasks,
       records: Array.isArray(s.records) ? s.records : [],
-      quota: s.quota || {}
+      quota: s.quota || {},
+      ledger: (s.ledger && typeof s.ledger === 'object') ? s.ledger : (prev?.ledger || {})
     };
     store.users[uid] = next;
     savePointsStore(store);

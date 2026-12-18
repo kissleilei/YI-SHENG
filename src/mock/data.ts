@@ -2,6 +2,7 @@
  * @license
  * 翼声 (Yisheng) - 完整企业文化社区 Mock 数据中心
  */
+import { EXP_LEVELS } from '@/data/expRules';
 import type { 
   User, 
   GrowthAccount, 
@@ -115,17 +116,14 @@ export const INITIAL_GROWTH: GrowthAccount = {
   isCheckedInToday: false
 };
 
-// 等级体系与特权说明
-export const LEVEL_PRIVILEGES: LevelPrivilege[] = [
-  { level: 1, title: '文化新星', requiredExp: 0, privileges: ['每日签到基础积分', '在动态广场发表评论'], badgeIcon: '🌱' },
-  { level: 2, title: '活力践行者', requiredExp: 800, privileges: ['可发起跨部门夸夸卡', '解锁青铜专属评论装扮'], badgeIcon: '⭐' },
-  { level: 3, title: '敏捷骨干', requiredExp: 1800, privileges: ['文化活动优先报名通道', '商城礼品 95 折兑换'], badgeIcon: '⚡' },
-  { level: 4, title: '卓越先锋', requiredExp: 3200, privileges: ['发布动态优先加精置顶', '专属白银文化荣誉勋章'], badgeIcon: '🏆' },
-  { level: 5, title: '领军人物', requiredExp: 5000, privileges: ['受邀担任公司年度文化导师', '商城礼品 9 折专属特权'], badgeIcon: '🚀' },
-  { level: 6, title: '中流砥柱', requiredExp: 8000, privileges: ['参与全员文化季议程制定', '定制专属金色个人主页装扮'], badgeIcon: '👑' },
-  { level: 7, title: '传奇使者', requiredExp: 12000, privileges: ['获得 CEO 年度私享晚餐会邀请', '全公司年度文化名人堂展播'], badgeIcon: '💎' },
-  { level: 8, title: '终身荣誉家', requiredExp: 20000, privileges: ['永久冠名企业创新项目奖', '全员大会最高文化勋章加冕'], badgeIcon: '🌟' }
-];
+// 等级体系与特权说明（2026-12-18：由 expRules.ts 单源表派生，8级+门槛/折扣/升级奖励）
+export const LEVEL_PRIVILEGES: LevelPrivilege[] = EXP_LEVELS.map(l => ({
+  level: l.level,
+  title: l.title,
+  requiredExp: l.requiredExp,
+  privileges: l.privileges,
+  badgeIcon: l.badgeIcon
+}));
 
 // 成长轨迹记录
 export const INITIAL_GROWTH_RECORDS: GrowthRecord[] = [

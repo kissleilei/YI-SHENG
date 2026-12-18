@@ -15,6 +15,7 @@ import {
   type CultureContent
 } from '@/data/cultureContent';
 import { saveMedia, deleteMedia, mediaUrl, hasMedia, compressImage } from '@/services/mediaStore';
+import { cultureApi } from '@/services/api';
 
 const message = useMessage();
 
@@ -110,6 +111,15 @@ function removeRule(index: number, ruleIndex: number) {
 function saveCurrent() {
   saving.value = true;
   try {
+    // 2026-12-18 经验体系V2.5：企业故事入库 → 按作者（需匹配组织目录）发放 +120 EXP / +50 积分
+    // 后端按 storyId 幂等，重复保存不会重复发；作者名不匹配目录则跳过
+    if (activeKey.value === 'stories') {
+      for (const st of items.value as Array<Record<string, any>>) {
+        if (st.author) {
+          void cultureApi.awardStoryExp(String(st.author), String(st.id || st.title || ''), String(st.title || '')).catch(() => {});
+        }
+      }
+    }
     saveCultureSection(activeKey.value, items.value as never);
     message.success('内容已保存');
   } catch (e: any) {

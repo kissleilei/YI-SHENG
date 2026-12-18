@@ -217,7 +217,11 @@ export interface PointFlow {
     | 'MALL_EXCHANGE'
     | 'MANUAL_GRANT'
     /** 夸夸卡被删除后的赠分回退（发送人退回 / 接收人回收） */
-    | 'PRAISE_REFUND';
+    | 'PRAISE_REFUND'
+    /** 4类质量行为配套积分（精选/收夸/送夸/故事入库，次数任务可突破日上限） */
+    | 'QUALITY_TASK'
+    /** 升级积分奖励（Lv2..Lv8 达标一次性发放） */
+    | 'LEVEL_UP_REWARD';
   createdAt: string;
 }
 

@@ -21,6 +21,7 @@ import {
   LEVEL_PRIVILEGES
 } from '@/mock/data';
 import { loadTaskTemplates } from '@/data/taskTemplates';
+import { EXP_LEVELS, EXP_SOURCES, EXP_CAPS, levelRule, type ExpSourceKey } from '@/data/expRules';
 import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { decideAward } from '@/services/activityPoints';
@@ -187,19 +188,25 @@ export function recalculateLevel(growth: GrowthAccount): GrowthAccount {
   return growth;
 }
 
+/**
+ * 等级商城折扣（2026-12-18 V2.5 口径）：
+ *  Lv1-3 无折扣 / Lv4-5 95折 / Lv6 9折 / Lv7 8.8折 / Lv8 78折
+ * 返回当前折扣 + 下一个「折扣更高」的等级档位提示。
+ */
 export function getLevelDiscountRate(level: number): {
   rate: number;
   label: string;
   nextTierLevel: number | null;
   nextTierLabel: string | null;
 } {
-  if (level >= 5) {
-    return { rate: 0.9, label: '9 折专属特权', nextTierLevel: null, nextTierLabel: null };
-  }
-  if (level >= 3) {
-    return { rate: 0.95, label: '95 折会员特权', nextTierLevel: 5, nextTierLabel: '9 折专属特权' };
-  }
-  return { rate: 1, label: '标准原价', nextTierLevel: 3, nextTierLabel: '95 折会员特权' };
+  const cur = levelRule(level);
+  const next = EXP_LEVELS.find(l => l.level > cur.level && l.discountRate < cur.discountRate);
+  return {
+    rate: cur.discountRate,
+    label: cur.discountRate >= 1 ? '标准原价' : cur.discountLabel,
+    nextTierLevel: next ? next.level : null,
+    nextTierLabel: next ? next.discountLabel : null
+  };
 }
 
 function findMember(uid: string): OrgMember | undefined {
@@ -628,6 +635,266 @@ function persistActivities(list: Activity[]): void {
   scheduleActivitiesPush();
 }
 
+/**
+ * ============================================================
+ * 经验（EXP）体系植入（2026-12-18，按《经验规则 V2.5》）
+ * ------------------------------------------------------------
+ * 双轨解耦：经验只来自 4 类质量行为（加精/收夸/送夸/故事入库），
+ * 不再 = 积分×2；积分仍由每日行为 + 质量任务配套积分构成。
+ * 账本：yisheng_exp_ledger_v1:{uid}（去重 / 冷却 / 频次 / 经验上限）
+ * ============================================================
+ */
+const EXP_LEDGER_KEY = 'yisheng_exp_ledger_v1';
+
+interface ExpLedgerEntry {
+  id: string;
+  source: ExpSourceKey;
+  exp: number;
+  points: number;
+  refId?: string;
+  pair?: string;
+  at: string;
+  reason?: string;
+}
+interface ExpLedger {
+  entries: ExpLedgerEntry[];
+  /** 已发放过升级福利的等级（避免重复发升级积分/礼包） */
+  levelBenefits: number[];
+}
+
+function localMonthKey(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function localWeekKey(d: Date = new Date()): string {
+  const target = new Date(d.valueOf());
+  const dayNr = (d.getDay() + 6) % 7; // 周一=0
+  target.setDate(target.getDate() - dayNr + 3); // 本周四
+  const firstThursday = new Date(target.getFullYear(), 0, 4);
+  const week = 1 + Math.round((target.getTime() - firstThursday.getTime()) / 604800000);
+  return `${target.getFullYear()}-W${week}`;
+}
+function loadExpLedger(uid: string): ExpLedger {
+  const l = getStored<ExpLedger>(`${EXP_LEDGER_KEY}:${uid}`, { entries: [], levelBenefits: [] });
+  if (!Array.isArray(l.entries)) l.entries = [];
+  if (!Array.isArray(l.levelBenefits)) l.levelBenefits = [];
+  return l;
+}
+function saveExpLedger(uid: string, ledger: ExpLedger): void {
+  setStored(`${EXP_LEDGER_KEY}:${uid}`, ledger);
+}
+
+export interface ExpAwardResult {
+  grantedExp: number;
+  grantedPoints: number;
+  skipped?: 'DUPLICATE' | 'COOLDOWN' | 'FREQUENCY' | 'CAP';
+  levelUp: number[];
+  bonusPoints: number;
+  bonusGifts: string[];
+}
+
+/**
+ * 发放一次质量行为经验 + 配套积分（含升级奖励/礼包结算）。
+ * 幂等：同一 refId 不会重复发；配对冷却期内仅首张计分；受频次与经验上限约束。
+ */
+export function awardExp(uid: string, source: ExpSourceKey, opts: { refId?: string; pair?: string; reason?: string } = {}): ExpAwardResult {
+  const rule = EXP_SOURCES[source];
+  const now = new Date();
+  const ledger = loadExpLedger(uid);
+  const zero: ExpAwardResult = { grantedExp: 0, grantedPoints: 0, levelUp: [], bonusPoints: 0, bonusGifts: [] };
+  const reason = opts.reason || rule.taskName;
+
+  // 1) 幂等去重（同一行为对象只计一次，经验只增不减）
+  if (opts.refId && ledger.entries.some(e => e.source === source && e.refId === opts.refId)) {
+    return { ...zero, skipped: 'DUPLICATE' };
+  }
+  // 2) 配对冷却（同一发送方→接收方 90 天内仅首张夸夸卡计分）
+  if (rule.pairCooldownDays && opts.pair) {
+    const cutoff = now.getTime() - rule.pairCooldownDays * 86400000;
+    const hit = ledger.entries.some(e =>
+      e.pair === opts.pair
+      && (e.source === 'PRAISE_RECEIVED' || e.source === 'PRAISE_SENT')
+      && new Date(e.at).getTime() > cutoff
+    );
+    if (hit) return { ...zero, skipped: 'COOLDOWN' };
+  }
+  // 3) 频次上限（每周 / 每月）
+  if (rule.weekly) {
+    const wk = localWeekKey(now);
+    const used = ledger.entries.filter(e => e.source === source && localWeekKey(new Date(e.at)) === wk).length;
+    if (used >= rule.weekly) return { ...zero, skipped: 'FREQUENCY' };
+  }
+  if (rule.monthly) {
+    const mk = localMonthKey(now);
+    const used = ledger.entries.filter(e => e.source === source && localMonthKey(new Date(e.at)) === mk).length;
+    if (used >= rule.monthly) return { ...zero, skipped: 'FREQUENCY' };
+  }
+
+  // 4) 配套积分（次数任务，可突破积分日上限；收夸夸卡受月 500 分上限约束）
+  let grantedPoints = rule.points;
+  if (rule.monthlyPointsMax) {
+    const mk = localMonthKey(now);
+    const usedPts = ledger.entries
+      .filter(e => e.source === source && localMonthKey(new Date(e.at)) === mk)
+      .reduce((n, e) => n + (e.points || 0), 0);
+    grantedPoints = Math.max(0, Math.min(grantedPoints, rule.monthlyPointsMax - usedPts));
+  }
+
+  // 5) 经验独立上限：日 80 / 月 400 / 年 3600
+  const day = localDateStr(now);
+  const mk = localMonthKey(now);
+  const yr = String(now.getFullYear());
+  const sumBy = (pred: (e: ExpLedgerEntry) => boolean) => ledger.entries.filter(pred).reduce((n, e) => n + (e.exp || 0), 0);
+  const dayUsed = sumBy(e => localDateStr(new Date(e.at)) === day);
+  const monthUsed = sumBy(e => localMonthKey(new Date(e.at)) === mk);
+  const yearUsed = sumBy(e => String(new Date(e.at).getFullYear()) === yr);
+  const grantedExp = Math.max(0, Math.min(
+    rule.exp,
+    EXP_CAPS.daily - dayUsed,
+    EXP_CAPS.monthly - monthUsed,
+    EXP_CAPS.yearly - yearUsed
+  ));
+
+  if (grantedExp <= 0 && grantedPoints <= 0) {
+    return { ...zero, skipped: 'CAP' };
+  }
+
+  // 6) 记账本
+  ledger.entries.unshift({
+    id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    source, exp: grantedExp, points: grantedPoints,
+    refId: opts.refId, pair: opts.pair,
+    at: now.toISOString(), reason
+  });
+
+  // 7) 写账户：经验 + 积分 + 流水 + 成长足迹
+  const growth = getGrowthFor(uid);
+  const point = getPointFor(uid);
+  const flows = getFlowsFor(uid);
+  const records = getGrowthRecordsFor(uid);
+  const prevLevel = growth.level;
+
+  if (grantedExp > 0) {
+    growth.currentExp += grantedExp;
+    recalculateLevel(growth);
+    records.unshift({
+      id: `rec_${Date.now()}_exp`,
+      title: `${reason} +${grantedExp} EXP${grantedPoints > 0 ? ` / +${grantedPoints} 积分` : ''}`,
+      desc: `质量行为经验入账：+${grantedExp} EXP${grantedPoints > 0 ? ` · +${grantedPoints} 心意积分` : ''}（经验只增不减）`,
+      date: now.toISOString(), type: 'TASK', expChange: grantedExp
+    });
+  }
+  if (grantedPoints > 0) {
+    point.balance += grantedPoints;
+    point.totalEarned += grantedPoints;
+    flows.unshift({
+      id: `flow_${Date.now()}_q`,
+      userId: uid, type: 'EARN', amount: grantedPoints,
+      reason: `${reason}（质量任务）`,
+      source: 'QUALITY_TASK', createdAt: now.toISOString()
+    });
+  }
+
+  // 8) 升级结算：升级积分奖励（一次性，达标即发）+ 升级礼包
+  const levelUp: number[] = [];
+  let bonusPoints = 0;
+  const bonusGifts: string[] = [];
+  if (growth.level > prevLevel) {
+    for (let lv = prevLevel + 1; lv <= growth.level; lv++) {
+      if (ledger.levelBenefits.includes(lv)) continue;
+      const lr = levelRule(lv);
+      ledger.levelBenefits.push(lv);
+      levelUp.push(lv);
+      if (lr.upgradePoints > 0) {
+        bonusPoints += lr.upgradePoints;
+        point.balance += lr.upgradePoints;
+        point.totalEarned += lr.upgradePoints;
+        flows.unshift({
+          id: `flow_lvl_${Date.now()}_${lv}`,
+          userId: uid, type: 'EARN', amount: lr.upgradePoints,
+          reason: `升级奖励：达成 Lv.${lv} ${lr.title}`,
+          source: 'LEVEL_UP_REWARD', createdAt: now.toISOString()
+        });
+        records.unshift({
+          id: `rec_lvlbonus_${Date.now()}_${lv}`,
+          title: `升级奖励 +${lr.upgradePoints} 积分`,
+          desc: `晋级 Lv.${lv} ${lr.title}，一次性升级积分奖励已自动入账`,
+          date: now.toISOString(), type: 'LEVEL_UP', expChange: 0
+        });
+      }
+      if (lr.gift) {
+        bonusGifts.push(lr.gift);
+        records.unshift({
+          id: `rec_lvlgift_${Date.now()}_${lv}`,
+          title: `解锁升级礼包：${lr.gift}`,
+          desc: `晋级 Lv.${lv} ${lr.title}，${lr.gift} 已发放，请到综合管理部领取`,
+          date: now.toISOString(), type: 'LEVEL_UP', expChange: 0
+        });
+        pushNoticeFor(uid, {
+          type: 'SYSTEM',
+          title: `恭喜晋级 Lv.${lv} ${lr.title}`,
+          content: `你的升级礼包「${lr.gift}」已发放，请到综合管理部领取；同时获得升级积分奖励 +${lr.upgradePoints} 分。`,
+          targetUrl: '/growth'
+        });
+      }
+    }
+    records.unshift({
+      id: `rec_lvl_${Date.now()}`,
+      title: `晋级至 ${growth.levelTitle}`,
+      desc: `累计成长经验达到 ${growth.currentExp} EXP`,
+      date: now.toISOString(), type: 'LEVEL_UP', expChange: 0
+    });
+  }
+
+  saveExpLedger(uid, ledger);
+  setStored(userKey('growth', uid), growth);
+  setStored(userKey('point_v2', uid), point);
+  setStored(userKey('flows', uid), flows);
+  setStored(userKey('growth_records', uid), records);
+  schedulePointsPush();
+
+  return {
+    grantedExp, grantedPoints, levelUp, bonusPoints, bonusGifts
+  };
+}
+
+export interface ExpLedgerSummary {
+  /** 动态入选精选累计次数（不限次） */
+  featuredTotal: number;
+  /** 故事入库累计次数（不限次） */
+  storyTotal: number;
+  /** 本月收到夸夸卡计分次数（月上限 25 张） */
+  receivedThisMonth: number;
+  /** 本月收夸夸卡已发配套积分（月上限 500 分） */
+  receivedPointsThisMonth: number;
+  /** 本周送夸夸卡计分次数（周上限 1 张） */
+  sentThisWeek: number;
+  todayExp: number;
+  monthExp: number;
+  yearExp: number;
+}
+
+/** 供成长中心任务卡片读取真实经验账本进度 */
+export function getExpLedgerSummary(uid: string): ExpLedgerSummary {
+  const ledger = loadExpLedger(uid);
+  const now = new Date();
+  const mk = localMonthKey(now);
+  const wk = localWeekKey(now);
+  const day = localDateStr(now);
+  const yr = String(now.getFullYear());
+  const inMonth = (e: ExpLedgerEntry) => localMonthKey(new Date(e.at)) === mk;
+  const inWeek = (e: ExpLedgerEntry) => localWeekKey(new Date(e.at)) === wk;
+  return {
+    featuredTotal: ledger.entries.filter(e => e.source === 'FEATURED').length,
+    storyTotal: ledger.entries.filter(e => e.source === 'STORY').length,
+    receivedThisMonth: ledger.entries.filter(e => e.source === 'PRAISE_RECEIVED' && inMonth(e)).length,
+    receivedPointsThisMonth: ledger.entries.filter(e => e.source === 'PRAISE_RECEIVED' && inMonth(e)).reduce((n, e) => n + (e.points || 0), 0),
+    sentThisWeek: ledger.entries.filter(e => e.source === 'PRAISE_SENT' && inWeek(e)).length,
+    todayExp: ledger.entries.filter(e => localDateStr(new Date(e.at)) === day).reduce((n, e) => n + (e.exp || 0), 0),
+    monthExp: ledger.entries.filter(inMonth).reduce((n, e) => n + (e.exp || 0), 0),
+    yearExp: ledger.entries.filter(e => String(new Date(e.at).getFullYear()) === yr).reduce((n, e) => n + (e.exp || 0), 0)
+  };
+}
+
 export const cultureApi = {
   setActiveUser(member?: { id: string } | null) {
     activeUserId = member?.id || 'usr_001';
@@ -644,16 +911,14 @@ export const cultureApi = {
   grantPoints(uid: string, amount: number, reason: string): void {
     if (!amount || amount <= 0) return;
     const point = getPointFor(uid);
-    const growth = getGrowthFor(uid);
     const flows = getFlowsFor(uid);
     const records = getGrowthRecordsFor(uid);
-    const exp = amount * 2;
-    const prevLevel = growth.level;
+    // 2026-12-18 双轨解耦（经验规则V2.5）：积分行为不再产生经验（EXP=积分×2 已废止）。
+    // 经验仅来自 4 类质量行为（awardExp），积分只记活跃频次。
+    const exp = 0;
 
     point.balance += amount;
     point.totalEarned += amount;
-    growth.currentExp += exp;
-    recalculateLevel(growth);
     flows.unshift({
       id: `flow_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       userId: uid, type: 'EARN', amount,
@@ -663,19 +928,10 @@ export const cultureApi = {
     records.unshift({
       id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: `${reason} +${amount} 积分`,
-      desc: `获得 +${exp} EXP · +${amount} 心意积分`,
-      date: new Date().toISOString(), type: 'TASK', expChange: exp
+      desc: `获得 +${amount} 心意积分`,
+      date: new Date().toISOString(), type: 'TASK', expChange: 0
     });
-    if (growth.level > prevLevel) {
-      records.unshift({
-        id: `rec_lvl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        title: `晋级至 ${growth.levelTitle}`,
-        desc: `累计成长经验达到 ${growth.currentExp} EXP`,
-        date: new Date().toISOString(), type: 'LEVEL_UP', expChange: 0
-      });
-    }
     setStored(userKey('point_v2', uid), point);
-    setStored(userKey('growth', uid), growth);
     setStored(userKey('flows', uid), flows);
     setStored(userKey('growth_records', uid), records);
     schedulePointsPush();
@@ -810,17 +1066,14 @@ export const cultureApi = {
       return { growth, point, gainedExp: 0, gainedPoints: 0, records };
     }
 
-    const prevLevel = growth.level;
-    // V13 规则：签到 10 分，EXP = 积分×2；额度与去重由 activityPoints 统一管
+    // V2.5（2026-12-18）：签到只发积分，经验仅来自 4 类质量行为（不再 EXP=积分×2）
     const decision = decideAward(uid, 'CHECKIN');
     const gainedPoints = decision.granted;
-    const gainedExp = decision.exp;
+    const gainedExp = 0;
 
     growth.isCheckedInToday = true;
     // 防御：脏数据（如重置后空快照）导致连续天数为 undefined/NaN，兜底为 0 再 +1
     growth.continuousCheckInDays = (Number.isFinite(growth.continuousCheckInDays) ? growth.continuousCheckInDays : 0) + 1;
-    growth.currentExp += gainedExp;
-    recalculateLevel(growth);
 
     point.balance += gainedPoints;
     point.totalEarned += gainedPoints;
@@ -838,22 +1091,11 @@ export const cultureApi = {
     records.unshift({
       id: `rec_${Date.now()}`,
       title: `完成每日文化签到（连续第 ${growth.continuousCheckInDays} 天）`,
-      desc: `获得 +${gainedExp} EXP 与 +${gainedPoints} 心意积分`,
+      desc: `获得 +${gainedPoints} 心意积分`,
       date: new Date().toISOString(),
       type: 'TASK',
-      expChange: gainedExp
+      expChange: 0
     });
-
-    if (growth.level > prevLevel) {
-      records.unshift({
-        id: `rec_lvl_${Date.now()}`,
-        title: `晋级至 ${growth.levelTitle}`,
-        desc: `累计成长经验达到 ${growth.currentExp} EXP，解锁新一阶专属文化特权`,
-        date: new Date().toISOString(),
-        type: 'LEVEL_UP',
-        expChange: 0
-      });
-    }
 
     setStored(userKey('growth', uid), growth);
     setStored(userKey('point_v2', uid), point);
@@ -1030,13 +1272,10 @@ export const cultureApi = {
     posts.unshift(newPost);
     setStored(SHARED_KEYS.POSTS, posts);
 
-    const prevLevel = growth.level;
-    // V13：发动态 10 分/次，每日上限 20（2 条）；EXP = 积分×2
+    // V2.5（2026-12-18）：发动态 10 分/次，日上限 20；只发积分不发经验（经验仅来自 4 类质量行为）
     const postDecision = decideAward(uid, 'POST');
     const gainedPoints = postDecision.granted;
-    const gainedExp = postDecision.exp;
-    growth.currentExp += gainedExp;
-    recalculateLevel(growth);
+    const gainedExp = 0;
     point.balance += gainedPoints;
     point.totalEarned += gainedPoints;
 
@@ -1055,22 +1294,11 @@ export const cultureApi = {
     records.unshift({
       id: `rec_${Date.now()}`,
       title: `在「${newPost.topic}」频道分享心得`,
-      desc: `发布动态激励 +${gainedExp} EXP · +${gainedPoints} 积分`,
+      desc: `发布动态激励 +${gainedPoints} 积分`,
       date: new Date().toISOString(),
       type: 'TASK',
-      expChange: gainedExp
+      expChange: 0
     });
-
-    if (growth.level > prevLevel) {
-      records.unshift({
-        id: `rec_lvl_${Date.now()}`,
-        title: `晋级至 ${growth.levelTitle}`,
-        desc: `累计成长经验达到 ${growth.currentExp} EXP`,
-        date: new Date().toISOString(),
-        type: 'LEVEL_UP',
-        expChange: 0
-      });
-    }
 
     setStored(userKey('growth', uid), growth);
     setStored(userKey('point_v2', uid), point);
@@ -1133,6 +1361,14 @@ export const cultureApi = {
 
     post.isTop = !post.isTop;
     setStored(SHARED_KEYS.POSTS, posts);
+    // 2026-12-18 经验体系V2.5：动态入选精选 → 作者 +40 EXP / +20 积分（不限次数，按贴幂等）
+    // 取消加精不回退经验（经验只增不减），重新加精也不重复计分
+    if (post.isTop && post.author?.id) {
+      awardExp(post.author.id, 'FEATURED', {
+        refId: `post|${post.id}`,
+        reason: `动态入选精选：${String(post.content || '').slice(0, 18)}${String(post.content || '').length > 18 ? '…' : ''}`
+      });
+    }
     return { isTop: post.isTop };
   },
 
@@ -1392,7 +1628,7 @@ export const cultureApi = {
 
     setStored(SHARED_KEYS.PRAISES, praises);
     setStored(userKey('profile', senderId), senderProfile);
-    setStored(userKey('point', senderId), senderPoint);
+    setStored(userKey('point_v2', senderId), senderPoint);
     setStored(userKey('flows', senderId), senderFlows);
     setStored(userKey('tasks', senderId), senderTasks);
 
@@ -1420,7 +1656,7 @@ export const cultureApi = {
       advanceTasksByTrigger(recTasks, 'RECEIVE_PRAISE', recProfile.praiseCount);
 
       setStored(userKey('profile', recId), recProfile);
-      setStored(userKey('point', recId), recPoint);
+      setStored(userKey('point_v2', recId), recPoint);
       setStored(userKey('flows', recId), recFlows);
       setStored(userKey('tasks', recId), recTasks);
 
@@ -1429,6 +1665,24 @@ export const cultureApi = {
         title: '收到新的文化感谢卡',
         content: `同事「${resolvedSender.name}」向你发送了一张【${payload.valueTag}】感谢卡，并附赠 ${payload.pointGift} 积分！`,
         targetUrl: '/community?tab=praise'
+      });
+    }
+
+    // ===== 2026-12-18 经验体系V2.5：夸夸卡双向发奖 =====
+    // 送出方 +10 EXP / +2 积分（每周≤1张计分）；接收方 +30 EXP / +20 积分（月≤25张且月积分≤500）
+    // 同一「发送方→接收方」配对 90 天内仅首张计分
+    const recIdForExp = newCard.recipient?.id || '';
+    const pairKey = `${senderId}->${recIdForExp}`;
+    awardExp(senderId, 'PRAISE_SENT', {
+      refId: `praise_sent|${newCard.id}`,
+      pair: pairKey,
+      reason: `赠送夸夸卡给 ${newCard.recipient.name}`
+    });
+    if (recIdForExp) {
+      awardExp(recIdForExp, 'PRAISE_RECEIVED', {
+        refId: `praise_recv|${newCard.id}`,
+        pair: pairKey,
+        reason: `收到 ${resolvedSender.name} 的夸夸卡`
       });
     }
 
@@ -1484,6 +1738,22 @@ export const cultureApi = {
   },
 
   // 6. 每日任务
+  /**
+   * 2026-12-18 经验体系V2.5：文化故事/案例收录官方故事库 → 作者 +120 EXP / +50 积分（不限次数）。
+   * authorName 按运行时目录成员姓名匹配（匹配不到不发放），按 storyId 幂等。
+   */
+  async awardStoryExp(authorName: string, storyId: string, storyTitle: string): Promise<{ granted: boolean; authorId?: string; grantedExp?: number; grantedPoints?: number }> {
+    const name = String(authorName || '').trim();
+    if (!name) return { granted: false };
+    const m = getDirectoryMembers().find(x => x.name === name || x.id === name);
+    if (!m) return { granted: false };
+    const res = awardExp(m.id, 'STORY', {
+      refId: `story|${storyId}`,
+      reason: `文化故事入库：${storyTitle || '未命名故事'}`
+    });
+    return { granted: res.grantedExp > 0, authorId: m.id, grantedExp: res.grantedExp, grantedPoints: res.grantedPoints };
+  },
+
   async getTasks(uid = activeUserId): Promise<Task[]> {
     return getTasksFor(uid);
   },
@@ -2233,7 +2503,7 @@ export const cultureApi = {
       source: 'MANUAL_GRANT',
       createdAt: new Date().toISOString()
     });
-    setStored(userKey('point', targetUserId), point);
+    setStored(userKey('point_v2', targetUserId), point);
     setStored(userKey('flows', targetUserId), flows);
 
     pushNoticeFor(targetUserId, {
