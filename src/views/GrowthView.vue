@@ -335,6 +335,19 @@ const pagedTasks = computed(() => {
   const start = (taskPage.value - 1) * TASK_PAGE_SIZE;
   return filteredTasks.value.slice(start, start + TASK_PAGE_SIZE);
 });
+// 2026-12-18：页签栏视觉升级——等宽卡片式 + 图标 + 副说明
+const TASK_TAB_ICON: Record<string, any> = {
+  DAILY: CalendarCheck,
+  ADVANCED: Sparkles,
+  WEEKLY: Flame,
+  ACHIEVEMENT: Crown
+};
+const TASK_TAB_SUBTITLE: Record<string, string> = {
+  DAILY: '每日 0 点刷新',
+  ADVANCED: '高质量文化行为',
+  WEEKLY: '本周限时挑战',
+  ACHIEVEMENT: '解锁专属勋章'
+};
 // 2026-12-18：周任务全取消后，「每周挑战」页签自动隐藏，避免空页
 const taskTabs = computed(() => {
   const tabs: { key: string; label: string }[] = [
@@ -915,24 +928,37 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
         </div>
 
         <!-- 任务分类切换栏（由头部右上角下移，紧贴任务列表） -->
-        <div class="px-4 sm:px-6 py-3 border-b border-slate-100 bg-white flex items-center justify-between gap-2 flex-wrap">
-          <div class="flex items-center gap-1.5 flex-wrap">
+        <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 bg-gradient-to-b from-slate-50/80 to-white flex items-center gap-2.5 flex-wrap">
+          <div class="flex items-stretch gap-2.5 flex-1 min-w-0">
             <button
               v-for="tab in taskTabs"
               :key="tab.key"
               @click="switchTaskTab(tab.key)"
-              class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              :class="activeTaskTab === tab.key ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800'"
+              class="group flex-1 min-w-0 flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-2xl border transition-all duration-200 cursor-pointer"
+              :class="activeTaskTab === tab.key
+                ? 'bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500 border-transparent text-white shadow-lg shadow-blue-600/25'
+                : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50/40'"
             >
-              {{ tab.label }}
+              <span
+                class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors"
+                :class="activeTaskTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500 group-hover:bg-blue-100 group-hover:text-blue-600'"
+              >
+                <component :is="TASK_TAB_ICON[tab.key]" class="w-[18px] h-[18px]" />
+              </span>
+              <span class="flex flex-col items-start leading-tight min-w-0">
+                <span class="text-sm font-bold whitespace-nowrap">{{ tab.label }}</span>
+                <span class="text-[10px] mt-0.5 whitespace-nowrap" :class="activeTaskTab === tab.key ? 'text-white/80' : 'text-slate-400'">
+                  {{ TASK_TAB_SUBTITLE[tab.key] }}
+                </span>
+              </span>
             </button>
           </div>
           <button
             v-if="claimableCount > 0"
             @click="handleClaimAll"
-            class="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            class="px-4 py-3 rounded-2xl text-xs font-bold bg-amber-400 text-amber-950 hover:bg-amber-300 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 shadow-sm shadow-amber-400/30"
           >
-            <Gift class="w-3.5 h-3.5" /> 一键领取 ({{ claimableCount }})
+            <Gift class="w-4 h-4" /> 一键领取 ({{ claimableCount }})
           </button>
         </div>
 
