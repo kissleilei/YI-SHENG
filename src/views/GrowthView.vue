@@ -1051,46 +1051,6 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             </div>
           </div>
 
-          <!-- 8 级节点（可点击预览） -->
-          <div class="grid grid-cols-8 gap-1">
-            <button
-              v-for="lvl in LEVEL_PRIVILEGES"
-              :key="lvl.level"
-              type="button"
-              @click="selectedLevelNum = lvl.level"
-              :title="`Lv.${lvl.level} ${lvl.title} · ${lvl.requiredExp} EXP`"
-              class="py-1.5 rounded-lg border text-center text-[10px] font-bold tabular-nums transition-all cursor-pointer"
-              :class="selectedLevelNum === lvl.level
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : (growthStore.growth?.level || 0) >= lvl.level
-                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-400'
-                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'"
-            >{{ lvl.level }}</button>
-          </div>
-          <div class="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              @click="shiftLevel(-1)"
-              :disabled="selectedLevelNum <= 1"
-              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
-              :class="selectedLevelNum <= 1 ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
-            >‹ 上一级</button>
-            <span class="text-[11px] text-slate-400 tabular-nums">{{ selectedLevelNum }} / {{ LEVEL_PRIVILEGES.length }}</span>
-            <button
-              type="button"
-              @click="shiftLevel(1)"
-              :disabled="selectedLevelNum >= LEVEL_PRIVILEGES.length"
-              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
-              :class="selectedLevelNum >= LEVEL_PRIVILEGES.length ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
-            >下一级 ›</button>
-          </div>
-
-          <!-- 下一级目标提示 -->
-          <div class="flex items-center justify-between gap-2 pt-2 text-[11px] border-t border-slate-100">
-            <span class="text-slate-500 truncate">下一级：Lv.{{ nextLevelInfo.level }} · {{ nextLevelInfo.title }}</span>
-            <span class="text-blue-700 font-semibold tabular-nums shrink-0">还差 {{ remainingExpToNext }} EXP</span>
-          </div>
-
         <!-- 成长权益（并入同一板块，随选中等级联动） -->
         <div class="pt-3 border-t border-slate-100 space-y-2.5">
           <div class="flex items-center gap-1.5">
@@ -1167,6 +1127,47 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           </div>
 
         </div>
+
+          <!-- 8 级节点（可点击预览） -->
+          <div class="grid grid-cols-8 gap-1">
+            <button
+              v-for="lvl in LEVEL_PRIVILEGES"
+              :key="lvl.level"
+              type="button"
+              @click="selectedLevelNum = lvl.level"
+              :title="`Lv.${lvl.level} ${lvl.title} · ${lvl.requiredExp} EXP`"
+              class="py-1.5 rounded-lg border text-center text-[10px] font-bold tabular-nums transition-all cursor-pointer"
+              :class="selectedLevelNum === lvl.level
+                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                : (growthStore.growth?.level || 0) >= lvl.level
+                  ? 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-400'
+                  : 'bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300'"
+            >{{ lvl.level }}</button>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              @click="shiftLevel(-1)"
+              :disabled="selectedLevelNum <= 1"
+              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
+              :class="selectedLevelNum <= 1 ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >‹ 上一级</button>
+            <span class="text-[11px] text-slate-400 tabular-nums">{{ selectedLevelNum }} / {{ LEVEL_PRIVILEGES.length }}</span>
+            <button
+              type="button"
+              @click="shiftLevel(1)"
+              :disabled="selectedLevelNum >= LEVEL_PRIVILEGES.length"
+              class="text-[11px] font-semibold px-2 py-1 rounded-md border transition-colors"
+              :class="selectedLevelNum >= LEVEL_PRIVILEGES.length ? 'text-slate-300 border-slate-200 cursor-not-allowed' : 'text-blue-700 border-blue-200 hover:bg-blue-50 cursor-pointer'"
+            >下一级 ›</button>
+          </div>
+
+          <!-- 下一级目标提示 -->
+          <div class="flex items-center justify-between gap-2 pt-2 text-[11px] border-t border-slate-100">
+            <span class="text-slate-500 truncate">下一级：Lv.{{ nextLevelInfo.level }} · {{ nextLevelInfo.title }}</span>
+            <span class="text-blue-700 font-semibold tabular-nums shrink-0">还差 {{ remainingExpToNext }} EXP</span>
+          </div>
+
         </section>
 
         <!-- 近期成长足迹（滚动预览 / 成长中心内切换全部流水，不跳商城） -->
