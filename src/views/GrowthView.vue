@@ -134,7 +134,8 @@ onMounted(async () => {
       if (ok) {
         const keys = [
           'yisheng_badge_claimed_v1:', 'yisheng_daily_quota_v2:', 'yisheng_point_v2_v2:',
-          'yisheng_growth_v2:', 'yisheng_flows_v2:', 'yisheng_tasks_v2_v2:', 'yisheng_growth_records_v2:'
+          'yisheng_growth_v2:', 'yisheng_flows_v2:', 'yisheng_tasks_v2_v2:', 'yisheng_growth_records_v2:',
+          'yisheng_exp_ledger_v1:'
         ].map(p => p + uid);
         keys.forEach(k => { try { localStorage.removeItem(k); } catch { /* 忽略 */ } });
         // 重建服务端账本（force PUT，不带 baseVersion）
@@ -149,7 +150,8 @@ onMounted(async () => {
                 point: { userId: uid, balance: 0, frozen: 0, totalEarned: 0, totalSpent: 0 },
                 // growth 带合法初始值，避免空对象导致连续签到天数变 NaN
                 growth: { currentExp: 0, level: 1, continuousCheckInDays: 0, isCheckedInToday: false },
-                flows: [], tasks: [], records: [], quota: {}
+                flows: [], tasks: [], records: [], quota: {},
+                ledger: { entries: [], levelBenefits: [] }
               }
             })
           });
