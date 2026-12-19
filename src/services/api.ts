@@ -31,6 +31,7 @@ import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { decideAward, getTodayQuota } from '@/services/activityPoints';
 import { schedulePointsPush } from '@/services/pointsSync';
+import { sanitizeGrowthRecords } from '@/services/growthRecordSanitize';
 import { getAvatarForName, sanitizeAvatarUrl } from '@/utils/avatars';
 import { normalizeCreatedAt } from '@/utils/timeNormalize';
 import { pullMall, pushMallStock } from '@/services/mallSync';
@@ -423,16 +424,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
     orders: [],
     coupons: [],
     wishlist: uid === 'usr_006' ? 'item_08' : 'item_03',
-    growthRecords: [
-      {
-        id: `rec_seed_${uid}`,
-        title: `当前成长等级：${growth.levelTitle}`,
-        desc: `累计成长经验 ${growth.currentExp} EXP，连续文化签到 ${growth.continuousCheckInDays} 天`,
-        date: member.joinedAt,
-        type: 'LEVEL_UP',
-        expChange: growth.currentExp
-      }
-    ],
+    // 2026-12-19：不再把初始经验余额伪装成「升级 +N EXP」的种子记录。
+    // 成长足迹只展示真实发生的事件；初始余额体现在等级卡片，不进足迹。
+    growthRecords: [],
     userActivities,
     notices: [
       {
@@ -581,7 +575,8 @@ function advanceTasksByTrigger(tasks: Task[], trigger: string, value?: number): 
 
 function getGrowthRecordsFor(uid: string): GrowthRecord[] {
   const seed = getSeedForUser(uid);
-  return getStored<GrowthRecord[]>(userKey('growth_records', uid), seed.growthRecords);
+  // 清洗历史快照里「初始余额伪装成 +500 EXP」的种子记录，避免老账号继续显示假奖励
+  return sanitizeGrowthRecords(getStored<GrowthRecord[]>(userKey('growth_records', uid), seed.growthRecords));
 }
 
 function getOrdersFor(uid: string): MallOrder[] {

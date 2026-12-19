@@ -13,6 +13,7 @@
  * 公开站无后端：fetch 静默降级，继续用本地数据（行为不变）。
  */
 import { useUserStore } from '@/stores/user';
+import { sanitizeGrowthRecords } from '@/services/growthRecordSanitize';
 
 // 注意：point/tasks 的前缀本身已带 _v2，userKey 会再加一层 _v2，
 // 与 api.ts 保持一致必须是 point_v2_v2 / tasks_v2_v2（历史遗留 key）。
@@ -98,7 +99,8 @@ export function readLocalSnapshot(): Omit<PointsSnapshot, 'version' | 'updatedAt
     growth: readJSON<Record<string, unknown>>(KEYS.growth, {}),
     flows: readJSON<unknown[]>(KEYS.flows, []),
     tasks: readJSON<unknown[]>(KEYS.tasks, []),
-    records: readJSON<unknown[]>(KEYS.records, []),
+    // 2026-12-19：过滤历史「初始余额伪装成 +500 EXP」的种子记录，避免再次推回服务端
+    records: sanitizeGrowthRecords(readJSON<unknown[]>(KEYS.records, [])),
     quota: readJSON<Record<string, unknown>>(KEYS.quota, {}),
     ledger: readJSON<Record<string, unknown>>(KEYS.ledger, {})
   };
@@ -109,7 +111,7 @@ export function writeLocalSnapshot(snap: Partial<PointsSnapshot>): void {
   if (snap.growth) writeJSON(KEYS.growth, snap.growth);
   if (snap.flows) writeJSON(KEYS.flows, snap.flows);
   if (snap.tasks) writeJSON(KEYS.tasks, snap.tasks);
-  if (snap.records) writeJSON(KEYS.records, snap.records);
+  if (snap.records) writeJSON(KEYS.records, sanitizeGrowthRecords(snap.records));
   if (snap.quota) writeJSON(KEYS.quota, snap.quota);
   if (snap.ledger) writeJSON(KEYS.ledger, snap.ledger);
 }
