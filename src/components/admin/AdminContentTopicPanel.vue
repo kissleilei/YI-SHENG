@@ -45,8 +45,13 @@ const feedStore = useFeedStore();
 const adminOps = useAdminOpsStore();
 const configStore = useConfigStore();
 
+// 独立入口：/admin/praise 直接进入夸夸墙审核台，隐藏另外两个栏目
+const props = defineProps<{ praiseOnly?: boolean }>();
+
 const activeTab = ref<'CONTENT' | 'TOPICS' | 'PRAISE'>(
-  route.query.tab === 'topics' ? 'TOPICS' : route.query.tab === 'praise' ? 'PRAISE' : 'CONTENT'
+  props.praiseOnly
+    ? 'PRAISE'
+    : route.query.tab === 'topics' ? 'TOPICS' : route.query.tab === 'praise' ? 'PRAISE' : 'CONTENT'
 );
 
 // 筛选状态（支持 URL 参数实时钻取）
@@ -61,6 +66,8 @@ const selectedPostIds = ref<string[]>([]);
 watch(
   () => [route.query.q, route.query.tab, route.query.topic],
   ([nextQ, nextTab, nextTopic]) => {
+    // 独立入口固定在夸夸墙审核台，忽略 URL 的 tab 钻取
+    if (props.praiseOnly) return;
     if (typeof nextQ === 'string') searchQuery.value = nextQ;
     if (nextTab === 'topics') activeTab.value = 'TOPICS';
     else if (nextTab === 'praise') activeTab.value = 'PRAISE';
@@ -415,20 +422,27 @@ function confirmDeleteTopic() {
     <!-- 顶部栏与视图切换 -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div>
-        <h1 class="text-lg font-bold text-slate-900 tracking-tight">内容与话题管理</h1>
+        <h1 class="text-lg font-bold text-slate-900 tracking-tight">
+          {{ praiseOnly ? '夸夸墙管理' : '内容与话题管理' }}
+        </h1>
         <p class="text-xs text-slate-500 mt-0.5">
-          多维筛选内容池、侧滑抽屉全文研判与楼层评论治理、话题权重与同义词标签配置，以及夸夸墙（文化感谢卡）内容审核
+          {{ praiseOnly
+            ? '审核文化感谢卡、控制先审后发开关、治理夸夸墙展示内容'
+            : '管理社区动态、话题频道，以及文化感谢卡的审核与治理' }}
         </p>
       </div>
 
-      <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs self-start sm:self-auto">
+      <div
+        v-if="!praiseOnly"
+        class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/80 text-xs self-start sm:self-auto"
+      >
         <button
           type="button"
           @click="activeTab = 'CONTENT'"
           class="px-3.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === 'CONTENT' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
-          内容池治理 ({{ filteredPosts.length }})
+          动态内容 ({{ filteredPosts.length }})
         </button>
         <button
           type="button"
@@ -436,7 +450,7 @@ function confirmDeleteTopic() {
           class="px-3.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === 'TOPICS' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
-          话题与同义词 ({{ adminOps.topics.length }})
+          话题频道 ({{ adminOps.topics.length }})
         </button>
         <button
           type="button"
@@ -444,7 +458,7 @@ function confirmDeleteTopic() {
           class="px-3.5 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap"
           :class="activeTab === 'PRAISE' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
         >
-          夸夸墙审核 ({{ praiseCounts.PENDING }})
+          夸夸墙 ({{ praiseCounts.PENDING }})
           <span
             v-if="praiseCounts.PENDING > 0"
             class="ml-0.5 w-1.5 h-1.5 rounded-full bg-rose-500 inline-block"
@@ -777,6 +791,37 @@ function confirmDeleteTopic() {
             </span>
           </div>
         </div>
+
+        <!-- 待审概览：一眼可见待审数量，直达待审筛选 -->
+        <button
+          type="button"
+          @click="setPraiseFilter(praiseCounts.PENDING > 0 ? 'PENDING' : 'ALL')"
+          class="w-full flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left transition-colors"
+          :class="praiseCounts.PENDING > 0
+            ? 'bg-amber-50 border-amber-200 hover:bg-amber-100/70'
+            : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/70'"
+        >
+          <div class="flex items-center gap-2.5">
+            <span
+              class="w-8 h-8 rounded-lg grid place-items-center"
+              :class="praiseCounts.PENDING > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'"
+            >
+              <AlertTriangle v-if="praiseCounts.PENDING > 0" class="w-4 h-4" />
+              <CheckCircle2 v-else class="w-4 h-4" />
+            </span>
+            <div>
+              <div class="text-sm font-bold" :class="praiseCounts.PENDING > 0 ? 'text-amber-800' : 'text-emerald-800'">
+                {{ praiseCounts.PENDING > 0 ? `有 ${praiseCounts.PENDING} 张夸夸卡待审核` : '暂无待审核的夸夸卡' }}
+              </div>
+              <div class="text-[11px]" :class="praiseCounts.PENDING > 0 ? 'text-amber-600' : 'text-emerald-600'">
+                {{ praiseCounts.PENDING > 0 ? '点击直达待审列表进行审核' : '点击「审核通过」前，请先开启右上角「先审后发」开关' }}
+              </div>
+            </div>
+          </div>
+          <span class="text-[11px] font-semibold" :class="praiseCounts.PENDING > 0 ? 'text-amber-700' : 'text-emerald-700'">
+            {{ praiseCounts.PENDING > 0 ? '去审核 →' : '查看全部 →' }}
+          </span>
+        </button>
 
         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
           <NInput

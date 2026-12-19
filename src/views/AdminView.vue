@@ -91,6 +91,7 @@ watch(activeSection, (sec) => { if (sec === 'logs') void loadServerAudit(); }, {
 const sectionPermissionMap: Record<string, PermissionCode> = {
   overview: 'admin:console:enter',
   content: 'community:moderate',
+  praise: 'community:moderate',
   culture: 'content:publish',
   tasks: 'activity:publish',
   accounts: 'iam:org:manage',
@@ -643,6 +644,11 @@ function handleToggleModule(key: any, value: boolean) {
     <!-- ==================== 2. 内容与话题管理 ==================== -->
     <template v-else-if="activeSection === 'content'">
       <AdminContentTopicPanel />
+    </template>
+
+    <!-- ============ 夸夸墙管理（独立入口，直达审核台） ============ -->
+    <template v-else-if="activeSection === 'praise'">
+      <AdminContentTopicPanel praise-only />
     </template>
 
     <!-- ==================== 成长任务管理 ==================== -->

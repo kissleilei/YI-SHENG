@@ -33,7 +33,8 @@ import {
   Search,
   PanelLeftClose,
   PanelLeftOpen,
-  MessageSquare
+  MessageSquare,
+  HeartHandshake
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -97,6 +98,11 @@ const pendingOrderCount = computed(
   () => growthStore.allOrders.filter(o => o.status === 'PENDING_DELIVERY').length
 );
 
+// 夸夸墙待审卡数量（侧栏角标 + 直达入口）
+const pendingPraiseCount = computed(
+  () => feedStore.praiseCards.filter(c => (c.status || 'NORMAL') === 'PENDING').length
+);
+
 const allNavGroups = computed<AdminNavGroup[]>(() => [
   {
     groupTitle: '数据驾驶舱',
@@ -108,6 +114,15 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
     groupTitle: '内容与风控',
     items: [
       { key: 'content', label: '内容与话题管理', path: '/admin/content', icon: FileStack, permission: 'community:moderate' },
+      {
+        key: 'praise',
+        label: '夸夸墙管理',
+        path: '/admin/praise',
+        icon: HeartHandshake,
+        permission: 'community:moderate',
+        badge: pendingPraiseCount.value || undefined,
+        badgeTone: 'amber'
+      },
       { key: 'culture', label: '企业文化内容管理', path: '/admin/culture', icon: FileText, permission: 'content:publish' },
       { key: 'tasks', label: '成长任务管理', path: '/admin/tasks', icon: ListChecks, permission: 'activity:publish' },
       {
