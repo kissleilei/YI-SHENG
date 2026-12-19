@@ -507,6 +507,18 @@ export const useIamStore = defineStore('iam', () => {
         : base;
     }
     memberGrants.value = rebuilt;
+
+    // 2026-12-19 修复：成员 id 换套后，必须同步重建「目录基准快照」。
+    // 否则 directoryBaseline 仍是打包演示目录的 id，pushToServer 里Real成员
+    // 的授权会因 `!baseline` 被 continue 跳过 —— 后台给真实员工（如罗德
+    // usr_51035072）授予 SUPER_ADMIN 后提示"已同步"，但服务端授权表根本没写进去，
+    // 重新登录仍是普通员工。这里按新目录重建基准，保证例外授权能被正确识别并推送。
+    directoryBaseline.clear();
+    for (const m of members.value) {
+      const base = buildDefaultGrant(m);
+      directoryBaseline.set(m.id, { roleKeys: [...base.roleKeys], dataScope: base.dataScope });
+    }
+
     saveMemberGrants();
     return true;
   }
