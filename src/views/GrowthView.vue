@@ -53,6 +53,10 @@ import { findTaskByTrigger } from '@/utils/taskUtils';
 import { getTodayQuota } from '@/services/activityPoints';
 import { cultureApi, getExpLedgerSummary } from '@/services/api';
 import { loadTaskTemplates } from '@/data/taskTemplates';
+import {
+  loadTaskRules, renderRewardText, findRuleById,
+  type TaskRule
+} from '@/data/taskRuleConfig';
 
 interface CultureBadgeItem {
   id: string;
@@ -221,28 +225,43 @@ const selectedLevelStatus = computed(() => {
   return `还需 ${Math.max(0, sel.requiredExp - (growthStore.growth?.currentExp || 0))} EXP 升级`;
 });
 
-// ===== 2026-12-17 修复：任务中心每日任务 = 后台模板驱动（真正同步）=====
-// 后台「成长任务管理」保存的模板进入 growthStore.tasks，前台这里直接读，
-// 后台改标题/说明/EXP/积分/目标，前台实时同步；进度仍按真实额度账本填充。
+// ===== 2026-12-19 重构：任务中心全部任务以「统一规则配置」为单一事实源 =====
+// 后台「成长任务管理」编辑配置后，前台标题/说明/规则文案/经验/积分/目标实时同步；
+// 进度仍按真实额度账本/经验账本填充（一一对应，不借用手其他行为）。
+const rulesTick = ref(0); // 组件内触发重算（切 tab / 保存后刷新）
+const taskRules = computed<TaskRule[]>(() => { void rulesTick.value; return loadTaskRules(); });
+function ruleByTrigger(trigger: string): TaskRule | undefined {
+  return taskRules.value.find(r => r.trigger === trigger);
+}
+const checkinRewardText = computed(() => {
+  const r = ruleByTrigger('CHECKIN');
+  return r ? renderRewardText(r) : '每日签到 +5 经验 / +10 积分';
+});
+
 const dailyQuotaTasks = computed<Task[]>(() => {
   const c = todayQuota.value.counters || {};
-  // 数据源：后台模板（新用户 tasks 为空时用同一份模板兜底）
-  // 后台改标题/积分/目标，前台实时同步；进度用该行为真实计数（一一对应，不借用手其他行为）
-  // 触发标识本身就是额度计数器的 key（CHECKIN/LIKE/COMMENT/POST）
+  // 数据源：后台模板（新用户 tasks 为空时用同一份模板兜底），再叠加统一规则配置
   const source = growthStore.tasks.length ? growthStore.tasks : loadTaskTemplates();
   return source
     .filter(t => t.type === 'DAILY')
     .map(t => {
       const qk = t.trigger || '';
+      const rule = ruleByTrigger(qk);
       // 签到进度以成长账户 isCheckedInToday 为准（权威、跨设备同步）；
       // 额度账本 counters.CHECKIN 可能是本设备旧快照，会与「已签到」状态矛盾
       let raw = qk in c ? (c[qk] || 0) : (t.progress || 0);
       if (qk === 'CHECKIN' && growthStore.growth?.isCheckedInToday) raw = 1;
-      const target = t.target || 1;
+      const target = rule?.target || t.target || 1;
       const earned = Math.min(raw, target);
       const full = raw >= target;
       return {
         ...t,
+        title: rule?.title ?? t.title,
+        description: rule?.description ?? t.description,
+        icon: rule?.icon ?? t.icon,
+        expReward: rule?.expReward ?? t.expReward,
+        pointReward: rule?.pointReward ?? t.pointReward,
+        target,
         progress: earned,
         status: (full ? 'DONE' : (earned > 0 ? 'DOING' : 'TODO')) as Task['status']
       } as Task;
@@ -250,23 +269,21 @@ const dailyQuotaTasks = computed<Task[]>(() => {
 });
 
 // 2026-12-18：被动成长任务（动态被赞/被评）归入「每日任务」（用户指定）
+// 2026-12-19：标题/说明/上限/图标全部来自统一配置，后台可编辑
 const passiveDailyTasks = computed<Task[]>(() => {
   const detail = todayQuota.value.advancedDetail || {};
-  const defs = [
-    { id: 'adv_LIKE_RECEIVED', key: 'LIKE_RECEIVED', title: '动态被点赞', cap: 6,
-      desc: '别人为你的动态点赞即可获得：每 5 个赞 +2 分，每日最多 6 分（需 15 个赞）。同一人当天只计 1 次。', icon: 'HeartHandshake' },
-    { id: 'adv_COMMENT_RECEIVED', key: 'COMMENT_RECEIVED', title: '动态被评论', cap: 4,
-      desc: '别人评论你的动态即可获得：每 2 条评论 +2 分，每日最多 4 分（需 4 条）。互刷互动不计分。', icon: 'MessageSquarePlus' }
-  ];
-  return defs.map(d => {
-    const earned = Math.min(d.cap, detail[d.key] || 0);
-    return {
-      id: d.id, title: d.title, description: d.desc, type: 'DAILY' as const,
-      expReward: 2, pointReward: 2, progress: earned, target: d.cap,
-      status: (earned >= d.cap ? 'DONE' : (earned > 0 ? 'DOING' : 'TODO')) as Task['status'],
-      icon: d.icon
-    } as Task;
-  });
+  return taskRules.value
+    .filter(r => r.group === 'PASSIVE')
+    .map(r => {
+      const cap = r.cap || r.target;
+      const earned = Math.min(cap, detail[r.trigger] || 0);
+      return {
+        id: r.id, title: r.title, description: r.description, type: 'DAILY' as const,
+        expReward: r.expReward, pointReward: r.pointReward, progress: earned, target: cap,
+        status: (earned >= cap ? 'DONE' : (earned > 0 ? 'DOING' : 'TODO')) as Task['status'],
+        icon: r.icon
+      } as Task;
+    });
 });
 
 // ===== 2026-12-18 进阶任务：4类质量行为（进度读经验账本，经验只增不减）=====
@@ -279,26 +296,25 @@ const advancedQuotaTasks = computed<Task[]>(() => {
   void ledgerTick.value; // 触发响应式刷新
   const s = getExpLedgerSummary(uid);
 
-  // cumulative=true → 显示"累计 N 次"，不显示进度条
-  const defs = [
-    { id: 'q精', title: '精选创作者·动态入选精选', desc: '动态被运营加精/入选精选，经验+40、积分+20，次数不限制',
-      exp: 40, points: 20, target: UNLIMITED, progress: s.featuredTotal, cumulative: true, icon: 'Sparkles' },
-    { id: 'q收夸', title: '暖心回响·收到夸夸卡', desc: '收到跨部门实名夸夸卡，经验+30、积分+20，每月最多25张 / 500积分，同配对90天内仅首张计分',
-      exp: 30, points: 20, target: 25, progress: s.receivedThisMonth, cumulative: false, icon: 'HeartHandshake' },
-    { id: 'q送夸', title: '赞美传递·送出夸夸卡', desc: '赠送跨部门实名夸夸卡，经验+10、积分+2，每周最多送1张计分',
-      exp: 10, points: 2, target: 1, progress: s.sentThisWeek, cumulative: false, icon: 'HeartHandshake' },
-    { id: 'q故事', title: '故事入库·文化故事被收录', desc: '文化故事/案例收录官方故事库，经验+120、积分+50，次数不限制',
-      exp: 120, points: 50, target: UNLIMITED, progress: s.storyTotal, cumulative: true, icon: 'BookOpen' }
-  ];
-  return defs.map(d => {
-    const full = !d.cumulative && d.progress >= d.target;
-    return {
-      id: d.id, title: d.title, description: d.desc, type: 'ADVANCED' as const,
-      expReward: d.exp, pointReward: d.points, progress: d.progress, target: d.target,
-      status: (full ? 'DONE' : (d.progress > 0 ? 'DOING' : 'TODO')) as Task['status'],
-      icon: d.icon, cumulative: d.cumulative
-    } as Task & { cumulative: boolean };
-  });
+  // 进度来源：按配置 trigger 映射到经验账本汇总
+  const progressOf: Record<string, number> = {
+    FEATURED: s.featuredTotal, PRAISE_RECEIVED: s.receivedThisMonth,
+    PRAISE_SENT: s.sentThisWeek, STORY: s.storyTotal
+  };
+  // cumulative=true → 显示"累计 N 次"，不限次数不显示进度条
+  return taskRules.value
+    .filter(r => r.group === 'ADVANCED')
+    .map(r => {
+      const cumulative = r.target >= UNLIMITED;
+      const progress = progressOf[r.trigger] ?? 0;
+      const full = !cumulative && progress >= r.target;
+      return {
+        id: r.id, title: r.title, description: r.description, type: 'ADVANCED' as const,
+        expReward: r.expReward, pointReward: r.pointReward, progress, target: r.target,
+        status: (full ? 'DONE' : (progress > 0 ? 'DOING' : 'TODO')) as Task['status'],
+        icon: r.icon, cumulative
+      } as Task & { cumulative: boolean };
+    });
 });
 
 // ===== V17 成就里程碑 = 勋章馆同源（badgesList 驱动），进度/解锁完全一致 =====
@@ -388,18 +404,14 @@ function isAdvancedTask(task: Task): boolean {
   return task.id.startsWith('adv_');
 }
 
-// 2026-12-18 任务奖励展示文案（每日任务经验口径：签到 +5 / 点赞满5次 +10 / 评论满2条 +10）
+// 2026-12-19 修复：规则文案由统一配置驱动——后台改数值/文案，前台即时联动。
+// 按 task.id → trigger 找到规则：auto 模式用占位符模板随数值渲染，custom 模式用后台自定义文案。
 function taskRewardText(task: Task): string {
+  const rule = findRuleById(task.id) || (task.trigger ? ruleByTrigger(task.trigger) : undefined);
+  if (rule) return renderRewardText(rule);
+  // 兜底：配置缺失时按任务数值动态生成，不再使用写死的数字
   if (isAdvancedTask(task)) return `被动获得 · 上限 ${task.target} 分`;
-  if (task.type === 'DAILY') {
-    const map: Record<string, string> = {
-      CHECKIN: '完成即得 +5 经验 / +10 积分',
-      LIKE: '每次 +2 积分 · 当日满 5 次 +10 经验',
-      COMMENT: '每条 +5 积分 · 当日满 2 条 +10 经验',
-      POST: '每条 +10 积分 · 每日上限 20 分'
-    };
-    return map[task.trigger || ''] || '完成即得 · 随行为自动发放';
-  }
+  if (task.type === 'DAILY') return `+${task.expReward} 经验 / +${task.pointReward} 积分 · 目标 ${task.target}`;
   return `+${task.expReward} EXP / +${task.pointReward} 积分`;
 }
 
@@ -488,16 +500,19 @@ function refreshQuota() {
   const uid = userStore.user?.id || '';
   if (uid) todayQuota.value = getTodayQuota(uid);
   ledgerTick.value += 1;
+  rulesTick.value += 1; // 重新读取任务规则配置（后台可能已改）
 }
 // 每项：label / 单次 / 上限 / 今日已获（按行为次数×单次，取额度内）
 const quotaItems = computed(() => {
   const c = todayQuota.value.counters || {};
-  return [
-    { key: 'CHECKIN', label: '每日签到', per: 10, cap: 10, count: c.CHECKIN || 0, earned: Math.min((c.CHECKIN || 0) * 10, 10) },
-    { key: 'LIKE', label: '点赞互动', per: 2, cap: 10, count: c.LIKE || 0, earned: Math.min((c.LIKE || 0) * 2, 10) },
-    { key: 'COMMENT', label: '评论互动', per: 5, cap: 10, count: c.COMMENT || 0, earned: Math.min((c.COMMENT || 0) * 5, 10) },
-    { key: 'POST', label: '发布动态', per: 10, cap: 20, count: c.POST || 0, earned: Math.min((c.POST || 0) * 10, 20) }
-  ];
+  const keys = ['CHECKIN', 'LIKE', 'COMMENT', 'POST'];
+  return keys.map(key => {
+    const r = ruleByTrigger(key);
+    const per = r?.pointReward ?? ({ CHECKIN: 10, LIKE: 2, COMMENT: 5, POST: 10 } as Record<string, number>)[key];
+    const cap = r?.cap ?? ({ CHECKIN: 10, LIKE: 10, COMMENT: 10, POST: 20 } as Record<string, number>)[key];
+    const count = c[key] || 0;
+    return { key, label: r?.title || key, per, cap, count, earned: Math.min(count * per, cap) };
+  });
 });
 const basicEarned = computed(() => quotaItems.value.reduce((s, i) => s + i.earned, 0));
 
@@ -885,7 +900,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <span>
               {{ growthStore.growth?.isCheckedInToday
                 ? `已连签 ${growthStore.growth?.continuousCheckInDays} 天`
-                : '每日签到 +5 经验 / +10 积分' }}
+                : checkinRewardText }}
             </span>
           </button>
         </div>

@@ -12,6 +12,7 @@
  */
 import { getStored, setStored } from './api';
 import { schedulePointsPush } from './pointsSync';
+import { findRuleByTrigger } from '@/data/taskRuleConfig';
 
 // 与 pointsSync 的 KEYS.quota 保持一致（按 uid 后缀隔离）
 const QUOTA_KEY = 'yisheng_daily_quota_v2';
@@ -45,6 +46,32 @@ const BEHAVIOR_MAX: Partial<Record<AwardAction, number>> = {
 };
 const BASIC_TOTAL_CAP = 50;
 const ADVANCED_TOTAL_CAP = 10;
+
+/**
+ * 2026-12-19：发放数值以统一配置为准（后台改积分/经验后立即生效）。
+ * 读取失败时回退到上面的硬编码默认值，保证零回归。
+ *  - per    ← 规则.pointReward（单次积分）
+ *  - max    ← 规则.target（达成次数，仅基础任务）
+ *  - step   ← 规则.step（被动任务折算档数：被赞/被评）
+ *  - exp    ← 规则.expReward × 发放档数（下方 decideAward 用）
+ */
+function ruleForAction(action: AwardAction): {
+  per: number; cat: 'basic' | 'advanced'; max?: number; step?: number; exp: number;
+} {
+  const base = RULES[action];
+  const r = findRuleByTrigger(action);
+  if (!r) return { ...base, exp: 0 };
+  const maxMap: Partial<Record<AwardAction, number>> = {
+    CHECKIN: r.target, LIKE: r.target, COMMENT: r.target, POST: r.target
+  };
+  return {
+    per: r.pointReward,
+    cat: base.cat,
+    max: base.cat === 'basic' ? (maxMap[action] ?? BEHAVIOR_MAX[action]) : undefined,
+    step: r.step,
+    exp: r.expReward
+  };
+}
 
 function today(): string {
   const d = new Date();
@@ -83,7 +110,7 @@ export function decideAward(
   action: AwardAction,
   opts: { dedupeKey?: string; step?: number } = {}
 ): AwardDecision {
-  const rule = RULES[action];
+  const rule = ruleForAction(action);
   const quota = loadQuota(uid);
   const none: AwardDecision = { granted: 0, exp: 0, capped: false };
 
@@ -93,18 +120,20 @@ export function decideAward(
     quota.dedupe.push(opts.dedupeKey);
   }
 
-  // 行为次数上限
-  const max = BEHAVIOR_MAX[action];
+  // 行为次数上限（以统一配置为准）
+  const max = rule.max;
   if (max !== undefined) {
     const used = quota.counters[action] || 0;
     if (used >= max) return none;
     quota.counters[action] = used + 1;
   }
 
-  // 计算本次档数：进阶按有效互动数折算，其余每次 1 档
+  // 计算本次档数：进阶按有效互动数折算，其余每次 1 档（折算步长以配置为准）
   let units = 1;
-  if (action === 'LIKE_RECEIVED') units = Math.floor((opts.step || 0) / 5);
-  if (action === 'COMMENT_RECEIVED') units = Math.floor((opts.step || 0) / 2);
+  if (action === 'LIKE_RECEIVED' || action === 'COMMENT_RECEIVED') {
+    const step = rule.step || (action === 'LIKE_RECEIVED' ? 5 : 2);
+    units = Math.floor((opts.step || 0) / step);
+  }
   const raw = rule.per * units;
 
   // 分类额度封顶

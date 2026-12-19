@@ -22,6 +22,7 @@ import {
 } from '@/mock/data';
 import { loadTaskTemplates } from '@/data/taskTemplates';
 import { EXP_LEVELS, EXP_SOURCES, EXP_CAPS, levelRule, type ExpSourceKey } from '@/data/expRules';
+import { findRuleByTrigger } from '@/data/taskRuleConfig';
 import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { decideAward, getTodayQuota } from '@/services/activityPoints';
@@ -697,7 +698,25 @@ export interface ExpAwardResult {
  * 幂等：同一 refId 不会重复发；配对冷却期内仅首张计分；受频次与经验上限约束。
  */
 export function awardExp(uid: string, source: ExpSourceKey, opts: { refId?: string; pair?: string; reason?: string } = {}): ExpAwardResult {
-  const rule = EXP_SOURCES[source];
+  // 2026-12-19：经验/配套积分数值以统一配置为准（后台改数值后立即生效），失败回退默认值。
+  // EXP_SOURCES 的 source key 与 taskRuleConfig 的 trigger 一致，直接按 trigger 查规则。
+  const baseRule = EXP_SOURCES[source];
+  // DAILY_CHECKIN/DAILY_LIKE/DAILY_COMMENT → 配置里的 CHECKIN/LIKE/COMMENT
+  const triggerAlias: Partial<Record<ExpSourceKey, string>> = {
+    DAILY_CHECKIN: 'CHECKIN', DAILY_LIKE: 'LIKE', DAILY_COMMENT: 'COMMENT'
+  };
+  const cfgRule = findRuleByTrigger(triggerAlias[source] || source);
+  // 每日任务的积分由 decideAward 单独发放，这里 points 必须保持默认 0，否则重复发分；
+  // 只有经验取配置值。进阶质量行为的经验与配套积分均取自配置。
+  const isDaily = source === 'DAILY_CHECKIN' || source === 'DAILY_LIKE' || source === 'DAILY_COMMENT';
+  const rule: typeof baseRule = cfgRule
+    ? {
+        ...baseRule,
+        exp: cfgRule.expReward,
+        points: isDaily ? baseRule.points : cfgRule.pointReward,
+        taskName: cfgRule.title
+      }
+    : baseRule;
   const now = new Date();
   const ledger = loadExpLedger(uid);
   const zero: ExpAwardResult = { grantedExp: 0, grantedPoints: 0, levelUp: [], bonusPoints: 0, bonusGifts: [] };
