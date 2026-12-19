@@ -237,8 +237,21 @@ function handleApplyHashSuggestion(tag: string) {
 
 // emoji 表情面板（开源 Unicode emoji，按分组）
 const isEmojiPanelOpen = ref(false);
+const emojiPanelRef = ref<HTMLElement | null>(null);
 const activeEmojiGroup = ref<string>(DEFAULT_EMOJI_GROUP);
 const currentEmojis = computed(() => EMOJI_GROUPS.find(g => g.key === activeEmojiGroup.value)?.emojis || []);
+
+// 点击面板外部自动收起表情面板
+function onEmojiOutsideClick(e: MouseEvent) {
+  if (!isEmojiPanelOpen.value) return;
+  const el = emojiPanelRef.value;
+  if (el && !el.contains(e.target as Node)) isEmojiPanelOpen.value = false;
+}
+watch(isEmojiPanelOpen, (open) => {
+  if (open) document.addEventListener('mousedown', onEmojiOutsideClick);
+  else document.removeEventListener('mousedown', onEmojiOutsideClick);
+});
+onUnmounted(() => document.removeEventListener('mousedown', onEmojiOutsideClick));
 
 /** 插入 emoji 到正文光标处（复用 textarea 光标定位） */
 function insertEmoji(emoji: string) {
@@ -757,7 +770,7 @@ async function handlePublishPost() {
                     </NButton>
 
                     <!-- 表情面板 -->
-                    <div class="relative">
+                    <div class="relative" ref="emojiPanelRef">
                       <NButton size="small" secondary @click="isEmojiPanelOpen = !isEmojiPanelOpen">
                         <template #icon><Smile class="w-3.5 h-3.5 text-amber-500" /></template>
                         表情
