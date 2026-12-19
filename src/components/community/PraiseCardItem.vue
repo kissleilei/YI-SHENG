@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { NCard, NAvatar, NTag, NButton, useMessage } from 'naive-ui';
+import { NAvatar, NTag } from 'naive-ui';
 import { useTimeFormat } from '@/composables/useTimeFormat';
-import { Heart, Coins, Share2, Sparkles } from 'lucide-vue-next';
+import { Heart, Coins } from 'lucide-vue-next';
 import { useFeedStore } from '@/stores/feed';
 import { useCultureTheme } from '@/composables/useCultureTheme';
 import type { PraiseCard } from '@/types';
@@ -11,12 +11,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'share', card: PraiseCard): void;
   (e: 'open', card: PraiseCard): void;
 }>();
 
 const feedStore = useFeedStore();
-const message = useMessage();
 const { smartTime } = useTimeFormat();
 const { getValueTagType, getCardThemeClass } = useCultureTheme();
 
@@ -68,54 +66,29 @@ async function handleToggleLike() {
       </div>
     </div>
 
-    <!-- 底部心意积分、点赞与分享海报按钮 -->
+    <!-- 底部心意积分与点赞（2026-12-19：取消分享入口，放大点赞交互） -->
     <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-200/60">
       <span class="inline-flex items-center gap-1 font-semibold text-amber-700 text-[11px]">
         <Coins class="w-3.5 h-3.5" />
         <span>心意赠礼: +{{ card.pointGift }} 积分</span>
       </span>
 
-      <div class="flex items-center gap-1.5">
-        <NButton
-          class="no-ring-btn"
-          size="tiny"
-          quaternary
-          @click.stop="emit('share', card)"
-          title="生成企业微信/飞书分享卡片"
-        >
-          <template #icon><Share2 class="w-3 h-3" /></template>
-          分享
-        </NButton>
-
-        <NButton
-          class="no-ring-btn"
-          size="tiny"
-          quaternary
-          :type="card.isLiked ? 'error' : 'default'"
-          @click.stop="handleToggleLike"
-        >
-          <template #icon>
-            <Heart class="w-3 h-3" :class="card.isLiked ? 'fill-rose-500' : ''" />
-          </template>
-          <span class="tabular-nums">{{ card.likesCount }}</span>
-        </NButton>
-      </div>
+      <button
+        type="button"
+        class="like-btn group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all cursor-pointer select-none"
+        :class="card.isLiked
+          ? 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+          : 'bg-white border-slate-200 text-slate-500 hover:border-rose-300 hover:text-rose-500 hover:bg-rose-50/60'"
+        :title="card.isLiked ? '取消点赞' : '点赞致敬'"
+        @click.stop="handleToggleLike"
+      >
+        <Heart
+          class="w-[18px] h-[18px] transition-transform duration-150 group-hover:scale-110"
+          :class="card.isLiked ? 'fill-rose-500 text-rose-500' : ''"
+        />
+        <span class="text-[13px] font-semibold tabular-nums">{{ card.likesCount }}</span>
+      </button>
     </div>
   </div>
 </template>
 
-<style scoped>
-/* 彻底去掉分享/点赞按钮的"印圈"：quaternary 静态无框，但 hover/focus 会显浅灰底，
-   这里强制所有状态背景透明，只留图标与数字 */
-:deep(.no-ring-btn),
-:deep(.no-ring-btn:hover),
-:deep(.no-ring-btn:focus),
-:deep(.no-ring-btn:active) {
-  background-color: transparent !important;
-  box-shadow: none !important;
-  --n-color: transparent !important;
-  --n-color-hover: transparent !important;
-  --n-color-focus: transparent !important;
-  --n-color-pressed: transparent !important;
-}
-</style>

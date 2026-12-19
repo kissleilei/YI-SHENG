@@ -26,7 +26,6 @@ import {
   X,
   Compass,
   Coins,
-  Share2,
   Clock,
 Trophy,
 Star,
@@ -45,7 +44,6 @@ import FeedCard from '@/components/community/FeedCard.vue';
 import PraiseCardItem from '@/components/community/PraiseCardItem.vue';
 import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
 import LetterOpenModal from '@/components/common/LetterOpenModal.vue';
-import PraiseShareModal from '@/components/common/PraiseShareModal.vue';
 import type { PraiseCard } from '@/types';
 import { getAvatarForName } from '@/utils/avatars';
 import { isDemoContent } from '@/data/demoContent';
@@ -68,8 +66,6 @@ const activeTab = ref<'feed' | 'praise'>('feed');
 // 仪式升级模态框状态
 const isLetterModalOpen = ref(false);
 const activeLetterCard = ref<PraiseCard | null>(null);
-const isShareModalOpen = ref(false);
-const activeShareCard = ref<PraiseCard | null>(null);
 
 const unopenedPraiseCards = computed(() => {
   const uid = userStore.user?.id;
@@ -78,11 +74,6 @@ const unopenedPraiseCards = computed(() => {
     c => !c.isOpened && (c.recipient.id === uid || c.recipient.name === uname)
   );
 });
-
-function handleOpenShare(card: PraiseCard) {
-  activeShareCard.value = card;
-  isShareModalOpen.value = true;
-}
 
 function handleOpenUnopenedLetter() {
   const nextCard = unopenedPraiseCards.value[0];
@@ -958,7 +949,6 @@ async function handlePublishPost() {
               v-for="card in feedStore.visiblePraiseCards"
               :key="card.id"
               :card="card"
-              @share="handleOpenShare"
               @open="openCardDetail"
             />
           </div>
@@ -1266,10 +1256,6 @@ async function handlePublishPost() {
               请先阅览上方内容，再点击右侧「点赞致敬」完成交互
             </p>
             <div class="flex items-center gap-2 shrink-0">
-              <button type="button" @click="handleOpenShare(activeCardDetail)"
-                class="px-3 h-9 rounded-lg border border-orange-200 bg-white text-[12px] text-orange-700 hover:bg-orange-100/70 transition-colors cursor-pointer inline-flex items-center gap-1.5">
-                <Share2 class="w-3.5 h-3.5" /> 分享
-              </button>
               <button type="button" @click="toggleDetailLike"
                 class="px-4 h-9 rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 text-[12px] font-semibold"
                 :class="activeCardDetail.isLiked
@@ -1299,12 +1285,6 @@ async function handlePublishPost() {
       :card="activeLetterCard"
       @update:show="handleLetterModalVisibleChange"
       @opened="handleLetterOpened"
-    />
-
-    <!-- 5. 企微/飞书分享卡片 Modal -->
-    <PraiseShareModal
-      v-model:show="isShareModalOpen"
-      :card="activeShareCard"
     />
 
   </div>
