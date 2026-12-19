@@ -148,7 +148,7 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   if (to.meta?.title) {
-    document.title = `${to.meta.title} - 翼声企业文化社区平台`;
+    document.title = `翼声企业文化平台 - ${to.meta.title}`;
   }
 });
 
