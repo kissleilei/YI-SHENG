@@ -593,7 +593,6 @@ const tabs = [
           <div class="space-y-2">
             <div class="flex items-center justify-between text-xs">
               <label class="font-semibold text-slate-800">个性文化宣言 / 简介</label>
-              <span class="text-[11px] text-slate-400 tabular-nums">{{ editBio.length }} / 140</span>
             </div>
             <NInput
               v-model:value="editBio"
@@ -602,16 +601,19 @@ const tabs = [
               maxlength="140"
               placeholder="写下你的工作座右铭、技术追求或团队寄语..."
             />
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <span class="text-[11px] text-slate-400">快捷填入：</span>
-              <button
-                v-for="(preset, idx) in bioPresets"
-                :key="idx"
-                @click="editBio = preset"
-                class="text-[11px] text-blue-700 hover:underline cursor-pointer"
-              >
-                灵感模板 {{ idx + 1 }}
-              </button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[11px] text-slate-400">快捷填入：</span>
+                <button
+                  v-for="(preset, idx) in bioPresets"
+                  :key="idx"
+                  @click="editBio = preset"
+                  class="text-[11px] text-blue-700 hover:underline cursor-pointer"
+                >
+                  灵感模板 {{ idx + 1 }}
+                </button>
+              </div>
+              <span class="text-[11px] text-slate-400 tabular-nums">{{ editBio.length }} / 140</span>
             </div>
           </div>
 
