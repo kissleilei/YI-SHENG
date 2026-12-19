@@ -1354,9 +1354,11 @@ export const cultureApi = {
 
     // V13：点赞者得 2 分/次，每日上限 10（5 次）；取消点赞不扣分、不计分。
     // 去重键含日期，保证同一帖当天点赞只计一次（撤销再点不重复）。
+    // 2026-12-19 防刷：给自己作品点赞不计入积分任务（点赞互动积分与达标经验都不发）。
+    const isSelfLike = Boolean(post.author?.id && post.author.id === uid);
     let gainedPoints = 0;
     let gainedExp = 0;
-    if (post.isLiked && !wasLiked) {
+    if (post.isLiked && !wasLiked && !isSelfLike) {
       const decision = decideAward(uid, 'LIKE', {
         dedupeKey: `like|${postId}|${localDateStr()}`
       });
@@ -1376,7 +1378,8 @@ export const cultureApi = {
     }
 
     // V13 进阶：动态作者获得「被赞」积分（每 5 个有效赞 +2，日顶 6）
-    if (post.isLiked && !wasLiked && post.author?.id && post.author.id !== uid) {
+    // 已排除自赞：作者与点赞者同一人时不发（与新规一致）
+    if (post.isLiked && !wasLiked && !isSelfLike && post.author?.id) {
       this.awardQualityToAuthor(post.author.id, postId);
     }
 
@@ -1501,8 +1504,10 @@ export const cultureApi = {
     }
 
     // V13：评论者得 5 分/次，每日上限 10（2 条）；同一帖当天只计一次
+    // 2026-12-19 防刷：给自己作品评论同样不计入积分任务（与自赞规则一致）
     const commenterId = newComment.author?.id || activeUserId;
-    const cDecision = decideAward(commenterId, 'COMMENT', {
+    const isSelfComment = Boolean(targetPost?.author?.id && targetPost.author.id === commenterId);
+    const cDecision = isSelfComment ? { granted: 0 } : decideAward(commenterId, 'COMMENT', {
       dedupeKey: `comment|${payload.postId}|${localDateStr()}`
     });
     const commentGained = cDecision.granted || 0;
@@ -1512,7 +1517,7 @@ export const cultureApi = {
     // 2026-12-18 用户拍板：评论只按条发积分（5分/条），当日满 2 条才一次性 +10 经验
     let commentGainedExp = 0;
     const commentCount = getTodayQuota(commenterId).counters.COMMENT || 0;
-    if (commentCount >= 2) {
+    if (!isSelfComment && commentCount >= 2) {
       const expRes = awardExp(commenterId, 'DAILY_COMMENT', {
         refId: `daily|comment|${localDateStr()}`,
         reason: '评论互动达标（2 条）'
