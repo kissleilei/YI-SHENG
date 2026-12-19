@@ -23,6 +23,10 @@ import {
 import { loadTaskTemplates } from '@/data/taskTemplates';
 import { EXP_LEVELS, EXP_SOURCES, EXP_CAPS, levelRule, type ExpSourceKey } from '@/data/expRules';
 import { findRuleByTrigger } from '@/data/taskRuleConfig';
+import {
+  isPostLikedByMe, togglePostLikedByMe,
+  isPraiseLikedByMe, togglePraiseLikedByMe
+} from '@/services/userLikes';
 import { getDirectoryMembers } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { decideAward, getTodayQuota } from '@/services/activityPoints';
@@ -1187,10 +1191,15 @@ export const cultureApi = {
     if (dirty) {
       setStored(SHARED_KEYS.POSTS, posts);
     }
+    // 2026-12-19：isLiked 改为用户级——共享快照里的 isLiked 不再作为权威，
+    // 返回前按当前用户各自的点赞集合覆盖，避免"别人点赞、我这边全红心"。
+    // 注意：只在返回值覆盖，绝不写回共享快照（likesCount 仍全局共享）。
+    const uid = activeUserId;
+    const decorated = posts.map(p => ({ ...p, isLiked: isPostLikedByMe(uid, p.id) }));
     if (!topic || topic === '全部') {
-      return posts;
+      return decorated;
     }
-    return posts.filter(p => p.topic === topic || p.tags.includes(topic));
+    return decorated.filter(p => p.topic === topic || p.tags.includes(topic));
   },
 
   /** 命中敏感词的内容提交先审后发队列（不进社区、不计分） */
@@ -1347,9 +1356,11 @@ export const cultureApi = {
     const post = posts.find(p => p.id === postId);
     if (!post) throw new Error('Post not found');
 
-    const wasLiked = post.isLiked;
-    post.isLiked = !post.isLiked;
-    post.likesCount = Math.max(0, post.likesCount + (post.isLiked ? 1 : -1));
+    // 2026-12-19：isLiked 按用户隔离——不再读写共享快照里的 isLiked，
+    // 改从「我赞过的集合」取权威状态；likesCount 仍是全局总数，照常 ±1。
+    const wasLiked = isPostLikedByMe(uid, postId);
+    const nowLiked = togglePostLikedByMe(uid, postId);
+    post.likesCount = Math.max(0, post.likesCount + (nowLiked ? 1 : -1));
     setStored(SHARED_KEYS.POSTS, posts);
 
     // V13：点赞者得 2 分/次，每日上限 10（5 次）；取消点赞不扣分、不计分。
@@ -1358,7 +1369,7 @@ export const cultureApi = {
     const isSelfLike = Boolean(post.author?.id && post.author.id === uid);
     let gainedPoints = 0;
     let gainedExp = 0;
-    if (post.isLiked && !wasLiked && !isSelfLike) {
+    if (nowLiked && !wasLiked && !isSelfLike) {
       const decision = decideAward(uid, 'LIKE', {
         dedupeKey: `like|${postId}|${localDateStr()}`
       });
@@ -1379,11 +1390,11 @@ export const cultureApi = {
 
     // V13 进阶：动态作者获得「被赞」积分（每 5 个有效赞 +2，日顶 6）
     // 已排除自赞：作者与点赞者同一人时不发（与新规一致）
-    if (post.isLiked && !wasLiked && !isSelfLike && post.author?.id) {
+    if (nowLiked && !wasLiked && !isSelfLike && post.author?.id) {
       this.awardQualityToAuthor(post.author.id, postId);
     }
 
-    return { isLiked: post.isLiked, likesCount: post.likesCount, gainedPoints, gainedExp };
+    return { isLiked: nowLiked, likesCount: post.likesCount, gainedPoints, gainedExp };
   },
 
   async toggleCollectPost(postId: string): Promise<{ isCollected: boolean }> {
@@ -1586,7 +1597,9 @@ export const cultureApi = {
     if (dirty) {
       setStored(SHARED_KEYS.PRAISES, cards);
     }
-    return cards;
+    // 2026-12-19：与动态一致，isLiked 按用户隔离，共享快照不再作为权威
+    const uid = activeUserId;
+    return cards.map(c => ({ ...c, isLiked: isPraiseLikedByMe(uid, c.id) }));
   },
 
   async markPraiseCardOpened(cardId: string): Promise<PraiseCard[]> {
@@ -1932,10 +1945,17 @@ export const cultureApi = {
     const card = praises.find(c => c.id === cardId);
     if (!card) throw new Error('Card not found');
 
-    card.isLiked = !card.isLiked;
-    card.likesCount = Math.max(0, card.likesCount + (card.isLiked ? 1 : -1));
-    setStored(SHARED_KEYS.PRAISES, praises);
-    return { isLiked: card.isLiked, likesCount: card.likesCount };
+    // 2026-12-19：isLiked 按用户隔离；likesCount 全局共享
+    const nowLiked = togglePraiseLikedByMe(activeUserId, cardId);
+    card.likesCount = Math.max(0, card.likesCount + (nowLiked ? 1 : -1));
+    // 只把全局字段写回共享快照；isLiked 是用户级，绝不写回（上面 praises 已被叠加展示值）
+    const raw = getStored<PraiseCard[]>(SHARED_KEYS.PRAISES, INITIAL_PRAISE_CARDS);
+    const rawCard = raw.find(c => c.id === cardId);
+    if (rawCard) {
+      rawCard.likesCount = card.likesCount;
+      setStored(SHARED_KEYS.PRAISES, raw);
+    }
+    return { isLiked: nowLiked, likesCount: card.likesCount };
   },
 
   // 6. 每日任务
