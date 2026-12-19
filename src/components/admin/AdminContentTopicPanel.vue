@@ -268,7 +268,14 @@ async function confirmModeratePraise() {
   }
   const note = moderateReason.value.trim() || (moderateNextStatus.value === 'NORMAL' ? '审核通过' : '内容治理');
   try {
-    await feedStore.moderatePraiseCard(card.id, moderateNextStatus.value, note);
+    // 先审后发：待审卡「审核通过」必须走结算链路（审核通过才扣赠分/写流水/发经验），
+    // 不能只改展示状态——否则积分/流水/经验永远不会到账，且重复审核会重复发分。
+    const isPendingApproval = praiseStatusOf(card) === 'PENDING' && moderateNextStatus.value === 'NORMAL';
+    if (isPendingApproval) {
+      await feedStore.approvePraiseCard(card.id);
+    } else {
+      await feedStore.moderatePraiseCard(card.id, moderateNextStatus.value, note);
+    }
     adminOps.recordAuditSnapshot({
       action: `${PRAISE_STATUS_META[moderateNextStatus.value].label}夸夸卡`,
       targetId: card.id,

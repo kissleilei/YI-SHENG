@@ -1347,6 +1347,36 @@ async function startServer() {
   // 白名单动态化：内置 4 个后台角色 + 授权表里含 admin:console:enter 的自定义角色
   const opsGuard = requireRole(resolveOpsRole, opsAllowedRoles, verifySessionToken);
 
+  // ===== 平台配置：夸夸卡先审后发开关（2026-12-19）=====
+  // 原来开关只存管理员本地 localStorage，员工端永远读不到；改为服务端权威配置，全员一致。
+  const PLATFORM_CONFIG_FILE = path.resolve(__dirname, 'src/data/platformConfig.json');
+  function loadPlatformConfig(): { praiseReviewRequired: boolean } {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(PLATFORM_CONFIG_FILE, 'utf8')) as { praiseReviewRequired?: boolean };
+      return { praiseReviewRequired: parsed.praiseReviewRequired === true };
+    } catch {
+      return { praiseReviewRequired: false };
+    }
+  }
+  // GET：任何登录用户可读（员工端启动时同步开关）
+  app.get('/api/config/praise-review', (req, res) => {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    if (!token || !verifySessionToken(token)) { res.status(401).json({ error: '会话未认证' }); return; }
+    res.json({ enabled: loadPlatformConfig().praiseReviewRequired });
+  });
+  // PUT：仅后台管理员可写
+  app.put('/api/config/praise-review', opsGuard, (req, res) => {
+    const enabled = (req.body || {}).enabled === true;
+    writeJsonAtomic(PLATFORM_CONFIG_FILE, { praiseReviewRequired: enabled });
+    appendAudit({
+      operator: claimsSub(req),
+      action: '切换夸夸卡审核模式',
+      targetLabel: enabled ? '先审后发（新卡进入待审队列）' : '发送即展示'
+    });
+    res.json({ ok: true, enabled });
+  });
+
   // ===== 社区数据共享接口（2026-12-11）=====
   // 读取：任何登录用户。写入：任何登录用户，带 baseVersion 做乐观锁防并发覆盖。
   app.get('/api/community/state', (req, res) => {

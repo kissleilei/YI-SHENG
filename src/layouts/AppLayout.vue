@@ -98,6 +98,7 @@ onMounted(async () => {
     messageStore.loadNotices()
   ]);
   // V13：从服务端拉取积分/成长权威快照覆盖本地（防清缓存丢分、跨设备同步）
+  void configStore.loadPraiseReviewFromServer();
   const pointsResult = await syncPointsOnStart();
   if (pointsResult !== 'offline') {
     await growthStore.loadGrowthData(); // 用服务端数据刷新 store

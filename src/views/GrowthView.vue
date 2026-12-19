@@ -73,11 +73,23 @@ interface CultureBadgeItem {
 }
 
 const router = useRouter();
-// 2026-12-17：成长足迹滚动预览 + 成长中心内查看完整积分流水（不跳商城）
-const showAllRecords = ref(false);
-const visibleRecords = computed(() => showAllRecords.value
-  ? growthStore.growthRecords
-  : growthStore.growthRecords.slice(0, 8));
+// 2026-12-19：成长足迹 / 积分流水 双视图切换。
+// 原来「积分流水」按钮只是展开 growthRecords（EXP 记录），并未展示真正的积分流水，
+// 导致「送出夸夸卡后积分流水看不到变化」。现在切到 flows 视图直接看 PointFlow。
+const recordView = ref<'footprint' | 'flows'>('footprint');
+const visibleRecords = computed(() => growthStore.growthRecords);
+const visibleFlows = computed(() => growthStore.flows.slice(0, 100));
+// 积分流水来源标签（与商城流水口径一致）
+function flowSourceLabel(source: string): string {
+  const map: Record<string, string> = {
+    DAILY_TASK: '每日任务', DAILY_CHECKIN: '每日签到', DAILY_LIKE: '点赞互动', DAILY_COMMENT: '评论互动',
+    CHECKIN: '每日签到', LIKE: '点赞互动', COMMENT: '评论互动', POST: '发布动态',
+    PRAISE_RECEIVED: '收到夸夸卡', PRAISE_SENT: '送出夸夸卡', PRAISE_REFUND: '赠分回退',
+    ACTIVITY_ATTEND: '活动签到', MALL_EXCHANGE: '积分商城', MANUAL_GRANT: '管理员发放',
+    QUALITY_TASK: '文化贡献', STORY: '故事入库', FEATURED: '内容精选', LEVEL_UP: '等级权益'
+  };
+  return map[source] || '积分变动';
+}
 const route = useRoute();
 const message = useMessage();
 const { smartTime } = useTimeFormat();
@@ -1246,22 +1258,31 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
 
         </section>
 
-        <!-- 近期成长足迹（滚动预览 / 成长中心内切换全部流水，不跳商城） -->
+        <!-- 近期成长足迹 / 积分流水（2026-12-19：双视图切换，流水视图展示真实 PointFlow） -->
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <div class="flex items-center justify-between">
             <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
               <Clock class="w-4 h-4 text-blue-700" />
-              <span>近期成长足迹</span>
+              <span>{{ recordView === 'flows' ? '积分流水' : '近期成长足迹' }}</span>
             </h3>
-            <button
-              type="button"
-              @click="showAllRecords = !showAllRecords"
-              class="text-xs text-blue-700 font-semibold hover:underline cursor-pointer"
-              :title="showAllRecords ? '收起，只看近期' : '查看全部积分流水'"
-            >{{ showAllRecords ? '收起流水' : '积分流水' }}</button>
+            <div class="inline-flex p-0.5 bg-slate-100 rounded-lg text-[11px]">
+              <button
+                type="button"
+                @click="recordView = 'footprint'"
+                class="px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer"
+                :class="recordView === 'footprint' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'"
+              >成长足迹</button>
+              <button
+                type="button"
+                @click="recordView = 'flows'"
+                class="px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer"
+                :class="recordView === 'flows' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'"
+              >积分流水</button>
+            </div>
           </div>
 
-          <div class="space-y-3 max-h-64 overflow-y-auto pr-1.5 scroll-thin">
+          <!-- 视图一：成长足迹（EXP 记录） -->
+          <div v-if="recordView === 'footprint'" class="space-y-3 max-h-64 overflow-y-auto pr-1.5 scroll-thin">
             <div
               v-for="rec in visibleRecords"
               :key="rec.id"
@@ -1284,6 +1305,26 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 :class="rec.type === 'LEVEL_UP' || rec.type === 'HONOR' ? 'text-violet-600' : 'text-amber-500'"
               >+{{ rec.expChange }} EXP</span>
             </div>
+            <div v-if="!visibleRecords.length" class="text-[11px] text-slate-400 text-center py-6">暂无成长足迹</div>
+          </div>
+
+          <!-- 视图二：积分流水（真实 PointFlow，含夸夸卡送出/收到） -->
+          <div v-else class="space-y-2 max-h-64 overflow-y-auto pr-1.5 scroll-thin">
+            <div
+              v-for="flow in visibleFlows"
+              :key="flow.id"
+              class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-50 last:border-0"
+            >
+              <div class="min-w-0 space-y-0.5">
+                <div class="text-xs font-semibold text-slate-800 truncate">{{ flow.reason }}</div>
+                <div class="text-[10px] text-slate-400">{{ flowSourceLabel(flow.source) }} · {{ smartTime(flow.createdAt) }}</div>
+              </div>
+              <span
+                class="text-xs font-extrabold tabular-nums shrink-0"
+                :class="flow.type === 'EARN' ? 'text-emerald-700' : 'text-slate-700'"
+              >{{ flow.type === 'EARN' ? '+' : '-' }}{{ flow.amount }} 分</span>
+            </div>
+            <div v-if="!visibleFlows.length" class="text-[11px] text-slate-400 text-center py-6">暂无积分流水</div>
           </div>
         </section>
 

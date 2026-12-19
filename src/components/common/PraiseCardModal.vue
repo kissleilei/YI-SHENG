@@ -17,6 +17,8 @@ import { useGrowthStore } from '@/stores/growth';
 import { useCultureTheme } from '@/composables/useCultureTheme';
 import type { OrgMember, PraiseCard } from '@/types';
 import { getDirectoryMembers } from '@/services/directory';
+import { useIamStore } from '@/stores/iam';
+import { getStored } from '@/services/api';
 
 const props = defineProps<{
   show: boolean;
@@ -30,6 +32,7 @@ const emit = defineEmits<{
 const message = useMessage();
 const feedStore = useFeedStore();
 const growthStore = useGrowthStore();
+const iamStore = useIamStore();
 const { corporateValues, getValueTagType } = useCultureTheme();
 
 const recipientName = ref('');
@@ -42,17 +45,20 @@ const cardTheme = ref<PraiseCard['cardTheme']>('amber');
 const isSubmitting = ref(false);
 
 // 快捷选择：运行时人员目录（内网=真实钉钉目录，公开站=脱敏演示目录）
-const colleagues = computed(() => getDirectoryMembers().slice(0, 8).map(m => ({
+// 2026-12-19：改用 iamStore.members（响应式）——原来 getDirectoryMembers() 是普通模块变量，
+// 登录后真实目录异步替换时这里不会重算，导致一直显示「演示员工01-08」旧名单。
+const colleagues = computed(() => iamStore.members.slice(0, 8).map(m => ({
   name: m.name,
   dept: `${m.department} · ${m.jobTitle || m.primaryRole}`
 })));
+const isDemoDirectory = computed(() => colleagues.value.some(c => c.name.startsWith('演示员工')));
 
-// 工号/姓名搜索（2026-12-09）：输入即过滤组织目录
+// 工号/姓名搜索（2026-12-09）：输入即过滤组织目录（同样改为响应式）
 const memberMatches = computed(() => {
   const q = recipientName.value.trim().toLowerCase();
   if (!q) return [];
-  return getDirectoryMembers()
-    .filter(m => m.empNo.toLowerCase().includes(q) || m.name.toLowerCase().includes(q))
+  return iamStore.members
+    .filter(m => (m.empNo || '').toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q))
     .slice(0, 8);
 });
 
@@ -87,7 +93,12 @@ async function handleSubmit() {
       cardTheme: cardTheme.value
     });
 
-    message.success(`文化感谢卡已送达「${recipientName.value}」，赠送 ${pointGift.value} 积分！`);
+    const needReview = getStored<boolean>('yisheng_praise_review_v1', false);
+    message.success(
+      needReview
+        ? `感谢卡已提交，待文化运营审核通过后送达「${recipientName.value}」并结算 ${pointGift.value} 积分`
+        : `文化感谢卡已送达「${recipientName.value}」，赠送 ${pointGift.value} 积分！`
+    );
     recipientName.value = '';
     praiseText.value = '';
     emit('update:show', false);
@@ -134,6 +145,9 @@ async function handleSubmit() {
             <span class="text-slate-500 ml-2 tabular-nums">工号 {{ m.empNo }}</span>
             <span class="block text-[11px] text-slate-500">{{ m.department }} · {{ m.jobTitle }}</span>
           </button>
+        </div>
+        <div v-if="isDemoDirectory" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          当前为公网演示站，仅展示脱敏演示人员；内网版登录后自动加载真实钉钉目录，可按姓名或工号搜索真实同事。
         </div>
         <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-slate-600">
           <span>快捷选择：</span>
@@ -210,6 +224,8 @@ async function handleSubmit() {
           </NButton>
         </div>
       </div>
+
+      <p class="text-[11px] text-slate-400">每人每周仅可送出 1 张文化感谢卡；同一对象 90 天内仅首张计分。</p>
 
       <!-- 底部操作按钮 -->
       <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">

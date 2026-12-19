@@ -39,3 +39,8 @@ shots-*/
 # 企业故事投稿运行时数据（不入库）
 src/data/storyStore.json
 src/data/storyUploads/
+
+# 服务端运行时业务数据（不入库；platformConfig.json 是配置种子，需入库）
+src/data/pointsStore.json
+src/data/activitiesStore.json
+src/data/mallStore.json

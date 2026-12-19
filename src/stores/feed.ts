@@ -279,12 +279,23 @@ export const useFeedStore = defineStore('feed', () => {
     return praiseCards.value;
   }
 
+  /**
+   * 先审后发：审核通过待审卡，此时才真正结算赠分/流水/经验（幂等）。
+   * 与 moderatePraiseCard 的区别：后者只改展示状态、不结算；本方法会走完整结算链路。
+   */
+  async function approvePraiseCard(cardId: string): Promise<PraiseCard[]> {
+    praiseCards.value = await cultureApi.approvePraiseCard(cardId);
+    scheduleCommunityPush(0);
+    return praiseCards.value;
+  }
+
   return {
     posts,
     filteredPosts,
     praiseCards,
     visiblePraiseCards,
     moderatePraiseCard,
+    approvePraiseCard,
     selectedChannel,
     selectedTag,
     searchQuery,

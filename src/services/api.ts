@@ -1595,14 +1595,65 @@ export const cultureApi = {
     // 2026-12-11：收件人按运行时目录匹配（内网=真实钉钉目录），
     // 这样卡上的 recipient.id 才是真实工号 id，致谢榜才统计得准
     const matchedRecipient = getDirectoryMembers().find(
-      m => m.name === payload.recipientName.trim() || m.id === payload.recipientName.trim()
+      m => m.name === payload.recipientName.trim()
+        || m.id === payload.recipientName.trim()
+        || m.empNo === payload.recipientName.trim()
     );
+    // 2026-12-19：每周只能送出 1 张感谢卡（此前只限制计分，不限制发送）
+    const weekKey = localWeekKey(new Date());
+    const sentThisWeek = praises.filter(c => {
+      if (c.sender?.id !== senderId) return false;
+      const iso = (c as any).createdAtIso || c.createdAt || '';
+      const d = new Date(iso);
+      return !Number.isNaN(d.getTime()) && localWeekKey(d) === weekKey;
+    }).length;
+    if (sentThisWeek >= 1) {
+      throw new Error('每周只能送出 1 张文化感谢卡，下周再来吧');
+    }
     if (matchedRecipient && matchedRecipient.id === senderId) {
       throw new Error('不能给自己发送感谢卡哦，快去赞美身边的同行伙伴吧！');
     }
 
     if (senderPoint.balance < payload.pointGift) {
       throw new Error(`积分余额不足（当前可用 ${senderPoint.balance} 分）`);
+    }
+
+    const needReview = getStored<boolean>('yisheng_praise_review_v1', false);
+    if (needReview) {
+      // 先审后发：卡先进入后台待审队列，积分/流水/经验一律等审核通过再结算
+      const pendingCard: PraiseCard = {
+        id: `prz_${Date.now()}`,
+        sender: {
+          id: senderUser.id,
+          name: senderUser.name,
+          avatar: sanitizeAvatarUrl(senderUser.avatar, senderUser.name),
+          department: senderUser.department
+        },
+        recipient: {
+          id: matchedRecipient?.id || `rec_${Date.now()}`,
+          name: matchedRecipient?.name || payload.recipientName.trim(),
+          avatar: matchedRecipient?.avatar || getAvatarForName(payload.recipientName.trim()),
+          department: matchedRecipient?.department || payload.recipientDept
+        },
+        valueTag: payload.valueTag,
+        message: payload.message,
+        pointGift: payload.pointGift,
+        cardTheme: payload.cardTheme,
+        likesCount: 0,
+        isLiked: false,
+        isOpened: false,
+        status: 'PENDING',
+        createdAtIso: new Date().toISOString(),
+        createdAt: new Date().toISOString()
+      } as PraiseCard;
+      praises.unshift(pendingCard);
+      setStored(SHARED_KEYS.PRAISES, praises);
+      return {
+        card: pendingCard,
+        point: senderPoint,
+        tasks: senderTasks,
+        praiseSentCount: senderProfile.praiseSentCount
+      };
     }
 
     senderPoint.balance -= payload.pointGift;
@@ -1638,7 +1689,7 @@ export const cultureApi = {
       isLiked: false,
       isOpened: false,
       // 后台开启「夸夸卡先审后发」时，新卡进入待审队列，前台不展示
-      status: getStored<boolean>('yisheng_praise_review_v1', false) ? 'PENDING' : 'NORMAL',
+      status: 'NORMAL',
       // 2026-12-11：写入精确时间戳，「本周文化榜样」按它做时间窗口统计
       createdAtIso: new Date().toISOString(),
       createdAt: new Date().toISOString()
@@ -1652,7 +1703,7 @@ export const cultureApi = {
       type: 'SPEND',
       amount: payload.pointGift,
       reason: `向同事「${newCard.recipient.name}」发送【${payload.valueTag}】文化感谢卡`,
-      source: 'MALL_EXCHANGE',
+      source: 'PRAISE_SENT',
       createdAt: new Date().toISOString()
     });
 
@@ -1718,12 +1769,103 @@ export const cultureApi = {
       });
     }
 
+    // 2026-12-19：即使本周经验计分被跳过，积分流水也必须推到服务端，否则刷新后流水“消失”
+    schedulePointsPush();
+
     return {
       card: newCard,
       point: senderPoint,
       tasks: senderTasks,
       praiseSentCount: senderProfile.praiseSentCount
     };
+  },
+
+  /**
+   * 2026-12-19：先审后发——审核通过时才真正结算赠分/流水/经验。
+   * 幂等：pointSettled 标记防止重复审核重复发分。
+   */
+  async approvePraiseCard(cardId: string): Promise<PraiseCard[]> {
+    const praises = await this.getPraiseCards();
+    const card = praises.find(c => c.id === cardId);
+    if (!card) throw new Error('夸夸卡不存在');
+    if ((card.status || 'NORMAL') !== 'PENDING') throw new Error('该夸夸卡不在待审状态');
+    if (!(card as any).pointSettled) {
+      const senderId = card.sender?.id || '';
+      const senderPoint = getPointFor(senderId);
+      const senderFlows = getFlowsFor(senderId);
+      const senderTasks = getTasksFor(senderId);
+      const senderProfile = getProfileFor(senderId);
+      const gift = Number(card.pointGift) || 0;
+      if (senderPoint.balance < gift) {
+        throw new Error(`赠送人积分不足（当前可用 ${senderPoint.balance} 分），无法发放`);
+      }
+      senderPoint.balance -= gift;
+      senderPoint.totalSpent += gift;
+      senderProfile.praiseSentCount += 1;
+      senderFlows.unshift({
+        id: `flow_${Date.now()}_appr`,
+        userId: senderId, type: 'SPEND', amount: gift,
+        reason: `向同事「${card.recipient?.name || ''}」发送【${card.valueTag}】文化感谢卡（审核通过）`,
+        source: 'PRAISE_SENT', createdAt: new Date().toISOString()
+      });
+      advanceTasksByTrigger(senderTasks, 'PRAISE');
+      setStored(userKey('point_v2', senderId), senderPoint);
+      setStored(userKey('flows', senderId), senderFlows);
+      setStored(userKey('tasks', senderId), senderTasks);
+      setStored(userKey('profile', senderId), senderProfile);
+
+      const matchedRecipient = getDirectoryMembers().find(
+        m => m.name === (card.recipient?.name || '')
+          || m.id === (card.recipient?.id || '')
+          || m.empNo === (card.recipient?.id || '')
+      );
+      const recId = matchedRecipient?.id || card.recipient?.id || '';
+      if (recId) {
+        const recProfile = getProfileFor(recId);
+        const recPoint = getPointFor(recId);
+        const recFlows = getFlowsFor(recId);
+        const recTasks = getTasksFor(recId);
+        recProfile.praiseCount += 1;
+        recPoint.balance += gift;
+        recPoint.totalEarned += gift;
+        recFlows.unshift({
+          id: `flow_rec_${Date.now()}_appr`,
+          userId: recId, type: 'EARN', amount: gift,
+          reason: `收到来自「${card.sender?.name || ''}」的【${card.valueTag}】感谢卡赠礼（审核通过）`,
+          source: 'PRAISE_RECEIVED', createdAt: new Date().toISOString()
+        });
+        advanceTasksByTrigger(recTasks, 'RECEIVE_PRAISE', recProfile.praiseCount);
+        setStored(userKey('profile', recId), recProfile);
+        setStored(userKey('point_v2', recId), recPoint);
+        setStored(userKey('flows', recId), recFlows);
+        setStored(userKey('tasks', recId), recTasks);
+        pushNoticeFor(recId, {
+          type: 'INTERACT',
+          title: '收到新的文化感谢卡',
+          content: `同事「${card.sender?.name || ''}」向你发送了一张【${card.valueTag}】感谢卡，并附赠 ${gift} 积分！`,
+          targetUrl: '/community?tab=praise'
+        });
+      }
+      awardExp(senderId, 'PRAISE_SENT', {
+        refId: `praise_sent|${card.id}`,
+        pair: `${senderId}->${recId}`,
+        reason: `赠送夸夸卡给 ${card.recipient?.name || ''}`
+      });
+      if (recId) {
+        awardExp(recId, 'PRAISE_RECEIVED', {
+          refId: `praise_recv|${card.id}`,
+          pair: `${senderId}->${recId}`,
+          reason: `收到 ${card.sender?.name || ''} 的夸夸卡`
+        });
+      }
+      (card as any).pointSettled = true;
+      schedulePointsPush();
+    }
+    card.status = 'NORMAL';
+    card.moderatedAt = new Date().toISOString();
+    card.moderateNote = '审核通过';
+    setStored(SHARED_KEYS.PRAISES, praises);
+    return praises;
   },
 
   /**
@@ -1742,8 +1884,11 @@ export const cultureApi = {
     const prevStatus = card.status || 'NORMAL';
     const gift = card.pointGift || 0;
 
+    // 先审后发的待审卡从未扣过分（pointSettled 未标记），删除时不能退分，
+    // 否则赠送人凭空加分、接收人凭空扣分。只有「已结算」的卡删除才走退分。
+    const neverSettled = prevStatus === 'PENDING' && !(card as any).pointSettled;
     // 删除 → 退分（只退一次）；从删除恢复 → 重新扣回，保证账目始终一致
-    if (status === 'DELETED' && !card.pointRefunded && gift > 0) {
+    if (status === 'DELETED' && !card.pointRefunded && gift > 0 && !neverSettled) {
       applyPraiseGiftRollback(card, 1, note || '夸夸卡删除');
       card.pointRefunded = true;
     } else if (prevStatus === 'DELETED' && status !== 'DELETED' && card.pointRefunded) {

@@ -71,6 +71,29 @@ export const useConfigStore = defineStore('config', () => {
     praiseReviewRequired.value = value;
     setStored(CONFIG_KEYS.PRAISE_REVIEW, value);
     addAuditLog('切换夸夸卡审核模式', value ? '先审后发（新卡进入待审队列）' : '发送即展示');
+    // 2026-12-19：开关必须落服务端，否则只在管理员自己浏览器生效，员工端永远看不到
+    const token = useUserStore().accessToken || '';
+    void fetch('/api/config/praise-review', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ enabled: value })
+    }).catch(() => { /* 公开静态站无后端：保留本地开关 */ });
+  }
+
+  /** 启动时从服务端同步开关（内网全员一致；公开站静默降级为本地值） */
+  async function loadPraiseReviewFromServer(): Promise<void> {
+    try {
+      const token = useUserStore().accessToken || '';
+      const res = await fetch('/api/config/praise-review', {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data?.enabled === 'boolean') {
+        praiseReviewRequired.value = data.enabled;
+        setStored(CONFIG_KEYS.PRAISE_REVIEW, data.enabled);
+      }
+    } catch { /* 公开站忽略 */ }
   }
 
   // 前台导航板块显隐（2026-12-10）：只控制菜单是否出现，不删数据
@@ -156,6 +179,7 @@ export const useConfigStore = defineStore('config', () => {
     setNavEnabled,
     praiseReviewRequired,
     setPraiseReviewRequired,
+    loadPraiseReviewFromServer,
     toggleBannerStatus,
     addBanner,
     updateBanner,
