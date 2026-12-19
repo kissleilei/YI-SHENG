@@ -528,7 +528,9 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
   ).length;
   const myHonorsCount = honorStore.honors.filter(h => h.recipientName === uname).length;
 
-  const icebreakerUnlocked = level >= 2 || praiseSent >= 3;
+  // 2026-12-19：勋章只按真实行为解锁，不再用等级兜底白送。
+  // 破冰新星原条件 level>=2||praiseSent>=3，新账号默认 exp500→Lv2，导致没送过卡也点亮。
+  const icebreakerUnlocked = praiseSent >= 3;
   const praiseExpertUnlocked = praiseSent >= 20;
   const innovatorUnlocked = level >= 4;
   const evangelistUnlocked = myPostsCount >= 5 || level >= 4;
@@ -545,8 +547,9 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '每一个宏大故事的开端，都始于一次真诚的问候。这枚徽章铭记你融入翼声大家庭的最初微光。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: icebreakerUnlocked,
-      unlockedAt: icebreakerUnlocked ? userStore.user?.joinedAt || '2026-11-01' : undefined,
-      progress: icebreakerUnlocked ? 3 : Math.min(3, praiseSent),
+      // 无真实解锁时间数据源，不编造日期（原用 joinedAt/写死日期冒充）
+      unlockedAt: undefined,
+      progress: Math.min(3, praiseSent),
       target: 3,
       unit: '张',
       actionType: 'PRAISE',
@@ -562,7 +565,7 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '善于发现他人闪光点的人，往往自身也自带光芒。你用赞美连接了跨部门之间的协作信任。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: praiseExpertUnlocked,
-      unlockedAt: praiseExpertUnlocked ? '2025-11-06' : undefined,
+      unlockedAt: undefined,
       progress: praiseSent,
       target: 20,
       unit: '次',
@@ -579,7 +582,7 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '对平庸说不，用工程美学打磨每一行代码。佩戴此勋章，将在全站个人头像亮起专属荣誉光环。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: innovatorUnlocked,
-      unlockedAt: innovatorUnlocked ? '2026-10-20' : undefined,
+      unlockedAt: undefined,
       progress: Math.min(4, level),
       target: 4,
       unit: '级',
@@ -596,8 +599,8 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '文化不仅在于铭记，更在于用真实的故事与洞见去影响身边的同行者。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: evangelistUnlocked,
-      unlockedAt: evangelistUnlocked ? '2026-08-14' : undefined,
-      progress: evangelistUnlocked ? 5 : Math.min(5, myPostsCount),
+      unlockedAt: undefined,
+      progress: Math.min(5, myPostsCount),
       target: 5,
       unit: '篇',
       actionType: 'FEED',
@@ -613,7 +616,7 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '关键时刻站得出来、顶得上去，以客户价值为最终检验标准，是组织最信赖的压舱石。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: guardianUnlocked,
-      unlockedAt: guardianUnlocked ? '2026-11-12' : undefined,
+      unlockedAt: undefined,
       progress: praiseGot,
       target: 50,
       unit: '次获赞',
@@ -630,7 +633,7 @@ const badgesList = computed<CultureBadgeItem[]>(() => {
       lore: '殿堂级传奇印记。不仅代表个人持续的卓越贡献，更象征着引领组织向上向善的精神标杆。',
       holdersRate: '全司拥有比例：未采集',
       unlocked: legendUnlocked,
-      unlockedAt: legendUnlocked ? '2026-11-18' : undefined,
+      unlockedAt: undefined,
       progress: myHonorsCount,
       target: 2,
       unit: '项荣誉',
@@ -1419,7 +1422,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
             <template v-if="b.unlocked">
               <span class="text-[11px] text-slate-500 flex items-center gap-1">
                 <Eye class="w-3.5 h-3.5 text-slate-400" />
-                <span>{{ userStore.equippedBadge === b.name ? '光环佩戴展示中' : `解锁于 ${b.unlockedAt}` }}</span>
+                <span>{{ userStore.equippedBadge === b.name ? '光环佩戴展示中' : (b.unlockedAt ? `解锁于 ${b.unlockedAt}` : '已点亮') }}</span>
               </span>
 
               <NButton
