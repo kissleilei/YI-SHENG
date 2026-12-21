@@ -82,6 +82,10 @@ function currentUid(): string {
 function uidSuffix(): string {
   return currentUid();
 }
+/** 清除任务周期重置标记，使下一次 loadGrowthData 必定按当前日期重新重置任务。 */
+function resetTaskPeriodMeta(): void {
+  try { localStorage.removeItem(`yisheng_task_reset_meta:${currentUid()}`); } catch { /* ignore */ }
+}
 function readJSON<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(`${key}:${uidSuffix()}`);
@@ -151,6 +155,8 @@ export async function syncPointsOnStart(): Promise<'offline' | 'seeded' | 'synce
     }
     version = Number(remote.version) || 0;
     writeLocalSnapshot(remote);
+    // 2026-12-21：服务端快照可能携带昨天的任务状态，覆盖后必须让周期重置重新判定。
+    resetTaskPeriodMeta();
     notify();
     return 'synced';
   } finally {
@@ -174,6 +180,7 @@ export async function pushPoints(force = false): Promise<'ok' | 'conflict' | 'of
       if (body?.state) {
         version = Number(body.state.version) || 0;
         writeLocalSnapshot(body.state);
+        resetTaskPeriodMeta();
         notify();
       }
       return 'conflict';

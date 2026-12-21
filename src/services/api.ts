@@ -482,18 +482,47 @@ function getProfileFor(uid: string): UserProfileStats {
 function getGrowthFor(uid: string): GrowthAccount {
   const seed = getSeedForUser(uid);
   const g = getStored<GrowthAccount>(userKey('growth', uid), seed.growth);
+  // 2026-12-21：签到状态必须按本地日期复位，不能让昨天的 true 残留到今天。
+  const todayKey = localDateStr();
+  const dates: string[] = Array.isArray(g.checkInDates) ? g.checkInDates : [];
+  // 老数据兼容：没有签到日期或没有签到历史时，从成长足迹回填真实签到日期，避免日历空白。
+  if (!g.lastCheckInDate || dates.length === 0) {
+    const signRecords = getGrowthRecordsFor(uid).filter(r =>
+      r.type === 'TASK' && r.title.includes('签到')
+    );
+    for (const r of signRecords) {
+      const d = localDateStr(new Date(r.date));
+      if (!dates.includes(d)) dates.push(d);
+    }
+    if (!g.lastCheckInDate) {
+      g.lastCheckInDate = signRecords.some(r => localDateStr(new Date(r.date)) === todayKey) ? todayKey : '';
+    }
+  }
+  dates.sort();
+  g.checkInDates = dates.slice(-90);
+  // 跨天复位：昨天的 true 不能残留到今天；复位后写回，保证本地快照与 UI 一致。
+  let needPersist = false;
+  if (g.lastCheckInDate !== todayKey && g.isCheckedInToday) {
+    g.isCheckedInToday = false;
+    needPersist = true;
+  }
   // 防御：本地空快照/脏数据可能让关键数值变 NaN，兜底为种子值
   if (!Number.isFinite(g.continuousCheckInDays)) {
     g.continuousCheckInDays = Number.isFinite(seed.growth.continuousCheckInDays) ? seed.growth.continuousCheckInDays : 0;
+    needPersist = true;
   }
   if (!Number.isFinite(g.currentExp)) {
     g.currentExp = Number.isFinite(seed.growth.currentExp) ? seed.growth.currentExp : 0;
+    needPersist = true;
   }
   // 防御：今日已签到但连签为 0（历史脏数据）——至少算 1 天，避免显示「连签 0 天」
   if (g.isCheckedInToday && !(Number.isFinite(g.continuousCheckInDays) && g.continuousCheckInDays > 0)) {
     g.continuousCheckInDays = 1;
+    needPersist = true;
   }
-  return recalculateLevel(g);
+  const recalced = recalculateLevel(g);
+  if (needPersist) setStored(userKey('growth', uid), recalced);
+  return recalced;
 }
 
 function getPointFor(uid: string): PointAccount {
@@ -1153,9 +1182,19 @@ export const cultureApi = {
     const decision = decideAward(uid, 'CHECKIN');
     const gainedPoints = decision.granted;
 
+    const todayKey = localDateStr();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayKey = localDateStr(yesterday);
+    // 连续天数按真实签到日期计算：昨天签过才 +1，断签则重新从 1 开始。
+    growth.continuousCheckInDays = growth.lastCheckInDate === yesterdayKey
+      ? (Number.isFinite(growth.continuousCheckInDays) ? growth.continuousCheckInDays : 0) + 1
+      : 1;
     growth.isCheckedInToday = true;
-    // 防御：脏数据（如重置后空快照）导致连续天数为 undefined/NaN，兜底为 0 再 +1
-    growth.continuousCheckInDays = (Number.isFinite(growth.continuousCheckInDays) ? growth.continuousCheckInDays : 0) + 1;
+    growth.lastCheckInDate = todayKey;
+    if (!Array.isArray(growth.checkInDates)) growth.checkInDates = [];
+    if (!growth.checkInDates.includes(todayKey)) growth.checkInDates.push(todayKey);
+    growth.checkInDates = growth.checkInDates.slice(-90);
 
     point.balance += gainedPoints;
     point.totalEarned += gainedPoints;

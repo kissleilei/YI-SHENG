@@ -183,6 +183,10 @@ export interface GrowthAccount {
   badgesCount: number;
   continuousCheckInDays: number;
   isCheckedInToday: boolean;
+  /** 最近一次签到日期（YYYY-MM-DD，本地时区），用于跨天复位 */
+  lastCheckInDate?: string;
+  /** 最近 90 天实际签到日期列表，供签到日历展示 */
+  checkInDates?: string[];
 }
 
 // 等级体系与特权说明

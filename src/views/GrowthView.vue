@@ -30,6 +30,7 @@ function levelBadgeImg(level: number): string {
 import { useTimeFormat } from '@/composables/useTimeFormat';
 import type { Task } from '@/types';
 import PraiseCardModal from '@/components/common/PraiseCardModal.vue';
+import CheckInCalendar from '@/components/growth/CheckInCalendar.vue';
 import {
   Award,
   Sparkles,
@@ -106,6 +107,9 @@ const userStore = useUserStore();
 const feedStore = useFeedStore();
 const honorStore = useHonorStore();
 const messageStore = useMessageStore();
+
+// 2026-12-21：签到日历显隐
+const showCheckInCalendar = ref(false);
 
 const activeTaskTab = ref<'DAILY' | 'ADVANCED' | 'WEEKLY' | 'ACHIEVEMENT'>('DAILY');
 const activeBadgeFilter = ref<'ALL' | 'UNLOCKED' | 'LOCKED' | 'RARE'>('ALL');
@@ -906,9 +910,27 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 : checkinRewardText }}
             </span>
           </button>
+          <button
+            type="button"
+            @click="showCheckInCalendar = !showCheckInCalendar"
+            class="px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-white/10 hover:bg-white/20 text-white border border-white/25 cursor-pointer"
+            :title="showCheckInCalendar ? '收起签到日历' : '查看签到日历'"
+          >
+            <CalendarCheck class="w-3.5 h-3.5" />
+            <span>签到日历</span>
+          </button>
         </div>
       </div>
     </section>
+
+    <!-- 0.5 签到日历：查看当月/历史签到表（点击横幅「签到日历」展开） -->
+    <CheckInCalendar
+      v-if="showCheckInCalendar"
+      :check-in-dates="growthStore.growth?.checkInDates || []"
+      :continuous-days="growthStore.growth?.continuousCheckInDays || 0"
+      :is-checked-in-today="!!growthStore.growth?.isCheckedInToday"
+      @close="showCheckInCalendar = false"
+    />
 
     <!-- 1. 第一顺位核心行动区：任务中心 (8/12) + 晋升激励预告与成长时间轴 (4/12) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

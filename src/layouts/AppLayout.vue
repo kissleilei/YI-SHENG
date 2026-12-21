@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { 
   NButton, 
@@ -39,6 +39,7 @@ import FeedbackFab from '@/components/FeedbackFab.vue';
 import { isPasscodeSkipActive } from '@/utils/passcodeSkip';
 import { useActivitySync } from '@/composables/useActivitySync';
 import { syncPointsOnStart } from '@/services/pointsSync';
+import { localDateStr } from '@/services/api';
 
 const userStore = useUserStore();
 const growthStore = useGrowthStore();
@@ -90,25 +91,58 @@ function shouldShowOnboarding(): boolean {
   return !hasCompletedOnboarding();
 }
 
-onMounted(async () => {
-  // V13：先确定用户身份，再加载其成长数据（seedWrite 依赖 user.id，不能并行）
-  await userStore.fetchUser();
-  await Promise.all([
-    growthStore.loadGrowthData(),
-    messageStore.loadNotices()
-  ]);
-  // V13：从服务端拉取积分/成长权威快照覆盖本地（防清缓存丢分、跨设备同步）
-  void configStore.loadPraiseReviewFromServer();
+/**
+ * 加载成长上下文：本地数据 → 服务端权威快照 → 再刷新一次。
+ * 服务端快照覆盖后必须再 loadGrowthData，才能让任务周期重置与签到跨天复位重新生效。
+ */
+async function reloadGrowthContext() {
+  await growthStore.loadGrowthData();
   const pointsResult = await syncPointsOnStart();
   if (pointsResult !== 'offline') {
     await growthStore.loadGrowthData(); // 用服务端数据刷新 store
   }
+}
+
+// ===== 2026-12-21：跨天自动刷新 =====
+// 页面常开过 00:00 后，签到状态与每日任务必须自动复位，不能等用户手动刷新。
+let dayWatcherId: number | undefined;
+let currentDayKey = '';
+
+function checkDayRollover() {
+  const key = localDateStr();
+  if (key === currentDayKey) return;
+  currentDayKey = key;
+  void reloadGrowthContext();
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible') checkDayRollover();
+}
+
+onMounted(async () => {
+  // V13：先确定用户身份，再加载其成长数据（seedWrite 依赖 user.id，不能并行）
+  await userStore.fetchUser();
+  currentDayKey = localDateStr();
+  await Promise.all([
+    reloadGrowthContext(),
+    messageStore.loadNotices()
+  ]);
+  // V13：从服务端拉取积分/成长权威快照覆盖本地（防清缓存丢分、跨设备同步）
+  void configStore.loadPraiseReviewFromServer();
   // 拉取初始密码状态（服务端权威），拿到后再决定是否弹指引，避免先闪一下再弹
   await userStore.pullPasscodeStatus();
   if (shouldShowOnboarding()) {
     // 延后一帧，等用户身份渲染完成再弹，避免遮罩卡在加载态
     setTimeout(() => { showOnboarding.value = true; }, 260);
   }
+  // 常开页面跨天自检：定时器 + 回到前台补检
+  dayWatcherId = window.setInterval(checkDayRollover, 30_000);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+});
+
+onBeforeUnmount(() => {
+  if (dayWatcherId !== undefined) window.clearInterval(dayWatcherId);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 
 /** 指引完成后：不再重复打扰（改密状态已由 store 更新） */
