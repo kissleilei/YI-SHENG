@@ -101,7 +101,7 @@ function goToTaskCenter() {
               {{ expPercentage }}%
             </span>
             <span class="text-[10px] font-semibold text-blue-700 mt-1 tabular-nums">
-              Lv.{{ growthStore.growth?.level || 4 }}
+              Lv.{{ growthStore.growth?.level || 1 }}
             </span>
           </div>
         </div>

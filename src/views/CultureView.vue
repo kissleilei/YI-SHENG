@@ -309,24 +309,26 @@ async function submitStory() {
 
 // 7. 新员工专区智能推荐（依据当前登录员工入职时间与发卡行为动态推算）
 const newcomerGuides = computed(() => {
-  const uid = userStore.user?.id || 'usr_001';
+  // 2026-12-19：全部按当前登录员工的真实数据推算，不再写死入职日期、假用户 id 或假完成状态。
   const praiseSent = userStore.user?.praiseSentCount ?? 0;
-  const joinedStr = userStore.user?.joinedAt || '2023-04-12';
-  const joinedDate = new Date(`${joinedStr}T00:00:00`);
-  const refDate = new Date('2026-11-25T00:00:00');
+  const joinedStr = userStore.user?.joinedAt || '';
+  const joinedDate = joinedStr ? new Date(`${joinedStr}T00:00:00`) : new Date(NaN);
+  const refDate = new Date();
   const tenureDays = Number.isNaN(joinedDate.getTime())
-    ? 365
+    ? 0
     : Math.max(0, Math.floor((refDate.getTime() - joinedDate.getTime()) / (1000 * 60 * 60 * 24)));
 
-  const weekDone = uid !== 'usr_006' || praiseSent >= 3;
-  const monthDone = uid !== 'usr_006' && tenureDays >= 180;
+  // 导师碰头会没有埋点数据，不能凭空标记「已达成」。
+  const weekDone = praiseSent >= 3;
+  const monthDone = tenureDays >= 30;
 
   return [
     {
       phase: '入职第 1 天',
       title: '专属文化导师（Buddy）碰头会',
       desc: '你的导师将带你走遍园区、领取办公设备并共进第一顿午餐。',
-      status: 'COMPLETED'
+      // 平台未采集碰头会签到数据，保持「待开启」，不伪造完成状态。
+      status: 'UPCOMING'
     },
     {
       phase: '入职第 1 周',
@@ -338,7 +340,7 @@ const newcomerGuides = computed(() => {
       phase: '入职第 1 个月',
       title: 'CEO 面对面迎新午餐交流会',
       desc: '与同期新人共话初心，倾听创始人讲述公司创业故事与文化实践。',
-      status: monthDone ? 'COMPLETED' : tenureDays >= 90 ? 'IN_PROGRESS' : 'UPCOMING'
+      status: monthDone ? 'COMPLETED' : tenureDays >= 7 ? 'IN_PROGRESS' : 'UPCOMING'
     }
   ];
 });

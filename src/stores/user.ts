@@ -273,10 +273,9 @@ export const useUserStore = defineStore('user', () => {
       workLocation: member.workLocation,
       email: member.email,
       joinedAt: member.joinedAt,
-      bio: stats?.bio || `所属 ${member.deptPath}，践行第一性原理与同侪文化。`,
-      skills: stats?.skills?.length
-        ? stats.skills
-        : ['企业协同', '敏捷实践', member.jobTitle],
+      // 2026-12-19：不再为新员工编造简介与技能标签，未填写就是空态。
+      bio: stats?.bio || '',
+      skills: stats?.skills?.length ? stats.skills : [],
       praiseCount: stats?.praiseCount ?? 0,
       praiseSentCount: stats?.praiseSentCount ?? 0,
       equippedBadge: nextBadge,
@@ -509,6 +508,8 @@ export const useUserStore = defineStore('user', () => {
       if (isAuthenticated.value && user.value) {
         cultureApi.setActiveUser(user.value);
         const fetched = await cultureApi.getUser(user.value.id);
+        // 2026-12-19：跨账号返回（例如默认演示账号）不得覆盖当前登录者的统计资料。
+        if (fetched.id && fetched.id !== user.value.id) return;
         user.value = {
           ...user.value,
           bio: fetched.bio,

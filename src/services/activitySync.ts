@@ -17,6 +17,7 @@
  * 公开预览站没有后端，fetch 会拿到 HTML → 全部静默降级，继续用本地数据。
  */
 import { useUserStore } from '@/stores/user';
+import { isServerDirectory } from '@/services/directory';
 import type { Activity } from '@/types';
 
 const ACTIVITIES_KEY = 'yisheng_activities_v2';
@@ -105,7 +106,7 @@ export async function syncActivitiesOnStart(seed: Activity[]): Promise<'offline'
   const snap = await pullState();
   if (!snap) return 'offline';
 
-  const local = readLocal();
+  const local = readLocal().filter(a => !isServerDirectory() || !/^act_00\d$/.test(a?.id || ''));
   const serverEmpty = snap.version === 0 && snap.activities.length === 0;
 
   if (serverEmpty) {

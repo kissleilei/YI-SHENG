@@ -74,6 +74,35 @@ async function reportToServer(path: string, body: unknown): Promise<boolean> {
 }
 
 
+/**
+ * 2026-12-19：区分公网演示站与内网真实站。
+ * 演示站保留内置假数据；内网真实站默认空态，且清除历史遗留的种子记录，
+ * 不允许后台审核台/触达/活动/审计里显示虚构人名与写死日期。
+ */
+const isDemoSite = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('preview') === '1') return true;
+    if (!import.meta.env.DEV) {
+      const host = location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return false;
+      if (/^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+      if (!host.includes('.') || /\.(local|lan|internal|corp)$/i.test(host)) return false;
+    }
+  } catch { /* ignore */ }
+  return true;
+})();
+
+const DEMO_SEED_IDS = new Set([
+  'mod_101', 'mod_102', 'mod_201', 'mod_202', 'mod_301', 'mod_302',
+  'apl_01', 'slot_01', 'slot_02', 'slot_03', 'slot_04',
+  'rch_01', 'rch_02', 'cmp_01', 'cmp_02', 'aud_101', 'aud_102', 'aud_103'
+]);
+
+function demoOrEmpty<T>(rows: T[], empty: T[] = []): T[] {
+  if (isDemoSite) return rows;
+  return Array.isArray(rows) ? rows.filter(row => !DEMO_SEED_IDS.has((row as { id?: string })?.id || '')) : empty;
+}
+
 const DEFAULT_TOPICS: TopicConfig[] = [
   {
     id: 'top_01',
@@ -85,7 +114,7 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-28'
+    updatedAt: ''
   },
   {
     id: 'top_02',
@@ -97,7 +126,7 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-29'
+    updatedAt: ''
   },
   {
     id: 'top_03',
@@ -109,7 +138,7 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-27'
+    updatedAt: ''
   },
   {
     id: 'top_04',
@@ -121,7 +150,7 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-26'
+    updatedAt: ''
   },
   {
     id: 'top_05',
@@ -133,7 +162,7 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-25'
+    updatedAt: ''
   },
   {
     id: 'top_06',
@@ -145,18 +174,18 @@ const DEFAULT_TOPICS: TopicConfig[] = [
     status: 'ACTIVE',
     postCount: 0,
     followersCount: 0,
-    updatedAt: '2026-11-24'
+    updatedAt: ''
   }
 ];
 
 const DEFAULT_SENSITIVE_WORDS: SensitiveWordRule[] = [
-  { id: 'sw_01', word: '代开发票', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-28' },
-  { id: 'sw_02', word: '加微私聊转账', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-27' },
-  { id: 'sw_03', word: '未脱敏生产密钥', category: '保密合规', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-28' },
-  { id: 'sw_04', word: '内幕消息保底收益', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '2026-11-26' },
-  { id: 'sw_05', word: '废物混子', category: '人身攻击', severity: 'MASK', hitCount: 0, enabled: true, updatedAt: '2026-11-25' },
-  { id: 'sw_06', word: '互刷积分脚本', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '2026-11-29' },
-  { id: 'sw_07', word: '敏感时政暗语', category: '涉政敏感', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '2026-11-20' }
+  { id: 'sw_01', word: '代开发票', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_02', word: '加微私聊转账', category: '广告引流', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_03', word: '未脱敏生产密钥', category: '保密合规', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_04', word: '内幕消息保底收益', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_05', word: '废物混子', category: '人身攻击', severity: 'MASK', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_06', word: '互刷积分脚本', category: '反作弊', severity: 'MANUAL', hitCount: 0, enabled: true, updatedAt: '' },
+  { id: 'sw_07', word: '敏感时政暗语', category: '涉政敏感', severity: 'BLOCK', hitCount: 0, enabled: true, updatedAt: '' }
 ];
 
 const DEFAULT_ANTI_SPAM: AntiSpamStrategy = {
@@ -540,7 +569,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     getStored<TopicConfig[]>(OPS_STORAGE_KEYS.TOPICS, DEFAULT_TOPICS)
   );
   const moderationQueue = ref<ModerationTaskItem[]>(
-    getStored<ModerationTaskItem[]>(OPS_STORAGE_KEYS.MOD_QUEUE, DEFAULT_MOD_QUEUE)
+    demoOrEmpty(getStored<ModerationTaskItem[]>(OPS_STORAGE_KEYS.MOD_QUEUE, DEFAULT_MOD_QUEUE))
   );
   const sensitiveWords = ref<SensitiveWordRule[]>(
     getStored<SensitiveWordRule[]>(OPS_STORAGE_KEYS.SENSITIVE, DEFAULT_SENSITIVE_WORDS)
@@ -555,22 +584,22 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
     )
   );
   const appeals = ref<AppealRecord[]>(
-    getStored<AppealRecord[]>(OPS_STORAGE_KEYS.APPEALS, DEFAULT_APPEALS)
+    demoOrEmpty(getStored<AppealRecord[]>(OPS_STORAGE_KEYS.APPEALS, DEFAULT_APPEALS))
   );
   const expRules = ref<ExpRuleConfig[]>(
     getStored<ExpRuleConfig[]>(OPS_STORAGE_KEYS.EXP_RULES, DEFAULT_EXP_RULES)
   );
   const resourceSlots = ref<OperationResourceSlot[]>(
-    getStored<OperationResourceSlot[]>(OPS_STORAGE_KEYS.SLOTS, DEFAULT_SLOTS)
+    demoOrEmpty(getStored<OperationResourceSlot[]>(OPS_STORAGE_KEYS.SLOTS, DEFAULT_SLOTS))
   );
   const reachHistory = ref<ReachCampaignRecord[]>(
-    getStored<ReachCampaignRecord[]>(OPS_STORAGE_KEYS.REACH, DEFAULT_REACH_HISTORY)
+    demoOrEmpty(getStored<ReachCampaignRecord[]>(OPS_STORAGE_KEYS.REACH, DEFAULT_REACH_HISTORY))
   );
   const campaigns = ref<OfficialCampaign[]>(
-    getStored<OfficialCampaign[]>(OPS_STORAGE_KEYS.CAMPAIGNS, DEFAULT_CAMPAIGNS)
+    demoOrEmpty(getStored<OfficialCampaign[]>(OPS_STORAGE_KEYS.CAMPAIGNS, DEFAULT_CAMPAIGNS))
   );
   const enhancedAudits = ref<EnhancedAuditDiff[]>(
-    getStored<EnhancedAuditDiff[]>(OPS_STORAGE_KEYS.ENHANCED_AUDITS, DEFAULT_ENHANCED_AUDITS)
+    demoOrEmpty(getStored<EnhancedAuditDiff[]>(OPS_STORAGE_KEYS.ENHANCED_AUDITS, DEFAULT_ENHANCED_AUDITS))
   );
 
   // 30 天时序：驾驶舱已改用社区真实数据聚合（useRealDashboardStats）。
@@ -579,7 +608,7 @@ export const useAdminOpsStore = defineStore('adminOps', () => {
 
   /** 重新载入审核队列（前台先审后发新提交的任务，打开审核台时可见） */
   function reloadModerationQueue() {
-    moderationQueue.value = getStored<ModerationTaskItem[]>(OPS_STORAGE_KEYS.MOD_QUEUE, DEFAULT_MOD_QUEUE);
+    moderationQueue.value = demoOrEmpty(getStored<ModerationTaskItem[]>(OPS_STORAGE_KEYS.MOD_QUEUE, DEFAULT_MOD_QUEUE));
   }
 
   const pendingModerationCount = computed(

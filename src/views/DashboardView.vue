@@ -113,23 +113,46 @@ function handleRotateQuote() {
   }, 350);
 }
 
-// 动态计算总积分榜名次（结合全员基准榜与当前用户累计积分）
-const peerEarnedPool = [4200, 3680, 3150, 2760, 2180, 1850, 1420, 960];
-const leaderboardRank = computed(() => {
-  const myEarned = growthStore.point?.totalEarned ?? 0;
-  const higherCount = peerEarnedPool.filter(score => score > myEarned).length;
-  return higherCount + 1;
+// 2026-12-19：不再用写死的「全员基准榜」算名次，只认服务端真实榜单。
+interface HonorRankRow { name?: string; userId?: string; rank?: number }
+const honorLeaderboard = ref<HonorRankRow[]>([]);
+async function loadLeaderboard() {
+  try {
+    const token = userStore.accessToken || '';
+    const res = await fetch('/api/honor/leaderboard', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const data = await res.json();
+    honorLeaderboard.value = Array.isArray(data?.contribution) ? data.contribution : [];
+  } catch { honorLeaderboard.value = []; }
+}
+const leaderboardRank = computed<number | null>(() => {
+  if (!honorLeaderboard.value.length) return null;
+  const uname = userStore.user?.name;
+  const uid = userStore.user?.id;
+  const found = honorLeaderboard.value.find(r => (uid && r.userId === uid) || (uname && r.name === uname));
+  return found?.rank ?? null;
 });
 
-// 本周同侪点赞与累计发放积分统计
+// 本周同侪点赞与累计发放积分统计：只统计真实夸夸卡，不再加 52 / 1255 的编造基数。
+function weekStartMs(): number {
+  const d = new Date();
+  const day = d.getDay() || 7;
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - day + 1);
+  return d.getTime();
+}
+const weeklyPraiseCards = computed(() => {
+  const start = weekStartMs();
+  return feedStore.visiblePraiseCards.filter(c => {
+    const t = new Date(c.createdAt).getTime();
+    return Number.isFinite(t) && t >= start;
+  });
+});
 const weeklyPraisedPeopleCount = computed(() => {
-  const baseRecipients = new Set(feedStore.visiblePraiseCards.map(c => c.recipient.name)).size;
-  return 52 + baseRecipients;
+  return new Set(weeklyPraiseCards.value.map(c => c.recipient.name)).size;
 });
-
 const weeklyPraisePointsTotal = computed(() => {
-  const dynamicSum = feedStore.visiblePraiseCards.reduce((sum, c) => sum + (c.pointGift || 0), 0);
-  return 1255 + dynamicSum;
+  return weeklyPraiseCards.value.reduce((sum, c) => sum + (c.pointGift || 0), 0);
 });
 
 // 最新认可横向滚动播报列表（优先读取实时夸夸卡数据）
@@ -171,7 +194,8 @@ onMounted(() => {
     loadActivities(),
     feedStore.loadPosts(),
     feedStore.loadPraiseCards(),
-    messageStore.loadNotices()
+    messageStore.loadNotices(),
+    loadLeaderboard()
   ]);
 });
 
@@ -415,7 +439,7 @@ function openNotice(id: string, url?: string) {
               <span class="text-[11px] font-medium text-slate-500">成长等级</span>
             </div>
             <div class="flex items-baseline gap-1">
-              <span class="text-xl sm:text-2xl font-bold text-[#EA580C] tabular-nums leading-none">Lv.{{ growthStore.growth?.level ?? 4 }}</span>
+              <span class="text-xl sm:text-2xl font-bold text-[#EA580C] tabular-nums leading-none">Lv.{{ growthStore.growth?.level ?? 1 }}</span>
             </div>
             <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-amber-50/60 blur-md group-hover:bg-amber-100/70 transition-colors"></div>
           </button>
@@ -426,7 +450,7 @@ function openNotice(id: string, url?: string) {
               <span class="text-[11px] font-medium text-slate-500">积分榜名次</span>
             </div>
             <div class="flex items-baseline gap-1">
-              <span class="text-xl sm:text-2xl font-bold text-[#E11D48] tabular-nums leading-none">{{ leaderboardRank }}</span>
+              <span class="text-xl sm:text-2xl font-bold text-[#E11D48] tabular-nums leading-none">{{ leaderboardRank ?? '—' }}</span>
               <span class="text-[10px] text-slate-400">名</span>
             </div>
             <div class="absolute -bottom-3 -right-2 w-12 h-12 rounded-full bg-rose-50/60 blur-md group-hover:bg-rose-100/70 transition-colors"></div>

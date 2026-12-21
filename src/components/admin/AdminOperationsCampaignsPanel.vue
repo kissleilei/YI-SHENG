@@ -37,6 +37,26 @@ import {
 const message = useMessage();
 const adminOps = useAdminOpsStore();
 
+// 2026-12-19：表单默认值按当前日期动态生成，不再写死过期日期。
+function datePart(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function defaultStartAt(): string {
+  return `${datePart(new Date())} 09:00`;
+}
+function defaultEndAt(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')} 23:59`;
+}
+function defaultCampaignStart(): string {
+  return datePart(new Date());
+}
+function defaultCampaignEnd(): string {
+  const d = new Date();
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return datePart(end);
+}
+
 type OpsTabKey = 'SLOTS' | 'REACH' | 'CAMPAIGNS';
 const activeTab = ref<OpsTabKey>('SLOTS');
 // 2026-12-17：模板 as any 断言导致点击赋值不稳定，改为显式类型 + 方法
@@ -98,8 +118,8 @@ const slotForm = reactive({
   subtitle: '',
   coverGradient: 'from-slate-900 via-blue-950 to-indigo-900',
   jumpUrl: '/community',
-  startAt: '2026-12-01 09:00',
-  endAt: '2026-12-31 23:59',
+  startAt: defaultStartAt(),
+  endAt: defaultEndAt(),
   targetSegment: 'ALL' as AudienceSegment,
   priority: 1,
   status: 'ONLINE' as OperationResourceSlot['status']
@@ -112,8 +132,8 @@ function openCreateSlot() {
   slotForm.subtitle = '';
   slotForm.coverGradient = gradientPresets[0].value;
   slotForm.jumpUrl = '/community';
-  slotForm.startAt = '2026-12-01 09:00';
-  slotForm.endAt = '2026-12-31 23:59';
+  slotForm.startAt = defaultStartAt();
+  slotForm.endAt = defaultEndAt();
   slotForm.targetSegment = 'ALL';
   slotForm.priority = adminOps.resourceSlots.length + 1;
   slotForm.status = 'ONLINE';
@@ -236,8 +256,8 @@ const isCampaignModalOpen = ref(false);
 const campaignForm = reactive({
   title: '',
   topicName: adminOps.topics[0]?.name || '技术突破',
-  startAt: '2026-12-01',
-  endAt: '2026-12-20',
+  startAt: defaultCampaignStart(),
+  endAt: defaultCampaignEnd(),
   minLevel: 2,
   minPostsCount: 1,
   rewardSummary: '优胜奖 +300 积分 + 官方勋章；参与奖 +50 积分',
@@ -693,11 +713,11 @@ function exportAwardeeCsv(camp: OfficialCampaign) {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-semibold text-slate-700 block mb-1">定时上线时间</label>
-            <NInput v-model:value="slotForm.startAt" placeholder="2026-12-01 09:00" />
+            <NInput v-model:value="slotForm.startAt" placeholder="YYYY-MM-DD HH:mm" />
           </div>
           <div>
             <label class="font-semibold text-slate-700 block mb-1">定时下线时间</label>
-            <NInput v-model:value="slotForm.endAt" placeholder="2026-12-31 23:59" />
+            <NInput v-model:value="slotForm.endAt" placeholder="YYYY-MM-DD HH:mm" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">

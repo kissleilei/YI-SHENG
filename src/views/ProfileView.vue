@@ -75,14 +75,13 @@ async function handleChangePassword() {
   } finally { pwdSaving.value = false; }
 }
 
-const DEFAULT_BIO = '保持对代码的敬畏，践行第一性原理；热衷敏捷架构与同侪文化。';
+// 2026-12-19：不再为未填写资料的新员工预填假简介、假技能标签。
+const DEFAULT_BIO = '';
 
 // 编辑资料表单
 const editBio = ref(userStore.user?.bio || DEFAULT_BIO);
 const newSkill = ref('');
-const skillsList = ref<string[]>([
-  ...(userStore.user?.skills || ['Vue 3', 'TypeScript', '微服务', '领域驱动设计', '团队协同'])
-]);
+const skillsList = ref<string[]>([...(userStore.user?.skills || [])]);
 const isSaving = ref(false);
 
 // 设置开关
@@ -96,9 +95,7 @@ watch(
   (val) => {
     if (val) {
       editBio.value = val.bio?.trim() || DEFAULT_BIO;
-      if (val.skills?.length) {
-        skillsList.value = [...val.skills];
-      }
+      skillsList.value = [...(val.skills || [])];
       if (val.preferences) {
         settingNotifyEmail.value = val.preferences.notifyEmail;
         settingNotifyPraise.value = val.preferences.notifyPraise;
@@ -112,7 +109,7 @@ watch(
 function formatTenure(joinedAt?: string): string {
   if (!joinedAt) return '司龄计算中';
   const start = new Date(`${joinedAt}T00:00:00`);
-  const refDate = new Date('2026-11-25T00:00:00');
+  const refDate = new Date();
   if (Number.isNaN(start.getTime())) return `${joinedAt} 入职`;
   let totalMonths =
     (refDate.getFullYear() - start.getFullYear()) * 12 + (refDate.getMonth() - start.getMonth());
@@ -242,10 +239,10 @@ const wishlistProgressPct = computed(() => {
 });
 
 const praiseRatioPct = computed(() => {
-  const got = userStore.user?.praiseCount ?? 42;
-  const sent = userStore.user?.praiseSentCount ?? 38;
+  const got = userStore.user?.praiseCount ?? 0;
+  const sent = userStore.user?.praiseSentCount ?? 0;
   const total = got + sent;
-  return total > 0 ? Math.round((got / total) * 100) : 50;
+  return total > 0 ? Math.round((got / total) * 100) : 0;
 });
 
 const tabs = [
@@ -338,7 +335,7 @@ const tabs = [
 
           <div class="flex items-baseline gap-1.5">
             <span class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {{ userStore.user?.praiseCount ?? 42 }}
+              {{ userStore.user?.praiseCount ?? 0 }}
             </span>
             <span class="text-xs text-slate-500">次获赞</span>
           </div>
@@ -351,7 +348,7 @@ const tabs = [
               />
             </div>
             <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-              <span>已发出 {{ userStore.user?.praiseSentCount ?? 38 }} 次</span>
+              <span>已发出 {{ userStore.user?.praiseSentCount ?? 0 }} 次</span>
               <span class="group-hover:text-blue-700 transition-colors">去写感谢卡</span>
             </div>
           </div>
@@ -365,14 +362,14 @@ const tabs = [
           <div class="flex items-center justify-between gap-2 w-full">
             <span class="text-xs font-medium text-slate-600 inline-flex items-center gap-1.5"><Award class="w-3.5 h-3.5 text-amber-600" />累计成长经验</span>
             <span class="text-[11px] font-semibold text-blue-700 tabular-nums inline-flex items-center gap-0.5">
-              <span>Lv.{{ growthStore.growth?.level ?? 4 }} · {{ growthStore.expProgressPercentage }}%</span>
+              <span>Lv.{{ growthStore.growth?.level ?? 1 }} · {{ growthStore.expProgressPercentage }}%</span>
               <ArrowUpRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </span>
           </div>
 
           <div class="flex items-baseline gap-1.5">
             <span class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {{ (growthStore.growth?.currentExp ?? 3480).toLocaleString() }}
+              {{ (growthStore.growth?.currentExp ?? 0).toLocaleString() }}
             </span>
             <span class="text-xs text-slate-500">EXP</span>
           </div>
@@ -445,7 +442,7 @@ const tabs = [
 
           <div class="flex items-baseline gap-1.5">
             <span class="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {{ growthStore.growth?.continuousCheckInDays ?? 14 }}
+              {{ growthStore.growth?.continuousCheckInDays ?? 0 }}
             </span>
             <span class="text-xs text-slate-500">天</span>
           </div>

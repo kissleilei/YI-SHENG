@@ -287,11 +287,16 @@ function confirmDeleteBanner() {
 
 // ------------------ 活动管理 ------------------
 const isActivityModalOpen = ref(false);
+// 2026-12-19：活动时间默认取当前时间，不再预填写死日期。
+function defaultActivityStartTime(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:00`;
+}
 const activityForm = reactive({
   title: '',
   category: 'TECH_TALK' as Activity['category'],
-  startTime: '2026-12-05 14:00',
-  location: 'A座 3F 多功能路演厅',
+  startTime: defaultActivityStartTime(),
+  location: '',
   maxCount: 60,
   expReward: 80,
   pointReward: 50,
@@ -1367,7 +1372,7 @@ function handleToggleModule(key: any, value: boolean) {
           </div>
           <div>
             <label class="font-semibold text-slate-700 block mb-1">活动时间</label>
-            <NInput v-model:value="activityForm.startTime" placeholder="2026-12-05 14:00" />
+            <NInput v-model:value="activityForm.startTime" placeholder="YYYY-MM-DD HH:mm" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3">

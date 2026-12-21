@@ -17,6 +17,7 @@ import {
   onActivitiesRemoteChange
 } from '@/services/activitySync';
 import { INITIAL_ACTIVITIES } from '@/mock/data';
+import { isPublicPreviewSite } from '@/services/api';
 import { useUserStore } from '@/stores/user';
 
 export function useActivitySync(onRemoteChange?: () => void): void {
@@ -26,7 +27,8 @@ export function useActivitySync(onRemoteChange?: () => void): void {
   onMounted(async () => {
     // 未登录时没有 token，同步层会直接降级；登录后 AppLayout 重新挂载时再同步
     if (!userStore.accessToken) return;
-    await syncActivitiesOnStart(INITIAL_ACTIVITIES);
+    // 2026-12-19：内网真实目录不以打包演示活动作为初始种子。
+    await syncActivitiesOnStart(isPublicPreviewSite ? INITIAL_ACTIVITIES : []);
     startActivitiesPolling();
     if (onRemoteChange) off = onActivitiesRemoteChange(onRemoteChange);
   });

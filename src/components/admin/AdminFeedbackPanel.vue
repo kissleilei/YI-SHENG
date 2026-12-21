@@ -134,11 +134,11 @@ onMounted(load);
       </div>
       <div class="min-w-[130px]">
         <label class="text-[11px] text-slate-500 block mb-1">提交时间（起）</label>
-        <NInput v-model:value="filters.from" placeholder="2026-12-01" size="small" />
+        <NInput v-model:value="filters.from" placeholder="YYYY-MM-DD" size="small" />
       </div>
       <div class="min-w-[130px]">
         <label class="text-[11px] text-slate-500 block mb-1">提交时间（止）</label>
-        <NInput v-model:value="filters.to" placeholder="2026-12-16" size="small" />
+        <NInput v-model:value="filters.to" placeholder="YYYY-MM-DD" size="small" />
       </div>
       <div class="min-w-[130px]">
         <label class="text-[11px] text-slate-500 block mb-1">反馈人</label>

@@ -198,7 +198,7 @@ onMounted(async () => {
 
 // 下一等级数据
 const nextLevelInfo = computed(() => {
-  const cur = growthStore.growth?.level || 4;
+  const cur = growthStore.growth?.level || 1;
   return LEVEL_PRIVILEGES.find(l => l.level === cur + 1) || LEVEL_PRIVILEGES[LEVEL_PRIVILEGES.length - 1];
 });
 

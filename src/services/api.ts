@@ -27,7 +27,7 @@ import {
   isPostLikedByMe, togglePostLikedByMe,
   isPraiseLikedByMe, togglePraiseLikedByMe
 } from '@/services/userLikes';
-import { getDirectoryMembers } from '@/services/directory';
+import { getDirectoryMembers, isServerDirectory } from '@/services/directory';
 import { writeLocalActivities, scheduleActivitiesPush } from '@/services/activitySync';
 import { decideAward, getTodayQuota } from '@/services/activityPoints';
 import { schedulePointsPush } from '@/services/pointsSync';
@@ -236,8 +236,12 @@ interface AccountSeedBundle {
 
 function getSeedForUser(uid: string): AccountSeedBundle {
   const member = findMember(uid);
+  // 2026-12-19：演示种子只允许出现在公网演示站。
+  // 内网真实目录里查不到的 uid（新导入员工/切换目录后的旧 id）不能再继承演示账号的
+  // 500 EXP、假致谢数、假勋章与写死日期。
+  const isDemoSeed = uid === 'usr_001' || (!member && !isServerDirectory());
 
-  if (uid === 'usr_001' || !member) {
+  if (isDemoSeed) {
     return {
       profile: {
         id: INITIAL_USER.id,
@@ -356,7 +360,9 @@ function getSeedForUser(uid: string): AccountSeedBundle {
     }
   };
 
-  const preset = presets[uid] || {
+  // 真实员工（含新入职）一律从真实空态起步：经验、勋章、连续签到、致谢数都必须由行为产生。
+  // 公网演示站保留演示种子，方便外部访客体验完整流程。
+  const preset = presets[uid] || (isPublicPreviewSite ? {
     exp: 500,
     badgesCount: 1,
     streak: 1,
@@ -368,7 +374,19 @@ function getSeedForUser(uid: string): AccountSeedBundle {
     equippedBadge: '',
     bio: `所属 ${member.deptPath}，践行第一性原理与同侪文化。`,
     skills: [member.jobTitle, '团队协同']
-  };
+  } : {
+    exp: 0,
+    badgesCount: 0,
+    streak: 0,
+    balance: 0,
+    totalEarned: 0,
+    totalSpent: 0,
+    praiseCount: 0,
+    praiseSentCount: 0,
+    equippedBadge: '',
+    bio: '',
+    skills: []
+  });
 
   const growth: GrowthAccount = recalculateLevel({
     userId: uid,
@@ -409,7 +427,8 @@ function getSeedForUser(uid: string): AccountSeedBundle {
       totalEarned: preset.totalEarned,
       totalSpent: preset.totalSpent
     },
-    flows: [
+    // 真实员工没有"入账流水"，不为 0 元也伪造一条带写死日期的流水。
+    flows: isDemoSeed || isPublicPreviewSite || presets[uid] ? [
       {
         id: `flow_seed_${uid}`,
         userId: uid,
@@ -419,16 +438,17 @@ function getSeedForUser(uid: string): AccountSeedBundle {
         source: 'MANUAL_GRANT',
         createdAt: '2026-12-13T21:00:00+08:00'
       }
-    ],
+    ] : [],
     tasks,
     orders: [],
     coupons: [],
-    wishlist: uid === 'usr_006' ? 'item_08' : 'item_03',
+    wishlist: isDemoSeed || isPublicPreviewSite || presets[uid] ? (uid === 'usr_006' ? 'item_08' : 'item_03') : '',
     // 2026-12-19：不再把初始经验余额伪装成「升级 +N EXP」的种子记录。
     // 成长足迹只展示真实发生的事件；初始余额体现在等级卡片，不进足迹。
     growthRecords: [],
     userActivities,
-    notices: [
+    // 欢迎通知属于演示内容，内网真实站不伪造带写死日期的系统通知。
+    notices: isDemoSeed || isPublicPreviewSite || presets[uid] ? [
       {
         id: `ntc_welcome_${uid}`,
         type: 'SYSTEM',
@@ -441,7 +461,7 @@ function getSeedForUser(uid: string): AccountSeedBundle {
         isRead: false,
         createdAt: '2026-12-16T20:00:00+08:00'
       }
-    ]
+    ] : []
   };
 }
 
@@ -606,8 +626,26 @@ function pushNoticeFor(uid: string, notice: Omit<NoticeMessage, 'id' | 'isRead' 
   return list;
 }
 
+/** 公网演示站才允许打包演示数据；内网（含本地开发）一律真实空态。 */
+export const isPublicPreviewSite = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('preview') === '1') return true;
+    if (!import.meta.env.DEV) {
+      const host = location.hostname;
+      if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return false;
+      if (/^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
+      if (!host.includes('.') || /\.(local|lan|internal|corp)$/i.test(host)) return false;
+    }
+  } catch { /* ignore */ }
+  return true;
+})();
+
 function getSharedActivitiesTemplate(): Activity[] {
-  const raw = getStored<Activity[]>(SHARED_KEYS.ACTIVITIES, INITIAL_ACTIVITIES);
+  // 内网真实站：没有服务端活动时保持空态，不把打包内置的演示活动（写死日期/假人数）当真数据展示。
+  const stored = getStored<Activity[]>(SHARED_KEYS.ACTIVITIES, isPublicPreviewSite ? INITIAL_ACTIVITIES : []);
+  const raw = isPublicPreviewSite ? stored : stored.filter(a => !/^act_00\d$/.test(a?.id || ''));
+  // 内网立即把历史遗留的演示活动从缓存里清除，避免同步层再把它当种子上传。
+  if (!isPublicPreviewSite && raw.length !== stored.length) setStored(SHARED_KEYS.ACTIVITIES, raw);
   let dirty = false;
   const mapped = raw.map((act, idx) => {
     const cleanCover = sanitizeSceneUrl(act.cover, idx === 1 ? 2 : idx === 2 ? 3 : 0);
@@ -998,6 +1036,33 @@ export const cultureApi = {
     const unread = notices.filter(n => !n.isRead).length;
 
     if (!member) {
+      // 内网真实目录查不到时，不能再套用 INITIAL_USER 的演示身份（假姓名/假工号/假部门）。
+      if (isServerDirectory()) {
+        return {
+          id: uid,
+          name: '',
+          avatar: '',
+          jobTitle: '',
+          department: '',
+          deptId: '',
+          deptPath: '',
+          role: 'EMPLOYEE',
+          roles: ['EMPLOYEE'],
+          securityLevel: 'L2',
+          employmentType: 'REGULAR',
+          workLocation: '',
+          email: '',
+          joinedAt: '',
+          bio: profile.bio,
+          skills: profile.skills,
+          praiseCount: profile.praiseCount,
+          praiseSentCount: profile.praiseSentCount,
+          equippedBadge: profile.equippedBadge,
+          preferences: profile.preferences,
+          unreadNoticeCount: unread
+        };
+      }
+      // 公网静态站保留演示账号身份
       return {
         ...INITIAL_USER,
         avatar: sanitizeAvatarUrl(INITIAL_USER.avatar, INITIAL_USER.name),
