@@ -120,7 +120,7 @@ function goToday() {
 </script>
 
 <template>
-  <div class="inline-block bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+  <div class="block w-full bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden">
     <!-- 头部：紧凑单行 -->
     <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 border-b border-slate-100 bg-gradient-to-r from-amber-50/70 to-white">
       <div class="flex items-center gap-2 min-w-0">
@@ -207,7 +207,7 @@ function goToday() {
       </div>
 
       <!-- 紧凑统计行 -->
-      <div class="flex items-center justify-center gap-4 mt-2.5 pt-2.5 border-t border-slate-100 text-[11px]">
+      <div class="flex items-center justify-between gap-1 flex-nowrap mt-2.5 pt-2.5 border-t border-slate-100 text-[11px] whitespace-nowrap">
         <span class="text-slate-500">已签 <strong class="text-amber-600 tabular-nums">{{ monthSignedCount }}</strong> 天</span>
         <span class="text-slate-300">·</span>
         <span class="text-slate-500">连签 <strong class="text-blue-600 tabular-nums">{{ continuousDays }}</strong> 天</span>

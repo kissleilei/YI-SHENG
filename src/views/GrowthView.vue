@@ -841,7 +841,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
   <div class="space-y-6">
 
     <!-- 0. 紧凑双轨成长总览与下一里程碑指引 -->
-    <section class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-5 sm:p-6">
+    <section class="relative bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white rounded-2xl p-5 sm:p-6">
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <!-- 左侧：头像光环 + 等级定位 + 下一级目标 -->
         <div class="flex items-start sm:items-center gap-4 min-w-0">
@@ -910,27 +910,32 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
                 : checkinRewardText }}
             </span>
           </button>
-          <button
-            type="button"
-            @click="showCheckInCalendar = !showCheckInCalendar"
-            class="px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-white/10 hover:bg-white/20 text-white border border-white/25 cursor-pointer"
-            :title="showCheckInCalendar ? '收起签到日历' : '查看签到日历'"
-          >
-            <CalendarCheck class="w-3.5 h-3.5" />
-            <span>签到日历</span>
-          </button>
+          <div class="relative shrink-0">
+            <button
+              type="button"
+              @click="showCheckInCalendar = !showCheckInCalendar"
+              class="px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap bg-white/10 hover:bg-white/20 text-white border border-white/25 cursor-pointer"
+              :title="showCheckInCalendar ? '收起签到日历' : '查看签到日历'"
+            >
+              <CalendarCheck class="w-3.5 h-3.5" />
+              <span>签到日历</span>
+            </button>
+            <!-- 签到日历浮层：绝对定位悬浮在按钮下方，不占文档流高度 -->
+            <div
+              v-if="showCheckInCalendar"
+              class="absolute right-0 top-full mt-2 z-40 origin-top-right w-[300px]"
+            >
+              <CheckInCalendar
+                :check-in-dates="growthStore.growth?.checkInDates || []"
+                :continuous-days="growthStore.growth?.continuousCheckInDays || 0"
+                :is-checked-in-today="!!growthStore.growth?.isCheckedInToday"
+                @close="showCheckInCalendar = false"
+              />
+            </div>
+          </div>
         </div>
       </div>
     </section>
-
-    <!-- 0.5 签到日历：查看当月/历史签到表（点击横幅「签到日历」展开） -->
-    <CheckInCalendar
-      v-if="showCheckInCalendar"
-      :check-in-dates="growthStore.growth?.checkInDates || []"
-      :continuous-days="growthStore.growth?.continuousCheckInDays || 0"
-      :is-checked-in-today="!!growthStore.growth?.isCheckedInToday"
-      @close="showCheckInCalendar = false"
-    />
 
     <!-- 1. 第一顺位核心行动区：任务中心 (8/12) + 晋升激励预告与成长时间轴 (4/12) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
