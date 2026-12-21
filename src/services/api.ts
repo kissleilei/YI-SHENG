@@ -153,6 +153,15 @@ interface UserActivityState {
 }
 
 let activeUserId = 'usr_001';
+/**
+ * 当前登录成员的完整身份快照（2026-12-22 修复）。
+ * 管理员账号（admin/adm_001）属于独立管理员账号库，不在服务端 39 人钉钉组织目录里，
+ * findMember 会查不到。若不缓存登录态身份，getSeedForUser 里对 member.name 的裸访问
+ * 会抛 "Cannot read properties of undefined (reading 'name')"，导致登录流程在
+ * persistSession 之前中断、页面停在登录页。这里缓存服务端登录包返回的真实身份，
+ * 仅在「查目录无果且 uid 就是当前登录人」时回落，绝不套用演示身份或污染他人数据。
+ */
+let activeMember: OrgMember | null = null;
 
 const LOCAL_SCENE_FALLBACKS = [
   sceneHackathonImg,
@@ -217,7 +226,12 @@ export function getLevelDiscountRate(level: number): {
 
 function findMember(uid: string): OrgMember | undefined {
   // 2026-12-11：走运行时目录（内网=服务端真实钉钉目录），不再直接读打包内的演示目录
-  return getDirectoryMembers().find(m => m.id === uid);
+  const inDirectory = getDirectoryMembers().find(m => m.id === uid);
+  if (inDirectory) return inDirectory;
+  // 2026-12-22：管理员账号不在组织目录里，回落到登录时缓存的真实身份，
+  // 避免 getSeedForUser / getUser 对 undefined 裸访问导致登录崩溃。
+  if (uid && uid === activeUserId && activeMember && activeMember.id === uid) return activeMember;
+  return undefined;
 }
 
 interface AccountSeedBundle {
@@ -409,9 +423,11 @@ function getSeedForUser(uid: string): AccountSeedBundle {
   return {
     profile: {
       id: uid,
-      name: member.name,
-      department: member.department,
-      jobTitle: member.jobTitle,
+      // 2026-12-22：findMember 已回落登录成员，这里再用可选链兜底，
+      // 保证任何"目录查不到"的账号都不会因裸访问 undefined 而中断登录。
+      name: member?.name || '',
+      department: member?.department || '',
+      jobTitle: member?.jobTitle || '',
       bio: preset.bio,
       skills: preset.skills,
       praiseCount: preset.praiseCount,
@@ -981,8 +997,11 @@ export function getExpLedgerSummary(uid: string): ExpLedgerSummary {
 }
 
 export const cultureApi = {
-  setActiveUser(member?: { id: string } | null) {
+  setActiveUser(member?: ({ id: string } & Partial<OrgMember>) | null) {
     activeUserId = member?.id || 'usr_001';
+    // 2026-12-22：缓存登录身份，供 findMember 在组织目录查不到管理员账号时回落。
+    // 只有带 name 的完整成员才缓存，避免 demo 态只传 { id } 时用空身份覆盖。
+    activeMember = member && (member as OrgMember).name ? (member as OrgMember) : null;
   },
 
   getActiveUserId(): string {
