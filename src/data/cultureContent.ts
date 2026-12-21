@@ -489,20 +489,26 @@ export const DEFAULT_REGULATIONS = [
   }
 ];
 
+// 演示视频放在 public/videos/，随构建产物一起发布，公网/内网都从本站加载，不依赖外网。
+// 用 BASE_URL 拼接，兼容 GitHub Pages 的 /YI-SHENG/ 子路径与内网根路径。
+const DEMO_VIDEO_BASE = `${import.meta.env.BASE_URL}videos/`;
+
 export const DEFAULT_VIDEOS = [
   { 
     id: 'v1', 
     title: '2026 翼声企业文化宣传片：凡人微光，星火汇聚', 
     duration: '03:45', 
     views: '4.8k', 
-    cover: sceneCultureCollabImg 
+    cover: sceneCultureCollabImg,
+    videoUrl: `${DEMO_VIDEO_BASE}demo-culture.mp4`
   },
   { 
     id: 'v2', 
     title: 'Hackathon 48小时极限冲刺纪实：极客的精神底色', 
     duration: '06:12', 
     views: '2.6k', 
-    cover: sceneHackathonImg 
+    cover: sceneHackathonImg,
+    videoUrl: `${DEMO_VIDEO_BASE}demo-hackathon.mp4`
   }
 ];
 
@@ -533,7 +539,17 @@ export type CultureContent = typeof DEFAULT_CULTURE_CONTENT;
 /** 读取内容：后台改过的覆盖默认值 */
 export function loadCultureContent(): CultureContent {
   const saved = getStored<Partial<CultureContent>>(STORAGE_KEY, {});
-  return { ...DEFAULT_CULTURE_CONTENT, ...saved };
+  const merged = { ...DEFAULT_CULTURE_CONTENT, ...saved } as CultureContent;
+  // 演示视频兼容：老快照里的 v1/v2 没有 videoUrl，点开只能看占位。
+  // 按 id 补上默认视频地址（若后台已上传过视频则保留用户自己的 videoUrl）。
+  if (Array.isArray(merged.videos)) {
+    merged.videos = merged.videos.map((v: any) => {
+      if (v?.videoUrl) return v;
+      const def = (DEFAULT_VIDEOS as any[]).find(d => d.id === v?.id);
+      return def ? { ...v, videoUrl: def.videoUrl } : v;
+    });
+  }
+  return merged;
 }
 
 /** 保存整份内容（后台用） */

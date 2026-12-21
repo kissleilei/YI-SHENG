@@ -89,6 +89,8 @@ const isDrawerOpen = ref(false);
 // 视频模态
 const activeVideo = ref<any | null>(null);
 const isVideoModalOpen = ref(false);
+// 演示视频真实时长（秒），由 <video> 元数据加载后回填，避免显示卡片上写死的时长
+const activeVideoRealDuration = ref<number | null>(null);
 
 // 1. 六大价值观
 
@@ -396,7 +398,21 @@ function resolveMedia(val: string): string {
 
 function playVideo(video: any) {
   activeVideo.value = video;
+  activeVideoRealDuration.value = null;
   isVideoModalOpen.value = true;
+}
+
+/** 视频元数据加载后回填真实时长 */
+function onVideoLoadedMeta(e: Event) {
+  const d = (e.target as HTMLVideoElement)?.duration;
+  if (Number.isFinite(d) && d > 0) activeVideoRealDuration.value = d;
+}
+
+/** 秒 → mm:ss */
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 </script>
 
@@ -807,8 +823,10 @@ function playVideo(video: any) {
           <video
             v-if="activeVideo?.videoUrl && resolveMedia(activeVideo.videoUrl)"
             :src="resolveMedia(activeVideo.videoUrl)"
+            :poster="resolveMedia(activeVideo.cover)"
             controls autoplay
             class="w-full h-full object-contain"
+            @loadedmetadata="onVideoLoadedMeta"
           />
           <template v-else>
             <img :src="resolveMedia(activeVideo?.cover)" :alt="activeVideo?.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-60" />
@@ -821,8 +839,11 @@ function playVideo(video: any) {
           </template>
         </div>
         <div class="flex items-center justify-between text-xs text-slate-600">
-          <span>视频时长: {{ activeVideo?.duration }}</span>
-          <span>播放热度: {{ activeVideo?.views }} 次</span>
+          <span>视频时长: {{ activeVideoRealDuration ? formatDuration(activeVideoRealDuration) : '加载中…' }}</span>
+          <span v-if="activeVideo?.videoUrl && resolveMedia(activeVideo.videoUrl)" class="text-[11px] text-slate-400">
+            演示样片 · 正式视频可在运营后台「文化视频」上传替换
+          </span>
+          <span v-else>播放热度: {{ activeVideo?.views }} 次</span>
         </div>
       </div>
     </NModal>
