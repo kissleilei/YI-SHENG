@@ -199,7 +199,7 @@ function removeRule(index: number, ruleIndex: number) {
 }
 
 /** 保存文字内容 */
-function saveCurrent() {
+async function saveCurrent() {
   saving.value = true;
   try {
     // 2026-12-18 经验体系V2.5：企业故事入库 → 按作者（需匹配组织目录）发放 +120 EXP / +50 积分
@@ -214,19 +214,72 @@ function saveCurrent() {
     saveCultureSection(activeKey.value, items.value as never);
     // 视频栏目同步到服务端，使全员前台可见（其余栏目仍走 localStorage）
     if (activeKey.value === 'videos') {
-      void fetch('/api/admin/culture/videos', {
+      // 2026-12-22：改为 await + 失败提示（原先 fire-and-forget 失败被吞，用户以为存了其实没到服务端）
+      const res = await fetch('/api/admin/culture/videos', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${userStore.accessToken || ''}`
         },
         body: JSON.stringify({ items: items.value })
-      }).catch(() => {});
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || `视频列表同步失败（${res.status}）`);
+      }
     }
     message.success('内容已保存');
   } catch (e: any) {
     message.error(e.message || '保存失败');
   } finally { saving.value = false; }
+}
+
+/**
+ * 2026-12-22：从视频同源地址截取一帧生成封面（JPEG dataURL）+ 时长标签。
+ * 以前上传视频后 cover 为空，前台卡片只有深色占位；这里用 canvas 抽帧自动补封面。
+ */
+function captureVideoFrame(url: string): Promise<{ cover: string; duration: string }> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    let settled = false;
+    const timer = window.setTimeout(() => { if (!settled) { settled = true; reject(new Error('封面截取超时')); } }, 15000);
+
+    const draw = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      try {
+        const canvas = document.createElement('canvas');
+        const vw = video.videoWidth || 640;
+        const vh = video.videoHeight || 360;
+        const w = 640;
+        canvas.width = w;
+        canvas.height = Math.max(1, Math.round((w * vh) / vw));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('画布不可用');
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const cover = canvas.toDataURL('image/jpeg', 0.82);
+        const d = Number.isFinite(video.duration) ? video.duration : 0;
+        const mm = Math.floor(d / 60);
+        const ss = Math.floor(d % 60);
+        resolve({ cover, duration: `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` });
+      } catch (e) { reject(e as Error); }
+    };
+
+    video.onloadeddata = () => {
+      try { video.currentTime = Math.min(0.5, Math.max(0.01, (video.duration || 1) * 0.1)); } catch { draw(); }
+      // 兜底：部分浏览器 seek 不触发 onseeked 时直接取当前帧
+      window.setTimeout(() => { if (!settled) draw(); }, 1200);
+    };
+    video.onseeked = draw;
+    video.onerror = () => {
+      if (!settled) { settled = true; window.clearTimeout(timer); reject(new Error('视频加载失败，无法截取封面')); }
+    };
+  });
 }
 
 /** 上传图片（压缩后存 IndexedDB）*/
@@ -238,14 +291,30 @@ async function uploadCover(index: number, event: Event) {
   if (!item.id) item.id = `item_${Date.now()}`;
   try {
     message.loading('正在压缩并保存图片…');
-    const blob = await compressImage(file);
-    const key = `media:${activeKey.value}:${item.id}:cover`;
-    await saveMedia(key, blob);
-    message.destroyAll();
-    // 数据层里 cover 标记为 media key，前台用 mediaUrl 解析
-    updateField(index, 'cover', `media://${key}`);
-    saveCurrent();
-    message.success('图片已上传并生效');
+    if (activeKey.value === 'videos') {
+      // 2026-12-22：视频封面跟随视频列表同步到服务端（dataURL，640 宽），换设备/同事也能看到；
+      // 原来存 media:// -> IndexedDB 只在本机可见。
+      const blob = await compressImage(file, 640, 0.82);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ''));
+        fr.onerror = () => reject(new Error('封面读取失败'));
+        fr.readAsDataURL(blob);
+      });
+      message.destroyAll();
+      updateField(index, 'cover', dataUrl);
+      await saveCurrent();
+      message.success('封面已更新并生效');
+    } else {
+      const blob = await compressImage(file);
+      const key = `media:${activeKey.value}:${item.id}:cover`;
+      await saveMedia(key, blob);
+      message.destroyAll();
+      // 数据层里 cover 标记为 media key，前台用 mediaUrl 解析
+      updateField(index, 'cover', `media://${key}`);
+      await saveCurrent();
+      message.success('图片已上传并生效');
+    }
   } catch (e: any) {
     message.destroyAll();
     message.error(e.message || '图片上传失败');
@@ -283,10 +352,18 @@ async function uploadVideo(index: number, event: Event) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `上传失败（${res.status}）`);
-    message.destroyAll();
     updateField(index, 'videoUrl', data.url);
-    saveCurrent();
-    message.success('视频已上传并生效，全员可见');
+    // 2026-12-22 自动截取视频首帧作封面（原 cover 为空 → 前台只有深色占位）
+    if (!item.cover) {
+      try {
+        const shot = await captureVideoFrame(data.url);
+        if (shot.cover) updateField(index, 'cover', shot.cover);
+        if (shot.duration && shot.duration !== '00:00') updateField(index, 'duration', shot.duration);
+      } catch { /* 抽帧失败不阻断上传，封面可后续手动上传 */ }
+    }
+    message.destroyAll();
+    await saveCurrent();
+    message.success('视频已上传并生效，封面已自动生成');
   } catch (e: any) {
     message.destroyAll();
     message.error(e.message || '视频上传失败');

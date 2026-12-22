@@ -717,6 +717,13 @@ function formatDuration(sec: number): string {
       >
         <div class="h-44 w-full relative overflow-hidden bg-slate-900">
           <img v-if="resolveMedia(vid.cover)" :src="resolveMedia(vid.cover)" :alt="vid.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" />
+          <!-- 2026-12-22 兜底：有视频无封面时，用视频首帧(#t=0.2)当缩略图，不再只有深色占位 -->
+          <video
+            v-else-if="vid.videoUrl && resolveMedia(vid.videoUrl)"
+            :src="resolveMedia(vid.videoUrl) + '#t=0.2'"
+            preload="metadata" muted playsinline
+            class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300 pointer-events-none"
+          ></video>
           <div class="absolute inset-0 flex items-center justify-center">
             <div class="w-12 h-12 rounded-full bg-white/90 text-blue-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <Play class="w-5 h-5 fill-blue-600 translate-x-0.5" />
