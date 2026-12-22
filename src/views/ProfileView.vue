@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useTimeFormat } from '@/composables/useTimeFormat';
 import { useRouter } from 'vue-router';
 import {
@@ -10,6 +10,7 @@ import {
   NProgress,
   NSwitch,
   NEmpty,
+  NPopconfirm,
   useMessage
 } from 'naive-ui';
 import { useUserStore } from '@/stores/user';
@@ -32,7 +33,8 @@ import {
   MessageSquare,
   Medal,
   ArrowUpRight,
-  HeartHandshake
+  HeartHandshake,
+  Trash2
 } from 'lucide-vue-next';
 
 const router = useRouter();
@@ -42,6 +44,9 @@ const userStore = useUserStore();
 const growthStore = useGrowthStore();
 const honorStore = useHonorStore();
 const feedStore = useFeedStore();
+
+// 2026-12-22：直接打开个人档案时也要加载动态列表（原来只靠其它页面预热，刷新后可能为空）
+onMounted(() => { void feedStore.loadPosts(); });
 
 const activeTab = ref<'PROFILE' | 'ARCHIVES' | 'POSTS' | 'SETTINGS'>('PROFILE');
 
@@ -159,6 +164,20 @@ const myPosts = computed(() => {
     p => (uid ? p.author.id === uid : false) || (uname ? p.author.name === uname : false) || p.isCollected
   );
 });
+
+/** 仅能删除自己发布的动态（收藏的别人的动态不显示删除入口） */
+function isOwnPost(post: any): boolean {
+  return !!userStore.user?.id && post?.author?.id === userStore.user.id;
+}
+
+async function handleDeletePost(postId: string) {
+  try {
+    await feedStore.deletePost(postId);
+    message.success('动态已删除');
+  } catch (e: any) {
+    message.error(e?.message || '删除失败');
+  }
+}
 
 function addSkill(skillName?: string) {
   const target = (typeof skillName === 'string' ? skillName : newSkill.value).trim();
@@ -766,7 +785,26 @@ const tabs = [
             >
               <div class="flex items-center justify-between text-[11px] text-slate-500">
                 <span class="font-medium text-blue-700">{{ post.topic }}</span>
-                <span>{{ smartTime(post.createdAt) }}</span>
+                <div class="flex items-center gap-2">
+                  <span>{{ smartTime(post.createdAt) }}</span>
+                  <NPopconfirm
+                    v-if="isOwnPost(post)"
+                    @positive-click="handleDeletePost(post.id)"
+                    positive-text="确认删除"
+                    negative-text="取消"
+                  >
+                    <template #trigger>
+                      <button
+                        type="button"
+                        title="删除这条动态"
+                        class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 class="w-3 h-3" />删除
+                      </button>
+                    </template>
+                    确定删除这条动态吗？删除后不可恢复。
+                  </NPopconfirm>
+                </div>
               </div>
               <p class="text-slate-800 leading-relaxed">{{ post.content }}</p>
               <div class="flex items-center gap-4 text-[11px] text-slate-500 tabular-nums pt-1">
