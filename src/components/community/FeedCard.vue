@@ -274,7 +274,7 @@ function handleCommentsLoaded(realCount: number) {
       </button>
     </div>
 
-    <!-- 统一交互组件栏 (点赞、评论、收藏、分享、删除/举报)：小屏允许换行，避免左右两组挤爆 */
+    <!-- 统一交互组件栏 (点赞、评论、收藏、分享、删除/举报)：小屏允许换行，避免左右两组挤爆 -->
     <div class="flex flex-wrap items-center justify-between gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs text-slate-600">
       <div class="flex items-center gap-4">
         <LikeButton
