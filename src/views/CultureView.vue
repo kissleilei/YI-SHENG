@@ -60,7 +60,19 @@ onMounted(() => {
   loadAllMedia();
   void loadPublishedStories();
   void loadMySubmissions(true);
+  void loadServerVideos();
 });
+
+/** 拉取服务端视频列表（管理员上传的全员可见），覆盖本地快照；无后端/离线时静默保留本地 */
+async function loadServerVideos() {
+  try {
+    const res = await fetch('/api/culture/videos');
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = Array.isArray(data?.items) ? data.items : [];
+    if (items.length) culture.value.videos = items;
+  } catch { /* 离线/演示站无后端时保留本地默认视频 */ }
+}
 
 const STORY_STATE_KEY = 'yisheng_culture_stories_state_v1';
 
@@ -704,7 +716,7 @@ function formatDuration(sec: number): string {
         @click="playVideo(vid)"
       >
         <div class="h-44 w-full relative overflow-hidden bg-slate-900">
-          <img :src="resolveMedia(vid.cover)" :alt="vid.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" />
+          <img v-if="resolveMedia(vid.cover)" :src="resolveMedia(vid.cover)" :alt="vid.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300" />
           <div class="absolute inset-0 flex items-center justify-center">
             <div class="w-12 h-12 rounded-full bg-white/90 text-blue-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <Play class="w-5 h-5 fill-blue-600 translate-x-0.5" />
@@ -829,7 +841,7 @@ function formatDuration(sec: number): string {
             @loadedmetadata="onVideoLoadedMeta"
           />
           <template v-else>
-            <img :src="resolveMedia(activeVideo?.cover)" :alt="activeVideo?.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-60" />
+            <img v-if="resolveMedia(activeVideo?.cover)" :src="resolveMedia(activeVideo?.cover)" :alt="activeVideo?.title" referrerPolicy="no-referrer" class="w-full h-full object-cover opacity-60" />
             <div class="absolute text-center text-white space-y-2">
               <div class="w-16 h-16 mx-auto rounded-full bg-blue-600/90 flex items-center justify-center shadow-lg">
                 <Play class="w-8 h-8 fill-white translate-x-0.5" />

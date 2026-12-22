@@ -40,6 +40,10 @@ shots-*/
 src/data/storyStore.json
 src/data/storyUploads/
 
+# 文化视频运行时数据（2026-12-22；上传视频文件+列表，服务端落盘不入库）
+src/data/cultureVideos/
+src/data/cultureVideoList.json
+
 # 服务端运行时业务数据（不入库；platformConfig.json 是配置种子，需入库）
 src/data/pointsStore.json
 src/data/activitiesStore.json

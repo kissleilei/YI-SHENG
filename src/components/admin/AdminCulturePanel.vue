@@ -212,6 +212,17 @@ function saveCurrent() {
       }
     }
     saveCultureSection(activeKey.value, items.value as never);
+    // 视频栏目同步到服务端，使全员前台可见（其余栏目仍走 localStorage）
+    if (activeKey.value === 'videos') {
+      void fetch('/api/admin/culture/videos', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userStore.accessToken || ''}`
+        },
+        body: JSON.stringify({ items: items.value })
+      }).catch(() => {});
+    }
     message.success('内容已保存');
   } catch (e: any) {
     message.error(e.message || '保存失败');
@@ -242,7 +253,17 @@ async function uploadCover(index: number, event: Event) {
   input.value = '';
 }
 
-/** 上传视频（存 IndexedDB）*/
+/** 读取文件为 dataURL（视频上传走服务端，避免 blob objectURL 不支持 Range 导致黑屏） */
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取视频文件失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/** 上传视频（落盘服务端 + 同源 HTTP 播放；全员可见） */
 async function uploadVideo(index: number, event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -250,13 +271,22 @@ async function uploadVideo(index: number, event: Event) {
   const item = items.value[index];
   if (!item.id) item.id = `v_${Date.now()}`;
   try {
-    message.loading('正在保存视频…');
-    const key = `media:${activeKey.value}:${item.id}:video`;
-    await saveMedia(key, file);
+    message.loading('正在上传视频到服务器…');
+    const dataUrl = await fileToDataUrl(file);
+    const res = await fetch('/api/admin/culture/video', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${userStore.accessToken || ''}`
+      },
+      body: JSON.stringify({ dataUrl })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `上传失败（${res.status}）`);
     message.destroyAll();
-    updateField(index, 'videoUrl', `media://${key}`);
+    updateField(index, 'videoUrl', data.url);
     saveCurrent();
-    message.success('视频已上传并生效');
+    message.success('视频已上传并生效，全员可见');
   } catch (e: any) {
     message.destroyAll();
     message.error(e.message || '视频上传失败');

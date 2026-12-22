@@ -21,6 +21,7 @@ import {
   type StorySubmission, type StorySubmissionStatus
 } from './src/server/storyCore.ts';
 import { saveActivityImage, ACTIVITY_UPLOAD_DIR } from './src/server/activityImageCore.ts';
+import { saveCultureVideo, loadCultureVideos, saveCultureVideos, CULTURE_VIDEO_DIR } from './src/server/cultureVideoCore.ts';
 import { loadWords, saveWords, filterText, DEFAULT_WORDS } from './src/server/sensitiveFilter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -916,6 +917,9 @@ async function startServer() {
   }
 
   const app = express();
+  // 文化视频上传：base64 视频可达数十 MB，给该路由单独放宽 body 上限；
+  // body-parser 解析后 req.body 已填充，下面的全局 json 中间件会自动跳过，其余接口仍受限 10mb。
+  app.post('/api/admin/culture/video', express.json({ limit: '120mb' }));
   app.use(express.json({ limit: '10mb' })); // 社区配图为内联 base64，单帖可能数百 KB
 
   // ===== 安全加固中间件（2026-12-16 SEC-02/SEC-04）=====
@@ -934,6 +938,7 @@ async function startServer() {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https:",   // 头像/配图允许外链与 base64
+        "media-src 'self' blob: data:",        // 文化视频：服务端同源 HTTP + 兼容历史 blob URL
         "connect-src 'self'",
         "frame-ancestors 'none'",
         "base-uri 'self'",
@@ -2258,6 +2263,58 @@ async function startServer() {
     res.setHeader('Content-Type', ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg');
     res.setHeader('Cache-Control', 'public, max-age=86400');
     fs.createReadStream(file).pipe(res);
+  });
+
+  // ===== 文化视频服务端化（2026-12-22）=====
+  // 背景：原方案把视频存浏览器 IndexedDB 用 blob objectURL 播放，mp4 的 moov 原子常在文件尾，
+  // blob URL 不支持 HTTP Range，浏览器解析失败 → MEDIA_ERR_SRC_NOT_SUPPORTED(err4) 黑屏。
+  // 改为落盘服务端 + 同源 HTTP 路径播放：Express res.sendFile 原生支持 Range，可正常拖动进度。
+
+  // 视频文件读取（公开）：文件名白名单校验防目录穿越；sendFile 支持 Range
+  app.get('/api/culture/video/:name', (req, res) => {
+    const name = String(req.params.name || '');
+    if (!/^vid_[a-z0-9_]+\.(mp4|webm|mov)$/i.test(name)) { res.status(400).end(); return; }
+    const file = path.join(CULTURE_VIDEO_DIR, name);
+    if (!fs.existsSync(file)) { res.status(404).end(); return; }
+    const ext = path.extname(name).toLowerCase();
+    const type = ext === '.webm' ? 'video/webm' : ext === '.mov' ? 'video/quicktime' : 'video/mp4';
+    res.setHeader('Content-Type', type);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  });
+
+  // 视频列表读取（公开）：全员前台拉取，拿到最新上传的视频配置
+  app.get('/api/culture/videos', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: loadCultureVideos() });
+  });
+
+  // 视频列表保存（仅管理员）：后台保存视频栏目时同步写入服务端，使全员可见
+  app.put('/api/admin/culture/videos', opsGuard, (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!items) { res.status(400).json({ error: '视频列表格式不正确' }); return; }
+    // 只保留白名单字段，避免把无关大字段写盘
+    const clean = items.slice(0, 200).map((v: any) => ({
+      id: String(v?.id || ''),
+      title: String(v?.title || ''),
+      duration: String(v?.duration || ''),
+      views: String(v?.views || ''),
+      cover: String(v?.cover || ''),
+      videoUrl: String(v?.videoUrl || '')
+    }));
+    saveCultureVideos(clean);
+    res.json({ ok: true, items: clean });
+  });
+
+  // 视频文件上传（仅管理员）：接收 dataURL，落盘后返回同源 HTTP 播放地址
+  app.post('/api/admin/culture/video', opsGuard, (req, res) => {
+    try {
+      const url = saveCultureVideo(String(req.body?.dataUrl || ''));
+      res.json({ ok: true, url });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message || '视频上传失败' });
+    }
   });
 
   // 后台投稿列表：仅 opsGuard 授权管理员；按状态/关键词筛选
