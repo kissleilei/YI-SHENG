@@ -71,7 +71,8 @@ onMounted(async () => {
     growthStore.loadGrowthData(),
     growthStore.loadMallData(),
     growthStore.loadAllOrdersForAdmin(),
-    feedStore.loadPosts('全部')
+    feedStore.loadPosts('全部'),
+    loadPendingStoryCount()
   ]);
 });
 
@@ -103,6 +104,20 @@ const pendingPraiseCount = computed(
   () => feedStore.praiseCards.filter(c => (c.status || 'NORMAL') === 'PENDING').length
 );
 
+// 企业故事投稿待审核数（侧栏角标，2026-12-22：让审核入口在后台任何页面都可见）
+const pendingStorySubmissionCount = ref(0);
+async function loadPendingStoryCount() {
+  if (!userStore.accessToken) return;
+  try {
+    const res = await fetch('/api/admin/culture/story-submissions?status=PENDING', {
+      headers: { Authorization: `Bearer ${userStore.accessToken}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    pendingStorySubmissionCount.value = Number(data?.counts?.PENDING ?? data?.items?.length ?? 0);
+  } catch { /* 静默降级，不阻断后台 */ }
+}
+
 const allNavGroups = computed<AdminNavGroup[]>(() => [
   {
     groupTitle: '数据驾驶舱',
@@ -123,7 +138,15 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
         badge: pendingPraiseCount.value || undefined,
         badgeTone: 'amber'
       },
-      { key: 'culture', label: '企业文化内容管理', path: '/admin/culture', icon: FileText, permission: 'content:publish' },
+      {
+        key: 'culture',
+        label: '企业文化内容管理',
+        path: '/admin/culture',
+        icon: FileText,
+        permission: 'content:publish',
+        badge: pendingStorySubmissionCount.value || undefined,
+        badgeTone: 'amber'
+      },
       { key: 'tasks', label: '成长任务管理', path: '/admin/tasks', icon: ListChecks, permission: 'activity:publish' },
       {
         key: 'moderation',

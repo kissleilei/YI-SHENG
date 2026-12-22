@@ -59,6 +59,8 @@ function itemSummary(item: Record<string, any>): string {
 // ===== 企业故事投稿审核（2026-12-18 新增）=====
 const submissions = ref<any[]>([]);
 const submissionCounts = ref({ PENDING: 0, APPROVED: 0, REJECTED: 0 });
+// 待审核数：驱动顶部醒目横幅与企业故事 tab 角标，避免审核入口藏在分类里看不到
+const pendingStoryCount = computed(() => submissionCounts.value.PENDING || 0);
 const subLoading = ref(false);
 const subFilter = ref('');
 const activeSubmission = ref<any | null>(null);
@@ -288,15 +290,35 @@ function handleReset() {
       </div>
     </div>
 
+    <!-- 待审核醒目横幅（2026-12-22：审核入口不再藏在分类里，任何 tab 都能看到并直达） -->
+    <button
+      v-if="pendingStoryCount > 0"
+      type="button"
+      @click="selectSection('stories')"
+      class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-300 hover:bg-amber-100 transition-colors cursor-pointer text-left"
+    >
+      <span class="shrink-0 w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center text-base">📖</span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-bold text-amber-900">有 {{ pendingStoryCount }} 条企业故事投稿待审核</span>
+        <span class="block text-[11px] text-amber-700 mt-0.5">员工投稿需你审核通过后才会发布到前台，作者将获得 +120 经验 / +50 积分</span>
+      </span>
+      <span class="shrink-0 text-xs font-bold text-amber-700">去审核 →</span>
+    </button>
+
     <!-- 分类 Tab -->
     <div class="flex flex-wrap gap-2">
       <button
         v-for="s in sections" :key="s.key" type="button" @click="selectSection(s.key)"
-        class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
+        class="relative px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
         :class="activeKey === s.key
           ? 'bg-blue-600 text-white border-blue-600'
           : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-600'"
-      >{{ s.icon }} {{ s.label }}</button>
+      >{{ s.icon }} {{ s.label }}
+        <span
+          v-if="s.key === 'stories' && pendingStoryCount > 0"
+          class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-4 text-center"
+        >{{ pendingStoryCount }}</span>
+      </button>
     </div>
 
     <!-- 故事投稿审核（仅企业故事分类显示） -->
