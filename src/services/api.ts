@@ -2557,6 +2557,17 @@ export const cultureApi = {
     return data.items;
   },
 
+  async updateMallItemServer(itemId: string, patch: Record<string, any>): Promise<MallItem[]> {
+    const res = await fetch(`/api/admin/mall/items/${encodeURIComponent(itemId)}/meta`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${useUserStore().accessToken || ''}` },
+      body: JSON.stringify(patch)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || '商品信息保存失败');
+    setStored(SHARED_KEYS.MALL, data.items);
+    return data.items;
+  },
+
   async getMallStockLogs(): Promise<any[]> {
     try {
       const res = await fetch('/api/admin/mall/stock-logs?limit=100', { headers: { Authorization: `Bearer ${useUserStore().accessToken || ''}` } });

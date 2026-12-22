@@ -13,7 +13,7 @@ import {
 } from './src/server/feedbackCore.ts';
 import {
   loadMall, saveMall, ensureMallSeed, loadCategories, saveCategories, deleteCategory,
-  createMallItem, setMallStock, setMallPoints, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
+  createMallItem, updateMallMeta, setMallStock, setMallPoints, loadStockLogs, saveMallImage, MALL_UPLOAD_DIR, DEFAULT_CATEGORIES
 } from './src/server/mallAdminCore.ts';
 import {
   loadStoryStore, saveStoryStore, saveStoryCover, buildPublishedStory,
@@ -2036,6 +2036,20 @@ async function startServer() {
     const item = setMallPoints(String(req.params.id), points, typeof b.reason === 'string' ? b.reason.slice(0, 200) : '', operator);
     if (!item) { res.status(404).json({ error: '商品不存在' }); return; }
     appendAudit({ operator: operator.id, action: '调整商城兑换积分', targetLabel: `${item.title} → ${(item as any).points}` });
+    res.json({ ok: true, item, items: loadMall() });
+  });
+
+  // 编辑商品元数据（管理员）：名称/分类/交付/描述/角标/图片；不动积分/库存/销量
+  app.patch('/api/admin/mall/items/:id/meta', opsGuard, (req, res) => {
+    const b = req.body || {};
+    if (typeof b.title === 'string' && !b.title.trim()) { res.status(400).json({ error: '商品名称不能为空' }); return; }
+    const operator = { id: claimsSub(req), name: claimsName(req) };
+    const item = updateMallMeta(String(req.params.id), {
+      title: b.title, category: b.category, deliveryType: b.deliveryType,
+      desc: b.desc, highlight: b.highlight, image: b.image
+    });
+    if (!item) { res.status(404).json({ error: '商品不存在' }); return; }
+    appendAudit({ operator: operator.id, action: '编辑商城商品信息', targetLabel: item.title });
     res.json({ ok: true, item, items: loadMall() });
   });
 

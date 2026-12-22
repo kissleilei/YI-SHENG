@@ -108,6 +108,24 @@ export function setMallPoints(itemId: string, newPoints: number, reason: string,
   return item;
 }
 
+/** 编辑商品元数据（名称/分类/交付/描述/角标/图片；不动积分/库存/销量，也不写库存流水） */
+export function updateMallMeta(
+  itemId: string,
+  patch: Partial<Pick<MallItem, 'title' | 'category' | 'deliveryType' | 'desc' | 'highlight' | 'image'>>
+): MallItem | null {
+  const list = loadMall();
+  const item = list.find(i => i.id === itemId);
+  if (!item) return null;
+  if (typeof patch.title === 'string' && patch.title.trim()) item.title = patch.title.trim().slice(0, 80);
+  if (typeof patch.category === 'string' && patch.category.trim()) item.category = patch.category.trim().slice(0, 60);
+  if (typeof patch.deliveryType === 'string' && patch.deliveryType.trim()) item.deliveryType = patch.deliveryType.trim().slice(0, 40);
+  if (typeof patch.desc === 'string') item.desc = patch.desc.slice(0, 400);
+  if (typeof patch.highlight === 'string') item.highlight = patch.highlight.slice(0, 60);
+  if (typeof patch.image === 'string') item.image = patch.image.slice(0, 500);
+  saveMall(list);
+  return item;
+}
+
 /** 删除分类（有商品引用则拒绝） */
 export function deleteCategory(key: string): { ok: boolean; error?: string } {
   const cats = loadCategories();

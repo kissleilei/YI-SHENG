@@ -376,6 +376,32 @@ const welfareForm = reactive({
 });
 const welfareImagePreview = ref('');
 const welfareImageError = ref('');
+// 2026-12-22：新建/编辑共用弹窗；非空 = 正在编辑该商品
+const editingWelfareId = ref('');
+
+function openWelfareCreate() {
+  editingWelfareId.value = '';
+  welfareForm.title = ''; welfareForm.points = 1680; welfareForm.stock = 20;
+  welfareForm.category = mallCategories.value[0]?.key as MallItem['category'] || 'CULTURE_GIFT';
+  welfareForm.deliveryType = 'PICKUP'; welfareForm.highlight = ''; welfareForm.desc = ''; welfareForm.image = '';
+  welfareImagePreview.value = ''; welfareImageError.value = '';
+  isWelfareModalOpen.value = true;
+}
+
+function openWelfareEdit(item: MallItem) {
+  editingWelfareId.value = item.id;
+  welfareForm.title = item.title;
+  welfareForm.points = item.points;
+  welfareForm.stock = item.stock;
+  welfareForm.category = item.category as MallItem['category'];
+  welfareForm.deliveryType = (item.deliveryType || 'PICKUP') as NonNullable<MallItem['deliveryType']>;
+  welfareForm.highlight = item.highlight || '';
+  welfareForm.desc = item.desc || '';
+  welfareForm.image = item.image || '';
+  welfareImagePreview.value = item.image || '';
+  welfareImageError.value = '';
+  isWelfareModalOpen.value = true;
+}
 
 // 分类从服务端动态读取（2026-12-17：支持自定义增删）
 const mallCategories = ref<Array<{ key: string; label: string; builtin?: boolean }>>([]);
@@ -470,16 +496,27 @@ const deliveryTypeOptions = [
 async function handleCreateWelfare() {
   if (!welfareForm.title.trim()) { message.warning('请填写内部福利名称'); return; }
   try {
-    growthStore.mallItems = await cultureApi.createMallItemServer({
-      title: welfareForm.title.trim(), points: welfareForm.points, stock: welfareForm.stock,
-      category: welfareForm.category, deliveryType: welfareForm.deliveryType,
-      highlight: welfareForm.highlight, desc: welfareForm.desc, image: welfareForm.image
-    });
-    configStore.addAuditLog('上架内部福利', `${welfareForm.title} (${welfareForm.points} 积分)`);
-    isWelfareModalOpen.value = false;
+    const meta = {
+      title: welfareForm.title.trim(), category: welfareForm.category,
+      deliveryType: welfareForm.deliveryType, highlight: welfareForm.highlight,
+      desc: welfareForm.desc, image: welfareForm.image
+    };
+    if (editingWelfareId.value) {
+      // 编辑：只改元数据（积分/库存请在表格里单独改，保留原流水）
+      growthStore.mallItems = await cultureApi.updateMallItemServer(editingWelfareId.value, meta);
+      configStore.addAuditLog('编辑内部福利', welfareForm.title.trim());
+      isWelfareModalOpen.value = false;
+      message.success('福利信息已更新，前台即时生效');
+    } else {
+      growthStore.mallItems = await cultureApi.createMallItemServer({
+        ...meta, points: welfareForm.points, stock: welfareForm.stock
+      });
+      configStore.addAuditLog('上架内部福利', `${welfareForm.title} (${welfareForm.points} 积分)`);
+      isWelfareModalOpen.value = false;
+      message.success('新福利已上架至前台积分商城');
+    }
     welfareForm.title = ''; welfareForm.desc = ''; welfareForm.image = ''; welfareImagePreview.value = '';
-    message.success('新福利已上架至前台积分商城');
-  } catch (err: any) { message.error(err?.message || '上架失败'); }
+  } catch (err: any) { message.error(err?.message || '保存失败'); }
 }
 
 async function handleVerifyOrder(orderId: string, title: string) {
@@ -869,7 +906,7 @@ function handleToggleModule(key: any, value: boolean) {
           <div class="flex items-center gap-2">
             <NButton size="small" secondary @click="handleOpenStockLog">库存流水</NButton>
             <NButton size="small" secondary @click="isCategoryModalOpen = true; newCategoryLabel = ''; editingCategoryKey = ''">分类管理</NButton>
-            <NButton type="primary" size="small" @click="isWelfareModalOpen = true">
+            <NButton type="primary" size="small" @click="openWelfareCreate">
               <template #icon><Plus class="w-3.5 h-3.5" /></template>
               上架新内部福利
             </NButton>
@@ -929,6 +966,7 @@ function handleToggleModule(key: any, value: boolean) {
                 </td>
                 <td class="py-3 px-3 text-slate-500 tabular-nums">{{ item.salesCount }}</td>
                 <td class="py-3 px-3 text-right whitespace-nowrap">
+                  <NButton size="tiny" quaternary type="primary" @click="openWelfareEdit(item)">编辑</NButton>
                   <NButton size="tiny" quaternary @click="handleOpenStockLog">流水</NButton>
                 </td>
               </tr>
@@ -1411,7 +1449,7 @@ function handleToggleModule(key: any, value: boolean) {
     <NModal
       v-model:show="isWelfareModalOpen"
       preset="card"
-      title="上架新公司内部福利"
+      :title="editingWelfareId ? '编辑公司内部福利' : '上架新公司内部福利'"
       style="width: 500px; max-width: 95vw;"
     >
       <div class="space-y-3.5 text-xs">
@@ -1436,7 +1474,8 @@ function handleToggleModule(key: any, value: boolean) {
           </div>
           <p v-if="welfareImageError" class="text-[11px] text-rose-600 mt-1">{{ welfareImageError }}</p>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <!-- 编辑模式下积分/库存请在表格里单独改（带操作流水），这里不重复提供 -->
+        <div v-if="!editingWelfareId" class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-semibold text-slate-700 block mb-1">兑换所需积分</label>
             <NInputNumber v-model:value="welfareForm.points" :min="50" :max="10000" :step="50" class="w-full" />
@@ -1446,6 +1485,9 @@ function handleToggleModule(key: any, value: boolean) {
             <NInputNumber v-model:value="welfareForm.stock" :min="1" :max="500" class="w-full" />
           </div>
         </div>
+        <p v-else class="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-3 py-2">
+          积分与库存请在货架表格中单独调整（会记录操作流水）；此处仅修改名称、图片、分类、交付与描述。
+        </p>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="font-semibold text-slate-700 block mb-1">福利分类</label>
@@ -1462,7 +1504,7 @@ function handleToggleModule(key: any, value: boolean) {
         </div>
         <div class="pt-3 border-t border-slate-100 flex justify-end gap-2.5">
           <NButton size="small" @click="isWelfareModalOpen = false">取消</NButton>
-          <NButton size="small" type="primary" @click="handleCreateWelfare">确认上架</NButton>
+          <NButton size="small" type="primary" @click="handleCreateWelfare">{{ editingWelfareId ? '保存修改' : '确认上架' }}</NButton>
         </div>
       </div>
     </NModal>
