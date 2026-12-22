@@ -5,7 +5,7 @@
     "points": 1680,
     "stock": 58,
     "category": "CULTURE_GIFT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_01_opener.webp",
     "salesCount": 86,
     "deliveryType": "PICKUP"
   },
@@ -15,7 +15,7 @@
     "points": 1950,
     "stock": 56,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_02_bag.jpg",
     "salesCount": 82,
     "deliveryType": "PICKUP"
   },
@@ -25,7 +25,7 @@
     "points": 2180,
     "stock": 54,
     "category": "CULTURE_GIFT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_03_tote.png",
     "salesCount": 78,
     "deliveryType": "PICKUP"
   },
@@ -35,7 +35,7 @@
     "points": 2680,
     "stock": 52,
     "category": "CULTURE_GIFT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_04_notebook.webp",
     "salesCount": 74,
     "deliveryType": "PICKUP"
   },
@@ -45,7 +45,7 @@
     "points": 2980,
     "stock": 50,
     "category": "COUPON",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_05_coffee.png",
     "salesCount": 70,
     "deliveryType": "INSTANT_COUPON"
   },
@@ -55,7 +55,7 @@
     "points": 3480,
     "stock": 48,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_06_umbrella.jpg",
     "salesCount": 66,
     "deliveryType": "PICKUP"
   },
@@ -65,7 +65,7 @@
     "points": 3750,
     "stock": 46,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_07_moxa.jpg",
     "salesCount": 62,
     "deliveryType": "PICKUP"
   },
@@ -75,7 +75,7 @@
     "points": 4080,
     "stock": 44,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_08_upillow.jpg",
     "salesCount": 58,
     "deliveryType": "PICKUP"
   },
@@ -85,7 +85,7 @@
     "points": 4560,
     "stock": 42,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_09_fan.jpg",
     "salesCount": 54,
     "deliveryType": "PICKUP"
   },
@@ -95,7 +95,7 @@
     "points": 4880,
     "stock": 40,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_10_umbrella.jpg",
     "salesCount": 50,
     "deliveryType": "PICKUP"
   },
@@ -105,7 +105,7 @@
     "points": 5570,
     "stock": 38,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_11_travelkit.jpg",
     "salesCount": 46,
     "deliveryType": "PICKUP"
   },
@@ -115,7 +115,7 @@
     "points": 5890,
     "stock": 36,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_12_glassware.jpg",
     "salesCount": 42,
     "deliveryType": "PICKUP"
   },
@@ -125,7 +125,7 @@
     "points": 7880,
     "stock": 34,
     "category": "BENEFIT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_13_souvenir.webp",
     "salesCount": 38,
     "deliveryType": "HR_APPROVAL"
   },
@@ -135,7 +135,7 @@
     "points": 9800,
     "stock": 32,
     "category": "CULTURE_GIFT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_14_bottle.jpg",
     "salesCount": 34,
     "deliveryType": "PICKUP"
   },
@@ -145,7 +145,7 @@
     "points": 13800,
     "stock": 30,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_15_powerbank.jpg",
     "salesCount": 30,
     "deliveryType": "PICKUP"
   },
@@ -155,7 +155,7 @@
     "points": 14800,
     "stock": 28,
     "category": "BENEFIT",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_16_parking.jpg",
     "salesCount": 26,
     "deliveryType": "HR_APPROVAL"
   },
@@ -165,7 +165,7 @@
     "points": 17800,
     "stock": 26,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_17_band.jpg",
     "salesCount": 22,
     "deliveryType": "PICKUP"
   },
@@ -175,7 +175,7 @@
     "points": 19800,
     "stock": 24,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_18_massage.jpg",
     "salesCount": 18,
     "deliveryType": "PICKUP"
   },
@@ -185,7 +185,7 @@
     "points": 29800,
     "stock": 22,
     "category": "OFFICE",
-    "image": "",
+    "image": "/YI-SHENG/gifts/gift_19_luggage.jpg",
     "salesCount": 14,
     "deliveryType": "PICKUP"
   }
