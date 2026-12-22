@@ -25,7 +25,6 @@ import type {
   RoleInfo
 } from '@/types';
 import mechKeyboardImg from '@/assets/images/welfare_mech_keyboard_1795491227735.webp';
-import coffeeTumblerImg from '@/assets/images/welfare_coffee_tumbler_1795491228885.webp';
 import paidLeaveImg from '@/assets/images/welfare_paid_leave_1795491228974.webp';
 import commutePackImg from '@/assets/images/welfare_commute_pack_1795491228985.webp';
 import sceneHackathonImg from '@/assets/images/scene_hackathon_team_1795607119935.webp';
@@ -479,10 +478,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_01',
     title: '周边开瓶器',
     points: 1680,
-    stock: 58,
+    stock: 50,
     category: 'CULTURE_GIFT',
     image: gift01Img,
-    salesCount: 86,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
   },
@@ -490,10 +489,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_02',
     title: '自动闭合收纳袋',
     points: 1950,
-    stock: 56,
+    stock: 50,
     category: 'OFFICE',
     image: gift02Img,
-    salesCount: 82,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -501,10 +500,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_03',
     title: '手提袋',
     points: 2180,
-    stock: 54,
+    stock: 50,
     category: 'CULTURE_GIFT',
     image: gift03Img,
-    salesCount: 78,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
   },
@@ -512,10 +511,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_04',
     title: '精品笔记本',
     points: 2680,
-    stock: 52,
+    stock: 50,
     category: 'CULTURE_GIFT',
     image: gift04Img,
-    salesCount: 74,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
   },
@@ -526,7 +525,7 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     stock: 50,
     category: 'COUPON',
     image: gift05Img,
-    salesCount: 70,
+    salesCount: 0,
     deliveryType: 'INSTANT_COUPON',
     desc: '园区内核销使用，兑换后即时到账。'
   },
@@ -534,10 +533,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_06',
     title: '折叠伞',
     points: 3480,
-    stock: 48,
+    stock: 50,
     category: 'OFFICE',
     image: gift06Img,
-    salesCount: 66,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -545,10 +544,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_07',
     title: '艾灸锤',
     points: 3750,
-    stock: 46,
+    stock: 50,
     category: 'OFFICE',
     image: gift07Img,
-    salesCount: 62,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -556,10 +555,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_08',
     title: '午休 U 型枕',
     points: 4080,
-    stock: 44,
+    stock: 50,
     category: 'OFFICE',
     image: gift08Img,
-    salesCount: 58,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -567,10 +566,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_09',
     title: '桌面小风扇',
     points: 4560,
-    stock: 42,
+    stock: 50,
     category: 'OFFICE',
     image: gift09Img,
-    salesCount: 54,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '提升工位效率的小装备，每天都在用。'
   },
@@ -578,10 +577,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_10',
     title: '雨伞',
     points: 4880,
-    stock: 40,
+    stock: 50,
     category: 'OFFICE',
     image: gift10Img,
-    salesCount: 50,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -589,10 +588,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_11',
     title: '洗浴旅行套装',
     points: 5570,
-    stock: 38,
+    stock: 50,
     category: 'OFFICE',
     image: gift11Img,
-    salesCount: 46,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -600,10 +599,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_12',
     title: '玻璃餐具 6 件套',
     points: 5890,
-    stock: 36,
+    stock: 50,
     category: 'OFFICE',
     image: gift12Img,
-    salesCount: 42,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '精选实用好物，让工作与生活更从容。'
   },
@@ -611,10 +610,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_13',
     title: '专属文化纪念品',
     points: 7880,
-    stock: 34,
+    stock: 50,
     category: 'BENEFIT',
     image: gift13Img,
-    salesCount: 38,
+    salesCount: 0,
     deliveryType: 'HR_APPROVAL',
     desc: '仅为公司员工开放的专属福利。'
   },
@@ -622,10 +621,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_14',
     title: '保温杯',
     points: 9800,
-    stock: 32,
+    stock: 50,
     category: 'CULTURE_GIFT',
     image: gift14Img,
-    salesCount: 34,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '融入企业文化元素的定制款，日常使用与收藏皆宜。'
   },
@@ -633,10 +632,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_15',
     title: '充电宝',
     points: 13800,
-    stock: 30,
+    stock: 50,
     category: 'OFFICE',
     image: gift15Img,
-    salesCount: 30,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
   },
@@ -644,10 +643,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_16',
     title: '公司月卡停车券',
     points: 14800,
-    stock: 28,
+    stock: 50,
     category: 'BENEFIT',
     image: gift16Img,
-    salesCount: 26,
+    salesCount: 0,
     deliveryType: 'HR_APPROVAL',
     desc: '弹性福利权益，提交后经审批生效。'
   },
@@ -655,10 +654,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_17',
     title: '智能手环',
     points: 17800,
-    stock: 26,
+    stock: 50,
     category: 'OFFICE',
     image: gift17Img,
-    salesCount: 22,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
   },
@@ -666,10 +665,10 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_18',
     title: '筋膜枪',
     points: 19800,
-    stock: 24,
+    stock: 50,
     category: 'OFFICE',
     image: gift18Img,
-    salesCount: 18,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
   },
@@ -677,44 +676,17 @@ export const INITIAL_MALL_ITEMS: MallItem[] = [
     id: 'gift_19',
     title: '品牌拉杆箱',
     points: 29800,
-    stock: 22,
+    stock: 50,
     category: 'OFFICE',
     image: gift19Img,
-    salesCount: 14,
+    salesCount: 0,
     deliveryType: 'PICKUP',
     desc: '品质数码好物，积分兑换带回家。'
   }
 ];
 
 // 商城兑换订单
-export const INITIAL_ORDERS: MallOrder[] = [
-  {
-    id: 'ord_1001',
-    userId: 'usr_001',
-    userName: '林语澄',
-    itemId: 'item_02',
-    itemTitle: '定制哑光不锈钢保温随行咖啡杯',
-    itemImage: coffeeTumblerImg,
-    pointsSpent: 428,
-    status: 'COMPLETED',
-    exchangeTime: '2026-10-25 14:30',
-    pickupLocation: 'A座前台文化驿站',
-    deliveryType: 'PICKUP'
-  },
-  {
-    id: 'ord_1002',
-    userId: 'usr_001',
-    userName: '林语澄',
-    itemId: 'item_04',
-    itemTitle: '园区品牌咖啡馆工作日畅饮周卡',
-    itemImage: '',
-    pointsSpent: 247,
-    status: 'PENDING_DELIVERY',
-    exchangeTime: '2026-11-01 10:15',
-    pickupLocation: 'B座大堂咖啡吧核销柜台',
-    deliveryType: 'PICKUP'
-  }
-];
+export const INITIAL_ORDERS: MallOrder[] = [];
 
 // 优惠券
 export const INITIAL_COUPONS: Coupon[] = [
