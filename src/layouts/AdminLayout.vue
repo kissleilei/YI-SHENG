@@ -7,6 +7,7 @@ import { useGrowthStore } from '@/stores/growth';
 import { useAdminOpsStore } from '@/stores/adminOps';
 import { useFeedStore } from '@/stores/feed';
 import { useIamStore } from '@/stores/iam';
+import { useStoryReviewStore } from '@/stores/storyReview';
 import UserQuickInspectDrawer from '@/components/admin/UserQuickInspectDrawer.vue';
 import type { PermissionCode } from '@/types';
 import {
@@ -45,6 +46,7 @@ const growthStore = useGrowthStore();
 const adminOps = useAdminOpsStore();
 const feedStore = useFeedStore();
 const iamStore = useIamStore();
+const storyReview = useStoryReviewStore();
 
 const isMobileSidebarOpen = ref(false);
 const isSidebarCollapsed = ref(false);
@@ -72,7 +74,7 @@ onMounted(async () => {
     growthStore.loadMallData(),
     growthStore.loadAllOrdersForAdmin(),
     feedStore.loadPosts('全部'),
-    loadPendingStoryCount()
+    storyReview.refresh()
   ]);
 });
 
@@ -104,19 +106,8 @@ const pendingPraiseCount = computed(
   () => feedStore.praiseCards.filter(c => (c.status || 'NORMAL') === 'PENDING').length
 );
 
-// 企业故事投稿待审核数（侧栏角标，2026-12-22：让审核入口在后台任何页面都可见）
-const pendingStorySubmissionCount = ref(0);
-async function loadPendingStoryCount() {
-  if (!userStore.accessToken) return;
-  try {
-    const res = await fetch('/api/admin/culture/story-submissions?status=PENDING', {
-      headers: { Authorization: `Bearer ${userStore.accessToken}` }
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    pendingStorySubmissionCount.value = Number(data?.counts?.PENDING ?? data?.items?.length ?? 0);
-  } catch { /* 静默降级，不阻断后台 */ }
-}
+// 企业故事投稿待审核数：与面板共用 store 单一数据源，审核后角标即时更新
+// （2026-12-22 修复：原本地 ref 只在进入后台拉一次，驳回后角标卡在旧值 1）
 
 const allNavGroups = computed<AdminNavGroup[]>(() => [
   {
@@ -144,7 +135,7 @@ const allNavGroups = computed<AdminNavGroup[]>(() => [
         path: '/admin/culture',
         icon: FileText,
         permission: 'content:publish',
-        badge: pendingStorySubmissionCount.value || undefined,
+        badge: storyReview.pendingCount || undefined,
         badgeTone: 'amber'
       },
       { key: 'tasks', label: '成长任务管理', path: '/admin/tasks', icon: ListChecks, permission: 'activity:publish' },

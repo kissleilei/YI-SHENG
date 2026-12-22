@@ -8,6 +8,7 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { NButton, NInput, NModal, useMessage } from 'naive-ui';
 import { RefreshCw } from 'lucide-vue-next';
 import { useUserStore } from '@/stores/user';
+import { useStoryReviewStore } from '@/stores/storyReview';
 import {
   loadCultureContent,
   saveCultureSection,
@@ -21,6 +22,7 @@ import { cultureApi } from '@/services/api';
 
 const message = useMessage();
 const userStore = useUserStore();
+const storyReview = useStoryReviewStore();
 
 const sections: Array<{ key: CultureContentKey; label: string; icon: string }> = [
   { key: 'stories', label: CULTURE_SECTION_LABELS.stories, icon: '📖' },
@@ -59,8 +61,8 @@ function itemSummary(item: Record<string, any>): string {
 // ===== 企业故事投稿审核（2026-12-18 新增）=====
 const submissions = ref<any[]>([]);
 const submissionCounts = ref({ PENDING: 0, APPROVED: 0, REJECTED: 0 });
-// 待审核数：驱动顶部醒目横幅与企业故事 tab 角标，避免审核入口藏在分类里看不到
-const pendingStoryCount = computed(() => submissionCounts.value.PENDING || 0);
+// 待审核数：与侧栏角标共用 store 单一数据源，审核后同步归零（只统计 PENDING）
+const pendingStoryCount = computed(() => storyReview.pendingCount);
 const subLoading = ref(false);
 const subFilter = ref('');
 const activeSubmission = ref<any | null>(null);
@@ -95,6 +97,8 @@ async function loadSubmissions() {
     const data = await res.json();
     submissions.value = data.items || [];
     submissionCounts.value = data.counts || { PENDING: 0, APPROVED: 0, REJECTED: 0 };
+    // 同步到共享 store，让侧栏角标与面板横幅一起刷新（审核后归零）
+    storyReview.pendingCount = Number(data.counts?.PENDING ?? 0);
   } catch (e: any) {
     message.error(e?.message || '加载投稿失败');
   } finally {
