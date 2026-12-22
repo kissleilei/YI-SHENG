@@ -425,7 +425,8 @@ onMounted(() => {
     </div>
 
     <!-- ===== 底部操作区 ===== -->
-    <div class="flex items-center justify-between gap-3 pt-1 pb-1">
+    <!-- 底部操作区：小屏下按钮可换行，避免长文案把弹窗撑出横向滚动 -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pt-1 pb-1">
       <div class="flex items-center gap-2">
         <NButton
           v-if="!isPasswordStep"

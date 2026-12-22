@@ -502,20 +502,21 @@ async function handleLogout() {
         <!-- 右侧：全局快捷入口与状态指标 -->
         <div class="flex items-center gap-3 shrink-0">
           
-          <!-- 签到快捷胶囊 -->
-          <NButton
-            size="small"
-            :type="growthStore.growth?.isCheckedInToday ? 'default' : 'warning'"
-            :disabled="growthStore.growth?.isCheckedInToday"
-            @click="handleCheckIn"
-            class="hidden sm:inline-flex"
-          >
-            <template #icon>
-              <Check v-if="growthStore.growth?.isCheckedInToday" class="w-3.5 h-3.5 text-emerald-600" />
-              <Sparkles v-else class="w-3.5 h-3.5 text-amber-200" />
-            </template>
-            {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到 +5 经验 / +10 积分' }}
-          </NButton>
+          <!-- 签到快捷胶囊（响应式隐藏交给普通 span：naive 组件非分层样式会盖掉 Tailwind 的 hidden） -->
+          <span class="hidden sm:inline-flex">
+            <NButton
+              size="small"
+              :type="growthStore.growth?.isCheckedInToday ? 'default' : 'warning'"
+              :disabled="growthStore.growth?.isCheckedInToday"
+              @click="handleCheckIn"
+            >
+              <template #icon>
+                <Check v-if="growthStore.growth?.isCheckedInToday" class="w-3.5 h-3.5 text-emerald-600" />
+                <Sparkles v-else class="w-3.5 h-3.5 text-amber-200" />
+              </template>
+              {{ growthStore.growth?.isCheckedInToday ? '今日已签到' : '每日签到 +5 经验 / +10 积分' }}
+            </NButton>
+          </span>
 
           <!-- 跳转运营后台入口 (仅授权管理员可见) -->
           <button
@@ -529,19 +530,20 @@ async function handleLogout() {
             <ExternalLink class="w-3 h-3 text-slate-400" />
           </button>
 
-          <!-- 当前账号权限与密级徽章 -->
-          <NTag
-            size="small"
-            round
-            :bordered="true"
-            type="info"
-            class="hidden sm:inline-flex"
-          >
-            <template #icon>
-              <ShieldCheck class="w-3 h-3" />
-            </template>
-            {{ userStore.currentRoleInfo.name }} · {{ userStore.user?.securityLevel || 'L2' }}
-          </NTag>
+          <!-- 当前账号权限与密级徽章（响应式隐藏交给普通 span，避开 naive 非分层样式覆盖 hidden） -->
+          <span class="hidden sm:inline-flex">
+            <NTag
+              size="small"
+              round
+              :bordered="true"
+              type="info"
+            >
+              <template #icon>
+                <ShieldCheck class="w-3 h-3" />
+              </template>
+              {{ userStore.currentRoleInfo.name }} · {{ userStore.user?.securityLevel || 'L2' }}
+            </NTag>
+          </span>
 
           <!-- 消息提醒入口 (带动态未读红点) -->
           <router-link

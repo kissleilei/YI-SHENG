@@ -1387,7 +1387,7 @@ function handleLockedBadgeAction(badge: CultureBadgeItem) {
           </p>
         </div>
 
-        <div class="inline-flex p-1 bg-slate-100 rounded-lg text-xs self-start sm:self-auto">
+        <div class="inline-flex max-w-full overflow-x-auto p-1 bg-slate-100 rounded-lg text-xs self-start sm:self-auto">
           <button
             v-for="f in [
               { key: 'ALL', label: `全部 (${badgesList.length})` },

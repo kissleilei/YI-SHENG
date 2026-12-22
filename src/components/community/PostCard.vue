@@ -121,8 +121,8 @@ function submitComment() {
       </NTag>
     </div>
 
-    <!-- 交互操作栏 -->
-    <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 text-xs text-slate-600">
+    <!-- 交互操作栏：小屏允许换行 -->
+    <div class="flex flex-wrap items-center justify-between gap-y-1.5 pt-2.5 border-t border-slate-100 text-xs text-slate-600">
       <div class="flex items-center gap-4">
         <NButton
           text

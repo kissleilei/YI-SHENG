@@ -1241,11 +1241,17 @@ async function startServer() {
     const claims = token ? verifySessionToken(token) : null;
     if (!claims) { res.status(401).json({ error: '会话未认证或已过期' }); return false; }
     const admin = loadAdminAccounts().accounts.find(a => a.id === claims.sub);
-    if (!admin || admin.role !== 'SUPER_ADMIN' || !admin.enabled) {
+    // 来源1：管理员账号库（admin 等），必须启用且为 SUPER_ADMIN
+    if (admin) {
+      if (admin.role === 'SUPER_ADMIN' && admin.enabled) return true;
       res.status(403).json({ error: '仅超级管理员可管理账号' });
       return false;
     }
-    return true;
+    // 来源2：目录成员经后台 IAM 授权表授予 SUPER_ADMIN（2026-12-22 修复：与 isSuperAdminSubject 同口径，
+    // 此前只认管理员账号库，导致目录超管打开「后台权限 → 系统账号」报 403）
+    if (isSuperAdminSubject(claims.sub)) return true;
+    res.status(403).json({ error: '仅超级管理员可管理账号' });
+    return false;
   }
   /** 对外展示：去掉 salt/hash，绝不返回密码哈希 */
   function publicAccount(a: AdminAccount) {
