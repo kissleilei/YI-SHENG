@@ -72,6 +72,41 @@ async function loadServerVideos() {
     const items = Array.isArray(data?.items) ? data.items : [];
     if (items.length) culture.value.videos = items;
   } catch { /* 离线/演示站无后端时保留本地默认视频 */ }
+  // 2026-12-22：时长显示 00:00 的视频，用真实元数据回填（上传时抽帧可能没拿到时长）
+  void probeVideoDurations();
+}
+
+/**
+ * 探测卡片时长为 00:00 的视频真实时长，回填到 culture.videos。
+ * 用 <video preload=metadata> 走同源 HTTP Range，读到 duration 后写回；失败保留 00:00。
+ */
+function probeVideoDurations() {
+  const list = culture.value.videos || [];
+  list.forEach((vid: any) => {
+    const url = resolveMedia(vid?.videoUrl || '');
+    if (!url || (vid.duration && vid.duration !== '00:00' && vid.duration !== '0:00')) return;
+    const probe = document.createElement('video');
+    probe.preload = 'metadata';
+    probe.muted = true;
+    let done = false;
+    const finish = () => { done = true; probe.src = ''; };
+    const timer = window.setTimeout(finish, 12000);
+    probe.onloadedmetadata = () => {
+      if (done) return;
+      const d = probe.duration;
+      if (Number.isFinite(d) && d > 0) {
+        const m = Math.floor(d / 60);
+        const s = Math.floor(d % 60);
+        const label = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        const target = (culture.value.videos || []).find((v: any) => v.id === vid.id);
+        if (target) target.duration = label;
+      }
+      window.clearTimeout(timer);
+      finish();
+    };
+    probe.onerror = () => { window.clearTimeout(timer); finish(); };
+    probe.src = url;
+  });
 }
 
 const STORY_STATE_KEY = 'yisheng_culture_stories_state_v1';
@@ -460,7 +495,7 @@ function formatDuration(sec: number): string {
           { key: 'newcomer', label: CULTURE_SECTION_LABELS.newcomer }
         ]"
         :key="t.key"
-        @click="activeTab = t.key"
+        @click="activeTab = t.key; if (t.key === 'videos') probeVideoDurations()"
         class="px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer"
         :class="activeTab === t.key
           ? 'bg-blue-600 text-white shadow-xs shadow-blue-500/20'
