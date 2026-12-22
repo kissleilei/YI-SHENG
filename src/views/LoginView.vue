@@ -67,6 +67,9 @@ const requiresFirstRunSetup = ref(false);
 const isSubmitting = ref(false);
 const dingtalkEnabled = ref(false);
 const dingtalkAuthUrl = ref('');
+// 公司统一 SSO（2026-12-22）
+const hynnSsoEnabled = ref(false);
+const ssoLoading = ref(false);
 
 const ssoContextForm = reactive({
   networkZone: 'INTRANET' as NetworkZone,
@@ -96,6 +99,31 @@ onMounted(async () => {
     dingtalkEnabled.value = Boolean(cfg.enabled);
     dingtalkAuthUrl.value = String(cfg.authUrl || '');
   } catch { /* 钉钉端点不可用时静默隐藏入口 */ }
+  // 公司统一 SSO：检查是否可用 + 消费回调 code/state
+  try {
+    const cfg = await fetch('/api/auth/hynn-sso/config').then(r => r.json());
+    hynnSsoEnabled.value = Boolean(cfg.enabled);
+  } catch { /* SSO 端点不可用时静默隐藏入口 */ }
+  const ssoCode = typeof route.query.code === 'string' ? route.query.code.trim() : '';
+  const ssoState = typeof route.query.state === 'string' ? route.query.state.trim() : '';
+  if (ssoCode && ssoState) {
+    ssoLoading.value = true;
+    try {
+      const res = await fetch('/api/auth/hynn-sso/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: ssoCode, state: ssoState })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.data?.token) throw new Error(data?.error || 'SSO 登录失败');
+      localStorage.setItem('yisheng_token_v1', data.data.token);
+      await userStore.fetchUser();
+      message.success('公司统一身份认证成功，欢迎回来');
+      history.replaceState(null, '', window.location.pathname);
+      router.replace('/dashboard');
+    } catch (e: any) {
+      message.error(e?.message || 'SSO 登录态写入失败');
+    } finally { ssoLoading.value = false; }
+  }
   const hash = window.location.hash || '';
   const m = hash.match(/dingtalk_token=([^&]+)/);
   const loginErr = route.query.loginError;
@@ -142,6 +170,22 @@ function handleDingtalkLogin() {
     return;
   }
   window.location.href = dingtalkAuthUrl.value;
+}
+
+/** 跳公司统一 SSO 授权页（整页跳转，地址由后端生成含 state） */
+async function handleHynnSsoLogin() {
+  if (ssoLoading.value) return;
+  ssoLoading.value = true;
+  try {
+    const res = await fetch('/api/auth/hynn-sso/login-url');
+    const data = await res.json();
+    const url = data?.data?.url;
+    if (!res.ok || !url) throw new Error(data?.error || '后端未返回授权地址');
+    window.location.href = url;
+  } catch (e: any) {
+    message.error(e?.message || '获取 SSO 授权地址失败');
+    ssoLoading.value = false;
+  }
 }
 
 function resolvePostLoginDestination(): string {
@@ -371,6 +415,15 @@ function getRoleScopeTag(member: OrgMember): string {
           <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold shrink-0">
             SSO Gateway
           </span>
+        </div>
+
+        <!-- 公司统一 SSO 登录（2026-12-22，凭证配置后显示） -->
+        <div v-if="hynnSsoEnabled" class="pt-4 border-t border-slate-100">
+          <NButton type="primary" block size="large" :loading="ssoLoading" @click="handleHynnSsoLogin">
+            <template #icon><ShieldCheck class="w-4 h-4" /></template>
+            公司统一身份认证登录
+          </NButton>
+          <p class="text-[10px] text-slate-400 text-center mt-2">使用公司 SSO 账号登录，无需输入口令</p>
         </div>
 
         <!-- 钉钉 OAuth2 真登录（凭证配置后显示） -->

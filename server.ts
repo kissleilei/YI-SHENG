@@ -511,6 +511,51 @@ async function exchangeDingtalkCode(code: string): Promise<{ userId: string; cor
   }
   return { userId: userData.userId, corpId: userData.corpId ?? '' };
 }
+/**
+ * 公司统一 SSO（OAuth2 授权码模式，2026-12-22 接入）。
+ * 与钉钉 OAuth 是两套协议：这里走 SSO 站点 /sso/oauth/* 接口。
+ * appSecret 只从环境变量读取，绝不进 git / 前端 / 日志。
+ */
+const HYNN_SSO_API = 'https://sso.hynn.com.cn:1886/api';
+const HYNN_SSO_AUTHORIZE = 'https://sso.hynn.com.cn:1886/sso/oauth/authorize';
+const HYNN_SSO_APP_KEY = process.env.HYNN_SSO_APP_KEY?.trim() || '1016';
+const HYNN_SSO_APP_SECRET = process.env.HYNN_SSO_APP_SECRET?.trim() || '';
+const HYNN_SSO_CALLBACK = process.env.HYNN_SSO_CALLBACK?.trim() || 'https://10.10.3.7/YI-SHENG/login';
+const hynnSsoEnabled = Boolean(HYNN_SSO_APP_SECRET);
+/** state：一次性、5 分钟有效（SSO 只透传不校验，由本应用自行防重放） */
+const hynnSsoStates = new Map<string, number>();
+function newHynnSsoState(): string {
+  const st = crypto.randomBytes(16).toString('hex');
+  hynnSsoStates.set(st, Date.now() + 5 * 60 * 1000);
+  for (const [k, exp] of hynnSsoStates) if (exp < Date.now()) hynnSsoStates.delete(k);
+  return st;
+}
+function consumeHynnSsoState(st: string): boolean {
+  const exp = hynnSsoStates.get(st);
+  if (!exp || exp < Date.now()) return false;
+  hynnSsoStates.delete(st);
+  return true;
+}
+/** code → accessToken → loginInfo（任一步失败即抛错，fail-closed） */
+async function fetchHynnSsoLoginInfo(code: string): Promise<any> {
+  const tokenRes = await fetch(`${HYNN_SSO_API}/sso/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code, appKey: HYNN_SSO_APP_KEY, appSecret: HYNN_SSO_APP_SECRET
+    }).toString()
+  });
+  const tokenData = await tokenRes.json().catch(() => ({})) as any;
+  const accessToken = tokenData?.data?.accessToken || tokenData?.accessToken;
+  if (!tokenRes.ok || !accessToken) throw new Error('授权码无效、已过期或应用密钥错误');
+  const infoRes = await fetch(`${HYNN_SSO_API}/sso/oauth/loginInfo?appKey=${encodeURIComponent(HYNN_SSO_APP_KEY)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  const infoData = await infoRes.json().catch(() => ({})) as any;
+  if (!infoRes.ok || infoData?.code !== 200 || !infoData?.data) throw new Error('获取 SSO 登录信息失败');
+  return infoData.data;
+}
+
 // SEC-07 修复（2026-12-16）：口令声明持久化——原来纯内存，服务重启后初始化窗口会重新打开
 const CREDENTIAL_CLAIM_FILE = path.join(__dirname, 'src/data/.credential-claim.json');
 function loadCredentialClaim(): { salt: string; hash: string } | null {
@@ -977,6 +1022,50 @@ async function startServer() {
   }, 5 * 60 * 1000);
   writeRateGcTimer.unref?.();
 
+
+  // ===== 公司统一 SSO（2026-12-22）=====
+  // 前端询问是否可用 + 拿授权地址（无 token）
+  app.get('/api/auth/hynn-sso/config', (_req, res) => {
+    res.json({ enabled: hynnSsoEnabled, authMethod: 'HYNN_SSO', providerName: '公司统一身份认证' });
+  });
+  app.get('/api/auth/hynn-sso/login-url', (req, res) => {
+    if (!hynnSsoEnabled) { res.status(503).json({ error: '公司统一 SSO 未配置密钥' }); return; }
+    const state = newHynnSsoState();
+    const callback = typeof req.query.callback === 'string' && req.query.callback.trim()
+      ? req.query.callback.trim() : HYNN_SSO_CALLBACK;
+    const silent = req.query.silent === 'true';
+    const url = `${HYNN_SSO_AUTHORIZE}?appKey=${encodeURIComponent(HYNN_SSO_APP_KEY)}`
+      + `&state=${encodeURIComponent(state)}`
+      + (silent ? '&silent=true' : '')
+      + `&callback=${encodeURIComponent(callback)}`;
+    res.json({ code: 200, data: { url, state } });
+  });
+  // 回调换本系统会话：code/state → SSO 登录信息 → 工号匹配目录 → 签发平台 token
+  app.post('/api/auth/hynn-sso/login', async (req, res) => {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const state = typeof req.body?.state === 'string' ? req.body.state.trim() : '';
+    if (!code || !state || !consumeHynnSsoState(state)) {
+      res.status(400).json({ error: 'state 校验失败或 code 为空' }); return;
+    }
+    try {
+      const info = await fetchHynnSsoLoginInfo(code);
+      const empNo = String(info?.user?.employeeNo || '').trim();
+      if (!empNo) { res.status(401).json({ error: 'SSO 未返回工号' }); return; }
+      // 按工号匹配平台人员目录（findMember 支持 empNo）
+      const member = findMember(empNo);
+      if (!member) { res.status(403).json({ error: `SSO 工号 ${empNo} 未在平台人员目录中找到` }); return; }
+      const bundle = issueAuthBundle(member, {
+        authMethod: 'OIDC_SSO',
+        providerName: '公司统一身份认证',
+        networkZone: 'INTRANET',
+        deviceTrust: 'TRUSTED_CORP',
+        mfaVerified: true
+      });
+      res.json({ code: 200, data: { token: bundle.token, user: member, routers: info.routers || [] } });
+    } catch (err: any) {
+      res.status(401).json({ error: err?.message || 'SSO 登录失败' });
+    }
+  });
 
   // 钉钉 OAuth2：前端询问是否可用 + 拿授权地址
   app.get('/api/auth/dingtalk/config', (_req, res) => {

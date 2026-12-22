@@ -123,7 +123,9 @@ router.beforeEach(async (to) => {
     };
   }
 
-  if (to.path === '/login' && userStore.isAuthenticated) {
+  // 2026-12-22：公司 SSO 回调带 code/state 落到 /login，即使残留旧 token 也要放行让回调消费
+  const isSsoCallback = to.path === '/login' && !!to.query.code && !!to.query.state;
+  if (to.path === '/login' && userStore.isAuthenticated && !isSsoCallback) {
     return '/dashboard';
   }
 
